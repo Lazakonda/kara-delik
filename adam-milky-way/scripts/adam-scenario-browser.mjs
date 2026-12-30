@@ -12,6 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>15</option><option>30</option><option>60</option></select>
 <script type=module>
 import {readAdamVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
+import {readLiquidityLayerCommand} from '/src/adam-layer-command.js';
 const volumeProfiles=new Map(); // VP renderer has its own browser fixture.
 
 import {isAdamH4Auto as readH4Auto,formatH4BreakoutReading,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann} from '/src/h4-breakout-gann.js';
