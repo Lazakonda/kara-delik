@@ -1,5 +1,5 @@
 import {attachDerivedVolume} from './adam-volume-profile-derived.js?v=99950';
-import {fetchBars,parseOhlcTime,parseOhlcNumber,validBar} from './market.js?v=99904';
+import {fetchBars,parseOhlcTime,parseOhlcNumber,validBar,readKrakenOhlcReply} from './market.js?v=99958';
 import {attachCandleVolume,clearCandleVolume,sameCandleVolume} from './adam-volume-profile.js?v=99904';
 import {matchesMarketResponse,requestBiquoteJson} from './quote-integrity.js?v=99896';
 
@@ -65,36 +65,6 @@ export function combineChartBars(series,inputMinutes,outputMinutes,{keepKrakenVo
   });
 }
 
-// One pair: 720 completed Kraken OHLC records plus the current interval.
-// The full-history fixture is under one third of this transfer budget.
-const maxExtraKrakenBytes=512*1024;
-async function readExtraKrakenReply(response,signal){
-  const reported=response.headers.get('Content-Length');
-  if(reported!==null&&Number(reported)>maxExtraKrakenBytes){
-    void response.body?.cancel().catch(()=>{});
-    throw Error('Market response too large');
-  }
-  const reader=response.body?.getReader();
-  if(!reader)throw Error('Market response unavailable');
-  const decoder=new TextDecoder('utf-8',{fatal:true});
-  let size=0,text='',finished=false;
-  try{
-    while(true){
-      signal?.throwIfAborted();
-      const {done,value}=await reader.read();
-      signal?.throwIfAborted();
-      if(done){finished=true;break;}
-      size+=value.byteLength;
-      if(size>maxExtraKrakenBytes)throw Error('Market response too large');
-      text+=decoder.decode(value,{stream:true});
-    }
-    return JSON.parse(text+decoder.decode());
-  }finally{
-    if(!finished)void reader.cancel().catch(()=>{});
-    reader.releaseLock();
-  }
-}
-
 export async function fetchExtraChartBars(instrument,minutes,signal){
   const [name,kraken,,marketSymbol]=instrument;
   minutes=String(minutes);
@@ -110,7 +80,7 @@ export async function fetchExtraChartBars(instrument,minutes,signal){
   if(kraken){
     const response=await fetch('https://api.kraken.com/0/public/OHLC?'+new URLSearchParams({pair:kraken,interval:minutes}),{signal});
     if(!response.ok)throw new Error('HTTP '+response.status);
-    payload=await readExtraKrakenReply(response,signal);
+    payload=await readKrakenOhlcReply(response,signal);
   }else{
     const query=new URLSearchParams({interval:extra[minutes],limit:'720'});
     payload=await requestBiquoteJson('/api/'+encodeURIComponent(symbol)+'/ohlc?'+query,signal);

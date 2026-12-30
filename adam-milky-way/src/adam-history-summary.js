@@ -1,4 +1,4 @@
-import {evidenceWilson95} from './scenario-evidence.js?v=99896';
+import {evidenceWilson95} from './scenario-evidence.js?v=99958';
 
 // Existing historical card data only. This module never runs a test.
 const normalize=value=>String(value??'').toLocaleLowerCase('tr').replaceAll('ı','i')

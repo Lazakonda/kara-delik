@@ -17,7 +17,7 @@ import {createLiveMarketView,visibleLiveQuote,visibleOpenCandle} from '/src/live
 import {mountCandleDataView} from '/src/candle-data-view.js?v=99951';
 import {attachCandleVolume,candleVolume} from '/src/adam-volume-profile.js?v=99904';
 import {derivedCandleVolume} from '/src/adam-volume-profile-derived.js?v=99950';
-import {combineChartBars} from '/src/chart-periods.js?v=99950';
+import {combineChartBars} from '/src/chart-periods.js?v=99958';
 const phrase=(_,tr)=>tr,priceText=String,timeLabel=String;
 const chartOffset=0,currentSymbol=()=>[symbol];
 let view='bars',loadedInterval=5,lensInterval=5,state='ready',chartUpload=0;

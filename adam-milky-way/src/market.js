@@ -78,6 +78,42 @@ export function parseMarketCandles(data, interval, kraken, now = Date.now() / 10
   return { series, source: kraken ? 'Kraken' : 'biquote' };
 }
 
+// Every Kraken OHLC route accepts at most 720 historical rows plus the
+// current interval. Bound both the advertised and decoded size before parsing,
+// and explicitly cancel stalled readers when the caller abandons the chart.
+const maxKrakenOhlcBytes=512*1024;
+export async function readKrakenOhlcReply(response,signal){
+  const advertised=response.headers.get('Content-Length');
+  const oversized=advertised!==null&&Number(advertised)>maxKrakenOhlcBytes;
+  if(signal?.aborted||oversized){
+    void response.body?.cancel().catch(()=>{});
+    signal?.throwIfAborted();
+    throw Error('Market response too large');
+  }
+  const reader=response.body?.getReader();
+  if(!reader)throw Error('Market response unavailable');
+  const cancel=()=>{void reader.cancel().catch(()=>{});};
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  let size=0,text='',finished=false;
+  signal?.addEventListener('abort',cancel,{once:true});
+  try{
+    while(true){
+      signal?.throwIfAborted();
+      const {done,value}=await reader.read();
+      signal?.throwIfAborted();
+      if(done){finished=true;break;}
+      size+=value.byteLength;
+      if(size>maxKrakenOhlcBytes)throw Error('Market response too large');
+      text+=decoder.decode(value,{stream:true});
+    }
+    return JSON.parse(text+decoder.decode());
+  }finally{
+    signal?.removeEventListener('abort',cancel);
+    if(!finished)cancel();
+    reader.releaseLock();
+  }
+}
+
 export async function fetchBars([name, kraken, , marketSymbol], interval, signal) {
   if (!Object.hasOwn(intervals, interval)) throw new Error('Unsupported market interval');
   const symbol = marketSymbol || name.replace('/', '');
@@ -87,7 +123,7 @@ export async function fetchBars([name, kraken, , marketSymbol], interval, signal
   if(kraken){
     const response=await fetch('https://api.kraken.com/0/public/OHLC?'+params,{signal});
     if(!response.ok)throw new Error('HTTP '+response.status);
-    payload=await response.json();
+    payload=await readKrakenOhlcReply(response,signal);
   }else{
     payload=await requestBiquoteJson('/api/'+encodeURIComponent(symbol)+'/ohlc?'+params,signal);
   }
@@ -508,7 +544,7 @@ export async function fetchOpenMarketCandle([name,kraken,,marketSymbol],interval
     const query=new URLSearchParams({pair:kraken,interval,since:Math.max(0,Math.floor(Date.now()/1000)-Number(interval)*120)});
     const response=await fetch('https://api.kraken.com/0/public/OHLC?'+query,{signal});
     if(!response.ok)throw new Error('HTTP '+response.status);
-    payload=await response.json();
+    payload=await readKrakenOhlcReply(response,signal);
   }else{
     const query=new URLSearchParams({interval:openDisplayIntervals[interval],limit:2});
     payload=await requestBiquoteJson('/api/'+encodeURIComponent(symbol)+'/ohlc?'+query,signal);

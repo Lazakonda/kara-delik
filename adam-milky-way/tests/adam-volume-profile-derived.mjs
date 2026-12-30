@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {combineChartBars,fetchExtraChartBars} from '../src/chart-periods.js';
-import {parseMarketCandles} from '../src/market.js?v=99904';
+import {parseMarketCandles} from '../src/market.js?v=99958';
 import {buildCandleVolumeProfile,candleVolume} from '../src/adam-volume-profile.js?v=99904';
 import {buildDerivedVolumeProfile,refreshDerivedVolume,derivedCandleVolume} from '../src/adam-volume-profile-derived.js?v=99950';
 

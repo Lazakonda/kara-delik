@@ -1,5 +1,5 @@
 import { closedWindow } from './closed-window.js?v=99113';
-import { validBar } from './market.js?v=99904';
+import { validBar } from './market.js?v=99958';
 
 import {fxPriceZones} from './fx-price-zones.js?v=99897';
 

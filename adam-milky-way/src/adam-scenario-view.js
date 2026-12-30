@@ -1,9 +1,9 @@
-import {depthCopy} from './adam-chart-depth.js?v=99896';
+import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99897';
-import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99897';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99958';
+import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99958';
 
-import {scenarioRuleVersion,validBar} from './market.js?v=99904';
+import {scenarioRuleVersion,validBar} from './market.js?v=99958';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
 import {describeFvgEvidence} from './adam-fvg-evidence.js?v=99543';
 import {measuredPatterns} from './scenario-structures.js?v=99184';

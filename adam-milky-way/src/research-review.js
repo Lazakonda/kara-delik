@@ -1,5 +1,5 @@
 import {reviewAdaptation} from './adaptation-review.js?v=99186';
-import { followScenario, resolveReviewHorizon, scenarioFor, scenarioOutcomeR, scenarioRuleVersion, validBar } from './market.js?v=99904';
+import { followScenario, resolveReviewHorizon, scenarioFor, scenarioOutcomeR, scenarioRuleVersion, validBar } from './market.js?v=99958';
 
 export const researchVersion = 'adam-research-1';
 export const maxResearchCandles = 30000;

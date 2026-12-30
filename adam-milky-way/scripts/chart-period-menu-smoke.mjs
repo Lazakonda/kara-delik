@@ -29,7 +29,7 @@ try{
   }
   const evidence=await page.evaluate(async()=>{
     const {fetchExtraChartBars}=await import('/src/chart-periods.js');
-    const {fetchOpenMarketCandle}=await import('/src/market.js');
+    const {fetchBars,fetchOpenMarketCandle}=await import('/src/market.js');
     const nativeFetch=window.fetch, ticker=['BTC/USD','XBTUSD'];
     const now=Math.floor(Date.now()/900000)*900;
     let cancelled=false,requestInterval=null;
@@ -46,10 +46,21 @@ try{
       }));
       let refused=false;
       try{await fetchExtraChartBars(ticker,'30');}catch(e){refused=e.message==='Market response too large';}
-      return {requestInterval,source:data.source,history:data.series.length,forming:forming?.[0]===now,refused,cancelled};
+      const extraCancelled=cancelled;
+      const outcomes=[];
+      for(const run of [()=>fetchBars(ticker,'5'),()=>fetchOpenMarketCandle(ticker,'15')]){
+        cancelled=false;
+        window.fetch=async()=>new Response(new ReadableStream({
+          start(controller){controller.enqueue(new Uint8Array(512*1024+1));},cancel(){cancelled=true;}
+        }));
+        let rejected=false;
+        try{await run();}catch(e){rejected=e.message==='Market response too large';}
+        outcomes.push(rejected&&cancelled);
+      }
+      return {requestInterval,source:data.source,history:data.series.length,forming:forming?.[0]===now,refused,cancelled:extraCancelled,outcomes};
     }finally{window.fetch=nativeFetch;}
   });
-  assert.deepEqual(evidence,{requestInterval:'15',source:'Kraken',history:1,forming:true,refused:true,cancelled:true});
+  assert.deepEqual(evidence,{requestInterval:'15',source:'Kraken',history:1,forming:true,refused:true,cancelled:true,outcomes:[true,true]});
   console.log('Kraken 15m keeps forming and confirmed candles separate and stop the bounded stream at '+width+'px.');
   console.log(width+'px: visible menu, readable options, and timeframe changes passed.');
   await page.close();
