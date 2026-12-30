@@ -40,7 +40,20 @@ const instruments=new Map([['bitcoin','BTC'],['bitcoine','BTC'],['btc','BTC'],['
 const periods=new Map([['bes dakikalik','5 dk'],['on bes dakikalik','15 dk'],['yarim saatlik','30 dk'],['saatlik','1 sa'],['bir saatlik','1 sa'],['dort saatlik','4 sa'],['gunluk','1 gün']]);
 const suffix=/^(\d{1,4}) *(dk|dakika|sa|saat|gun)(?:lik|luk|ya|ye|e)?$/;
 
+// Interpret the original delimiters before folding punctuation or apostrophes.
+// A name inside a longer command and a Turkish suffix are not outer quotes.
+export function isAdamQuotedMessage(raw){
+  if(typeof raw!=='string')return false;
+  const text=raw.trim();
+  const quote=/["'“”‘’«»„‟‹›「」『』\x60]/u;
+  if(!text||!quote.test(text[0]))return false;
+  let end=text.length-1;
+  while(end>0&&/[\s.!?…]/u.test(text[end]))end--;
+  return end>0&&quote.test(text[end]);
+}
+
 export function adamChatPhrase(raw){
+  if(isAdamQuotedMessage(raw))return raw;
   if(typeof raw!=='string'||raw.length>165||/["“”‘«»™;\n\r:+=<>%\x60]|[\-−]\s*\d|\d[,.]\d/.test(raw))return raw;
   // Do not discard the outer apostrophes of a quoted study command.
   if(/['’]/.test(raw)&&/\b(?:bol{1,2}inger|bb|macd)(?=\d|\b)/.test(fold(raw)))return raw;

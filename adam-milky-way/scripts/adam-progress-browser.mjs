@@ -9,6 +9,8 @@ const cut=(start,end)=>{
  const from=source.indexOf(start),to=source.indexOf(end,from+1);
  assert(from>=0&&to>from);return source.slice(from,to);
 };
+const quoteGuard=cut("  const rawMessage=byId('question-input').value;",'  const submitted = chartReadingDock');
+assert(quoteGuard.includes('isAdamQuotedMessage(rawMessage)'));
 const undo=cut('function suggestLayerUndo(', 'function drawAdamAverage(');
 const snapshot=cut('function layerSnapshot()', 'function trackIndicatorEdit(');
 const suggestion=cut('async function suggestAdamTool(', 'const adamStatReports=');
@@ -21,11 +23,13 @@ const html=`<!doctype html><html class="mw-focus mission-shell"><meta charset=ut
 <details class=market-question open><form id=question-form><label>Mesaj <input id=question-input></label><button>Sor</button></form><p id=question-answer role=status></p></details></div></main>
 <script type=module>
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
+import {isAdamQuotedMessage} from '/src/adam-chat-phrases.js';
+import {isAdamAmbiguousClearChart} from '/src/adam-guided-plot.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {createLayerHistory} from '/src/adam-conversation.js';
 const get=id=>document.getElementById(id),answer=get('question-answer'),form=get('question-form');
-let stops=0;
-const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',onStop:()=>{stops++;}});
+let stops=0,draftCount=0,routedCount=0;
+const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',getDraftIntent:()=>{draftCount++;return {needsChart:false};},onStop:()=>{stops++;}});
 dock.open({focus:false});
 const chartReadingDock=dock;dock.workspace={};
 const phrase=(_,tr)=>tr,byId=get,currentSymbol=()=>['EUR/USD'];
@@ -63,6 +67,8 @@ function addFixtureLayer(){
 }
 
 form.addEventListener('submit',event=>{event.preventDefault();const text=get('question-input').value;
+ ${quoteGuard}
+ routedCount++;
  if(text==='Hızlı kapatılan istek'){dock.prepare(()=>dock.response('working','Hızlı işlem hazırlanıyor'));return;}
  if(text==='XAU/USD grafiğini beş dakikalık aç ve kapanışa bak'){
    const execute=()=>dock.response('working','Seçilen grafiğin mumları kontrol ediliyor…');
@@ -77,7 +83,7 @@ form.addEventListener('submit',event=>{event.preventDefault();const text=get('qu
  if(text==='belirsiz'){answer.textContent='Sembolü seç';dock.response('clarify');return;}
  dock.response('working','Seçilen grafik yükleniyor…');
 });
-window.fixture={event:(kind,text)=>{if(!['working','drawing'].includes(kind))answer.textContent=text||'';dock.response(kind,text);},
+window.fixture={routeCounts:()=>[draftCount,routedCount],event:(kind,text)=>{if(!['working','drawing'].includes(kind))answer.textContent=text||'';dock.response(kind,text);},
  check:(text)=>dock.recordVerified(text),stops:()=>stops,handoff:()=>dock.showChart({protectDraft:true}),
  finishMatch:()=>{const resolve=finishMatch;finishMatch=null;resolve?.('closer');},
  addTab:async()=>{const result=await chartTabs.add('EUR/USD',{focus:false});return result.kind;},
@@ -256,6 +262,22 @@ try{
   await page.evaluate(()=>window.fixture.pair());await undoAction.click();
   assert.deepEqual(await layerState(),{ids:['sma20'],moves:[]},'pair mode must invalidate the pending single-chart offer');
   console.log('ADAM chat undo and redo apply only to the original chart tab and view at '+width+'px.');
+  await page.reload();await page.locator('body[data-ready=yes]').waitFor();
+  await ask('SMA 20 aç');await undoAction.waitFor();
+  const counts=()=>page.evaluate(()=>window.fixture.routeCounts());
+  const first=await counts();
+  assert(first[0]>0&&first[1]===1);
+  for(const q of ['“Çizimleri temizle”','“SMA 20 kapat”','“EMA 20 çiz”',"'FVG aç'",'“ICT çiz”','«FX çiz»',
+    '“VP çiz”','“Piyasayı tara”','“Onayla”','“gri”','“Clear the chart”','“Grafiği temizle”']){
+    await ask(q);
+    assert.match(await reply.textContent(),/tırnaksız gönder|hiçbir şeyi silmedim/);
+    assert.deepEqual(await counts(),first,'quoted text must not stage a draft or reach actions: '+q);
+    assert.deepEqual(await layerState(),{ids:['sma20'],moves:[]});
+    assert.equal(await undoAction.isVisible(),false);
+  }
+  await ask('FX çiz');assert.equal(await reply.textContent(),'FX çiz');
+  assert.equal((await counts())[1],2);
+  console.log('Quoted chat, draft and layer guard passed at '+width+'px.');
   assert.deepEqual(errors,[]);
   await page.close();
  }
