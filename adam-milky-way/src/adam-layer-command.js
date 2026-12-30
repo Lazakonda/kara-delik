@@ -34,6 +34,11 @@ export function readGreyZoneQuestion(value){
    /^(?:how are gr[ae]y zones drawn|what are gr[ae]y zones)$/.test(text))return 'method';
  if(new RegExp('^(?:grafikte )?'+greyName+' (?:niye |neden )?(?:yok|gorunmuyor|gozukmuyor|cizilmedi)$').test(text)||
     /^(?:why are gr[ae]y zones (?:missing|not visible)|where are the gr[ae]y zones)$/.test(text))return 'visibility';
+ // Specific read-only follow-ups, never infer changes from colour words.
+ const zone='(?:'+greyName+'|griye|gri (?:bolgeye|banda|alana))';
+ if(new RegExp('^(?:grafikteki |grafikte )?'+zone+' (?:detay(?:i|lar|lari|larini goster)?|bilgi|oku|anlat|kac (?:mum|bar) (?:once (?:olustu|teyit edildi)|oldu)|kac (?:mumluk|barlik)|ne zaman (?:olustu|teyit edildi)|kac (?:kez|kere|defa) (?:test edildi|denendi|dokundu|degdi)|test sayisi|yasi(?: ne)?)$').test(text)||
+   /^(?:hangi gri (?:bolge|bant|alan) (?:yeni|en yeni|daha yeni)|en yeni gri (?:bolge|bant|alan) hangisi)$/.test(text)||
+   /^(?:(?:show |read )?(?:the )?gr[ae]y zone (?:details|age|retests)|read (?:the )?gr[ae]y zones|how old (?:is (?:the )?gr[ae]y zone|are (?:the )?gr[ae]y zones)|which gr[ae]y zone is (?:the )?newest|how many times was (?:the )?gr[ae]y zone (?:tested|retested))$/.test(text))return 'detail';
  return null;
 }
 export function readLiquidityLayerCommand(value){

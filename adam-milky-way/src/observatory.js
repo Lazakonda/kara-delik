@@ -1,4 +1,4 @@
-import {liquidityZoneMarks} from './liquidity-zones.js?v=99974';
+import {liquidityZoneMarks,liquidityZones} from './liquidity-zones.js?v=99974';
 import {buildDerivedVolumeProfile,refreshDerivedVolume,derivedCandleVolume} from './adam-volume-profile-derived.js?v=99978';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes,candleVolume} from './adam-volume-profile.js?v=99904';
 import {paintCandleVolumeProfile} from './adam-volume-profile-paint.js?v=99931';
@@ -11,7 +11,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99974';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99976';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99979';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -55,7 +55,7 @@ import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './ad
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99978';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99762';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
-import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99976';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99979';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99908';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99978";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99979";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -7468,7 +7468,7 @@ function draw() {
   objectTreePanel?.refresh();
   // A draw may switch native tabs without replacing the price array.
   // Only re-render the response on a validity transition (not every frame).
-  if(chartQuestion?.greyHelp==='visibility'&&chartQuestion.greyView!==greyViewportKey())
+  if((chartQuestion?.greyHelp==='visibility'||chartQuestion?.greyHelp==='detail')&&chartQuestion.greyView!==greyViewportKey())
     renderChartAnswer(undefined,{afterDraw:true});
   if(chartQuestion?.studyRequest&&chartQuestion.studyFresh!==currentAdamSnapshot(chartQuestion))
     renderChartAnswer(undefined,{afterDraw:true});
@@ -8794,6 +8794,37 @@ function greyViewportKey(){
   const status=currentAdamNamedLayerStatus('liquidity');
   return JSON.stringify([status.key,status.owner,status.kind,chartWindow(),chartRightSlots,marketRevision]);
 }
+// Match the native marks, including their visible cutoff. Never use a later
+// sweep to describe an earlier view, or the first pivot as the confirmation.
+function greyZoneDetails(data,end,minutes,hits){
+  const step=Number(minutes)*60;
+  if(!Number.isSafeInteger(end)||end<1||end>data.length||!hits.length)return null;
+  const base=Math.max(0,end-720),rows=data.slice(base,end);
+  const zones=liquidityZones(rows,step);
+  const visible=hits.map(m=>zones.find(z=>z.formed+base===m[3]&&z.top===m[1]&&z.bottom===m[4]&&
+    (z.end===null?undefined:z.end+base)===m[5]&&typeof m[2]==='string'&&m[2].startsWith(z.side==='high'?'EQH':'EQL')));
+  if(visible.some(z=>!z)||new Set(visible).size!==hits.length)return null;
+  visible.sort((a,b)=>b.formed-a.formed);
+  const close=i=>timeLabel(rows[i][0]+step);
+  const labels=visible.map(z=>{
+    const tag=z.side==='high'?'EQH':'EQL',ended=z.end!==null;
+    const elapsed=(z.end??(rows.length-1))-z.formed;
+    const lo=priceText(z.bottom),hi=priceText(z.top);
+    const band=lo===hi?[z.bottom,z.top].map(v=>v.toLocaleString(phrase('en-US','tr-TR'),
+      {maximumSignificantDigits:17})).join(' – '):lo+' – '+hi;
+    const latest=visible.length>1&&z.formed===visible[0].formed?phrase(' · Newest',' · En yeni'):'';
+    const state=!ended?phrase('Active','Aktif'):z.state==='broken'?phrase('Breakout','Kırıldı'):
+      z.twoSided?phrase('Two-sided sweep','Çift yönlü süpürme'):phrase('Sweep','Süpürüldü');
+    const age=ended?phrase('Duration: ','Ömrü: '):phrase('Since confirmation: ','Teyitten beri: ');
+    const last=ended?phrase('Ended: ','Bitiş: ')+close(z.end):
+      z.visits.length?phrase('Last retest: ','Son test: ')+close(z.visits.at(-1)):'';
+    return [tag+' '+band+latest+' · '+state,phrase('Confirmed: ','Teyit: ')+close(z.formed),
+      age+elapsed+phrase(elapsed===1?' bar · Retests: ':' bars · Retests: ',' mum · Tekrar test: ')+z.visits.length,last].filter(Boolean).join('\n');
+  });
+  return phrase('Through close: ','Son kapanış: ')+close(rows.length-1)+'\n\n'+labels.join('\n\n')+
+    '\n\n'+phrase('Price only. Consecutive touches count once.',
+    'Fiyat verisi. Art arda temaslar tek test sayılır.');
+}
 function activeAdamLayerControl(id) {
   const button=[...byId('layers').querySelectorAll('button[data-layer]')].find(node=>node.dataset.layer===id);
   return {button,actual:readLayerState(button),before:enabled.has(id),scope:adamLayerScope(),owner:adamLayerOwner(),
@@ -9116,6 +9147,11 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const count=Math.min(end,chartWindow());
     const first=end-count+(!chartOffset&&replayEnd===null?Math.min(chartRightSlots,Math.floor(count*.35)):0);
     const hits=zones.filter(m=>m[3]<end&&(m[5]===undefined||m[5]>=first));
+    if(hits.length&&chartQuestion.greyHelp==='detail'){
+      const detail=greyZoneDetails(data,end,loadedInterval,hits);
+      present(detail??phrase('The bands no longer match the candles. Ask again.',
+        'Bantlar mumlarla eşleşmiyor. Tekrar sor.'));return;
+    }
     present(!hits.length?phrase('The zones are outside this time window. Zoom out to include earlier candles.',
       'Bölgeler bu zaman aralığının dışında. Önceki mumları görmek için grafiği uzaklaştır.'):
       phrase('Bands in this time window: ','Bu zaman aralığındaki bantlar: ')+hits.length+

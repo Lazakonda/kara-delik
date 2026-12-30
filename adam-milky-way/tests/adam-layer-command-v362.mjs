@@ -74,7 +74,12 @@ for(const q of ['gri açık mı?','Gri bölgeler aktif mi?','Is the grey zone la
 for(const [type,examples] of [
  ['method',['griyi nasıl çiziyor şuam','Gri bölge nasıl oluşuyor?', 'Gri nedir?', 'How are gray zones drawn?']],
  ['visibility',['gri neden yok','Gri bölgeler neden görünmüyor?','gri alanlar gözükmüyor','Why are grey zones missing?']],
- [null,['gri','gri çiz','gri yap','“gri neden yok”','Gri nedir ve FVG aç','gri neden yoksa sil']]
+ ['detail',['gri detay','Gri bölgeleri oku','Gri kaç mum önce oluştu?','gri kaç kez test edildi?', 'hangi gri bölge yeni?',
+   'ADAM gri bölgeye kaç kere dokundu?', 'Gri bant kaç mumluk?', 'gri test sayısı', 'Gri ne zaman teyit edildi?',
+   'En yeni gri bant hangisi?', 'Read the gray zones','Grey zone details', 'How old are the grey zones?',
+   'Which gray zone is the newest?', 'How many times was the grey zone retested?']],
+ [null,['gri detay ve çiz','“gri detay”','Gri renk detay','gri detay yok','gri detay verme','gri oku sonra FX aç',
+   'gri detay\nchart','grey zone details please and sell','gri','gri çiz','gri yap','“gri neden yok”','Gri nedir ve FVG aç','gri neden yoksa sil']]
 ])for(const q of examples){
  assert.equal(readGreyZoneQuestion(q),type,q);
  if(type)assert.equal(readAdamLayerCommand(q),null,q);

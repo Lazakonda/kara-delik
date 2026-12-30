@@ -8,7 +8,7 @@ const take=(from,to)=>{const i=source.indexOf(from),j=source.indexOf(to,i+1);ass
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><input id="lens" value="5" type="hidden"><div id="layers"></div></main>
 <script type="module">
 import {mountChartTabs} from '/src/chart-tabs-view.js';
-import {liquidityZoneMarks} from '/src/liquidity-zones.js';
+import {liquidityZoneMarks,liquidityZones} from '/src/liquidity-zones.js';
 import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readSmaChoice,unspecifiedSmaDirection,readLayerState,canApplyAdamLayer,adamCatalogIndicatorAliases} from '/src/adam-layer-command.js';
 const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'],phrase=(_,t)=>t,loadedInterval='5',view='bars',state='ready',replayEnd=null,bars=[[1,2,3,4,5]];
 let spotlight=false,paired=false,masked=false,clicks=0,owner=0,refuseApply=false;
@@ -17,6 +17,7 @@ const marketRevision=1,chartWindow=()=>30;
 const greyRows=[...Array(76).fill(91),95,96,100,96,95,94,96,100.1,96,95,93,91,90,91,93,94,95,94,94,94,94,94,94,102]
   .map((h,i)=>[(i+1)*300,h-1,h,h-3,h-1]);
 const revealed=()=>greyRows;
+const timeLabel=t=>new Date(t*1000).toISOString()+' UTC',priceText=v=>v.toFixed(2);
 const chartTabOwner=()=>loadedInterval+'|'+owner, pairWorkspace={isOpen:()=>paired};
 const objectTreeScope=()=>source,objectTreeLayers={has:(key,id)=>(masked&&id==='fvg')||(greyHidden&&id==='liquidity')};
 const enabled=new Set();
@@ -56,6 +57,7 @@ document.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
 window.shiftSource=()=>{source='biquote';};
 window.fixture={configure(options){
  if('marks' in options)analysis={marks:options.marks};
+ if(options.native)analysis={marks:liquidityZoneMarks(greyRows,300)};
  if('offset' in options)chartOffset=options.offset;
  if('greyHidden' in options)greyHidden=options.greyHidden;
  if('spotlight' in options)spotlight=options.spotlight;
@@ -72,7 +74,7 @@ window.fixture={configure(options){
 },clicks:()=>clicks,redraw:renderChartAnswer,
  viewport:offset=>{
   chartOffset=offset;
-  ${take("  if(chartQuestion?.greyHelp==='visibility'","  if(chartQuestion?.studyRequest&&chartQuestion.studyFresh")}
+  ${take("  if((chartQuestion?.greyHelp==='visibility'||chartQuestion?.greyHelp==='detail')","  if(chartQuestion?.studyRequest&&chartQuestion.studyFresh")}
  }};
 document.body.dataset.ready='yes';
 </script>`;
@@ -130,6 +132,8 @@ try{
   const configuration=q=>page.evaluate(q=>window.fixture.configure(q),q);
   await ask('gri neden yok');assert.match(await answer.textContent(),/kapalı.*Gri/);
   assert.equal(await apply.isHidden(),true);
+  await ask('gri detay');assert.match(await answer.textContent(),/kapalı.*Gri/);
+  assert.equal(await apply.isHidden(),true);
   await ask('griyi nasıl çiziyor şuam');assert.match(await answer.textContent(),/EQH.*EQL.*kapanmış/);
   assert.equal(await apply.isHidden(),true);
   await ask('gri');await apply.click();
@@ -151,6 +155,28 @@ try{
     assert.match(await answer.textContent(),re);
     assert.equal(await page.evaluate(()=>window.fixture.clicks()),unchanged);
   }
+  await configuration({native:true});
+  for(const q of ['gri detay','gri bölgeleri oku','gri kaç mum önce oluştu?','gri kaç kez test edildi?','hangi gri bölge yeni?','grey zone details']){
+    await ask(q);
+    const result=await answer.textContent();
+    assert.match(result,/EQH 99.85 – 100.25 · Kırıldı/);
+    assert.match(result,/Teyit: 1970-01-01T07:15:00.000Z UTC/);
+    assert.match(result,/Ömrü: 14 mum · Tekrar test: 0/);
+    assert.match(result,/Bitiş: 1970-01-01T08:25:00.000Z UTC/);
+    assert.equal(await apply.isHidden(),true);
+    assert.equal(await page.evaluate(()=>window.fixture.clicks()),unchanged);
+  }
+  for(const [offset,re] of [[1,/Teyitten beri: 13 mum/],[14,/Teyitten beri: 0 mum/],[15,/teyitli EQH/],[0,/Kırıldı/]]){
+    await page.evaluate(v=>window.fixture.viewport(v),offset);
+    const detail=await answer.textContent();
+    assert.match(detail,re);
+    if(offset)assert.doesNotMatch(detail,/Kırıldı|Bitiş|08:25/);
+    assert.equal(await page.evaluate(()=>window.fixture.clicks()),unchanged);
+  }
+  await configuration({greyHidden:true});await page.evaluate(()=>window.fixture.viewport(0));
+  assert.match(await answer.textContent(),/nesne ağacında/);
+  await configuration({greyHidden:false});await page.evaluate(()=>window.fixture.viewport(0));
+  assert.match(await answer.textContent(),/Kırıldı/);
   await page.evaluate(()=>window.duplicateTab());
   await page.evaluate(()=>window.fixture.redraw());assert.match(await answer.textContent(),/Grafik değişti/);
   await ask('gri kapat');await apply.click();

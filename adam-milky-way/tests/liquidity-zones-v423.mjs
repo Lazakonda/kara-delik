@@ -154,3 +154,60 @@ for(const mirror of [false,true]){
  for(const bad of [0,-1,10,12.1,Infinity,99])assert.deepEqual(shape.historicalLiquidityMarks(rows,bad,5),[]);
  console.log('Panned EQH/EQL: confirmed prefix, mirrored sweep and close, absolute CSV indices, focus, gap and retained-overlay isolation passed.');
 }
+
+// Read the same native bands as the renderer, ending at its rightmost
+// revealed, closed candle. Both languages use close times, not pivot times.
+{
+ const {readFileSync}=await import('node:fs');
+ const src=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+ const code=src.slice(src.indexOf('function greyZoneDetails('),src.indexOf('function activeAdamLayerControl('));
+ const details=(tr=false,format=v=>v.toFixed(2))=>new Function('liquidityZones','phrase','timeLabel','priceText',
+   code+'return greyZoneDetails')(liquidityZones,(en,t)=>tr?t:en,t=>t+' UTC',format);
+ const show=details(),turkish=details(true);
+ for(const n of [40,950])for(const mirror of [false,true])for(const wick of [false,true]){
+   const sample=[...Array.from({length:n},(_,i)=>bar(i-n,93,95,91,93)),...rows,visit,
+     bar(11,99,100,97,99),bar(12,94,95,93,94),bar(13,99,100,98,99),
+     bar(14,99,102,97,wick?98:101),bar(15,98,101,97,100),bar(16,99,102,97,98)]
+     .map(b=>[b[0]+60000,...b.slice(1)]).map(r=>mirror?reflect(r):r);
+   const tag=mirror?'EQL':'EQH',snap=structuredClone(sample);
+   const at=end=>liquidityZoneMarks(sample.slice(0,n+end),60).filter(m=>m[2].startsWith(tag));
+   const read=(len,fmt=show)=>fmt(sample,n+len,1,at(len));
+   assert.equal(read(9),null);
+   for(const [len,count] of [[10,0],[11,1],[12,1],[13,1],[14,2]]){
+     const msg=read(len);
+     assert(msg.startsWith('Through close: '+(60000+(len+1)*60)+' UTC'));
+     assert.match(msg,/Active\nConfirmed: 60660 UTC/);
+     assert(msg.includes('Since confirmation: '+(len-10)+' bar'));
+     assert(msg.includes('Retests: '+count));
+     if(count)assert(msg.includes('Last retest: '+(count===2?60900:60720)+' UTC'));
+     assert.doesNotMatch(msg,/Breakout|Sweep|Ended/);
+   }
+   for(const len of [15,16,17]){
+     const msg=read(len);
+     assert(msg.includes(wick?'Sweep':'Breakout'));
+     assert.match(msg,/Duration: 5 bars · Retests: 2\nEnded: 60960 UTC/);
+     assert.match(read(len,turkish),/Ömrü: 5 mum · Tekrar test: 2\nBitiş: 60960 UTC/);
+   }
+   assert.deepEqual(sample,snap);
+   const a=at(14);
+   assert.equal(show(sample,n+14,1,at(17)),null,'no leaking a future mark');
+   assert.equal(show(sample,n+14,1,a.concat(a)),null,'no duplicates');
+   const narrow=details(false,()=> '0.00')(sample,n+14,1,a);
+   assert(!narrow.includes('0.00 – 0.00'));
+   const past=read(14);
+   sample[n+14][4]=99;
+   assert.equal(read(14),past);
+   sample[n+6][0]+=1;
+   assert.equal(show(sample,n+14,1,a),null,'no stale message after data gap');
+ }
+ const both=Array.from({length:20},(_,i)=>bar(i,95,[2,7].includes(i)?100:96,[4,11].includes(i)?90:94,95));
+ both[16]=bar(16,95,102,88,95);
+ const marks=liquidityZoneMarks(both,60);
+ assert.equal(marks.length,2);
+ const msg=show(both,both.length,1,marks);
+ assert.match(msg,/EQL .* · Newest · Two-sided sweep/);
+ assert.equal((msg.match(/Two-sided sweep/g)||[]).length,2);
+ assert(msg.indexOf('EQL')<msg.indexOf('EQH'));
+ assert.equal(show(both,both.length,1,marks.slice(0,1)).includes('EQL'),false);
+ console.log('Grey zone details: matching marks, visible cutoff, terminal age, separated retests, mirror and history passed.');
+}
