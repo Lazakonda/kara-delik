@@ -81,7 +81,7 @@ import {readAdamFvgFollowup,readAdamListedFvgFirstTouch,pinAdamFvgFollowup,reche
 import {chartPresentations,mountChartPresentations,heikinAshiBars} from './chart-presentation.js?v=99568';
 import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
-import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99735';
+import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99942';
 import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth,marketCandleStyle,paintLiveCandlePreview,chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99892';
 import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99935';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
@@ -170,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99941";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99942";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -14280,7 +14280,7 @@ function setChartPriceRange(range){
   manualPriceRange=range;hovered=null;draw();
 }
 mountChartGestures(chart,{
-  getFrame:getGestureFrame,getWindow:chartWindow,
+  getFrame:getGestureFrame,getScope:studyScope,getWindow:chartWindow,
   getAnchor:(x,y)=>candleZoomAnchor(getGestureFrame(),x,y),
   onTime:zoomVisibleCandles,onPrice:setChartPriceRange,
   onClaim(){chartDrag=null;hovered=null;chart.classList.remove('dragging');},
@@ -14290,7 +14290,7 @@ mountChartGestures(chart,{
   },
 });
 touchPriceAxis=mountTouchPriceAxis(chart,{
-  getFrame:getGestureFrame,onPrice:setChartPriceRange,
+  getFrame:getGestureFrame,getScope:studyScope,onPrice:setChartPriceRange,
   onReset(){manualPriceRange=null;draw();},
   onClaim(){chartDrag=null;hovered=null;chart.classList.remove('dragging');},
 });

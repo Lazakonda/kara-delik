@@ -34,9 +34,10 @@ export function scaleChartPrices(frame,y,factor){
 
 // Capture only gestures owned by the chart. Unclaimed single touches and
 // clicks continue to the candle reader, drawing tools, and page scrolling.
-export function mountChartGestures(canvas,{getFrame,getWindow,getAnchor,onTime,onPrice,onReset,onClaim}){
+export function mountChartGestures(canvas,{getFrame,getScope=()=>null,getWindow,getAnchor,onTime,onPrice,onReset,onClaim}){
   const touches=new Map();
-  let axis=null,pinch=null,swallowTouches=false;
+  let axis=null,pinch=null,swallowTouches=false,touchScope=null;
+  const stillOwned=scope=>Boolean(getFrame())&&getScope()===scope;
   const position=e=>{const rect=canvas.getBoundingClientRect();return [e.clientX-rect.left,e.clientY-rect.top];};
   const claim=(event)=>{event.preventDefault();event.stopImmediatePropagation();};
   const capture=id=>{try{canvas.setPointerCapture(id);}catch{}};
@@ -47,6 +48,7 @@ export function mountChartGestures(canvas,{getFrame,getWindow,getAnchor,onTime,o
     const [x,y]=position(event),zone=chartGestureZone(frame,x,y);
     if(event.pointerType==='touch'){
       if(zone!=='plot'&&!touches.size)return;
+      if(!touches.size)touchScope=getScope();
       touches.set(event.pointerId,{x,y});
       if(touches.size>=2){
         claim(event);
@@ -54,13 +56,13 @@ export function mountChartGestures(canvas,{getFrame,getWindow,getAnchor,onTime,o
         const p=pair();
         swallowTouches=true; onClaim?.();
         for(const id of touches.keys())capture(id);
-        if(p?.d>=6)pinch={d:p.d,window:getWindow(),anchor:getAnchor(p.x,p.y)};
+        if(p?.d>=6&&stillOwned(touchScope))pinch={d:p.d,window:getWindow(),anchor:getAnchor(p.x,p.y),scope:touchScope};
       }
       return;
     }
     if(!event.isPrimary||(zone!=='price'&&zone!=='time'))return;
     claim(event); onClaim?.(); capture(event.pointerId);
-    axis={id:event.pointerId,zone,x,y,frame,window:getWindow(),
+    axis={id:event.pointerId,zone,x,y,frame,scope:getScope(),window:getWindow(),
       anchor:getAnchor(Math.min(x,frame.right-1),frame.bottom-1)};
     canvas.style.cursor=zone==='price'?'ns-resize':'ew-resize';
   },true);
@@ -71,12 +73,14 @@ export function mountChartGestures(canvas,{getFrame,getWindow,getAnchor,onTime,o
       if(swallowTouches){
         claim(event);
         const p=pair();
+        if(pinch&&!stillOwned(pinch.scope))pinch=null;
         if(pinch&&p?.d>=6)onTime(pinch.window*pinch.d/p.d,pinch.anchor,p.x);
       }
       return;
     }
     if(axis?.id===event.pointerId){
       claim(event);
+      if(axis.cancelled||!stillOwned(axis.scope)){axis.cancelled=true;return;}
       if(axis.zone==='price')onPrice(scaleChartPrices(axis.frame,axis.y,Math.exp((y-axis.y)/160)));
       else onTime(axis.window*Math.exp((x-axis.x)/160),axis.anchor,axis.x);
     }else if(event.pointerType!=='touch'){
@@ -88,7 +92,7 @@ export function mountChartGestures(canvas,{getFrame,getWindow,getAnchor,onTime,o
     if(axis?.id===event.pointerId){claim(event);axis=null;canvas.style.cursor='';}
     if(touches.delete(event.pointerId)&&swallowTouches){
       claim(event);pinch=null;
-      if(!touches.size)swallowTouches=false;
+      if(!touches.size){swallowTouches=false;touchScope=null;}
     }
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,finish,true);
@@ -100,7 +104,7 @@ export function mountChartGestures(canvas,{getFrame,getWindow,getAnchor,onTime,o
 
 // The plot keeps native vertical scrolling. Start the vertical price drag on
 // its own hit area so the browser does not claim it as a page-scroll gesture.
-export function mountTouchPriceAxis(canvas,{getFrame,onPrice,onReset,onClaim}){
+export function mountTouchPriceAxis(canvas,{getFrame,getScope=()=>null,onPrice,onReset,onClaim}){
   const rail=canvas.ownerDocument.createElement('div');
   rail.className='chart-touch-price-axis';
   rail.setAttribute('aria-hidden','true');
@@ -113,12 +117,13 @@ export function mountTouchPriceAxis(canvas,{getFrame,onPrice,onReset,onClaim}){
     if(!frame||event.button!==0||!event.isPrimary||drag)return;
     event.preventDefault();
     event.stopPropagation();
-    drag={id:event.pointerId,frame,y:localY(event),moved:false};
+    drag={id:event.pointerId,frame,scope:getScope(),y:localY(event),moved:false};
     try{rail.setPointerCapture(event.pointerId);}catch{}
     onClaim?.();
   });
   rail.addEventListener('pointermove',event=>{
     if(drag?.id!==event.pointerId)return;
+    if(drag.cancelled||!getFrame()||drag.scope!==getScope()){drag.cancelled=true;lastTap=null;return;}
     const delta=localY(event)-drag.y;
     if(!drag.moved&&Math.abs(delta)<4)return;
     event.preventDefault();
@@ -127,14 +132,15 @@ export function mountTouchPriceAxis(canvas,{getFrame,onPrice,onReset,onClaim}){
   });
   function finish(event){
     if(drag?.id!==event.pointerId)return;
-    const cleanTap=event.type==='pointerup'&&!drag.moved;
+    const scope=drag.scope;
+    const cleanTap=event.type==='pointerup'&&!drag.moved&&!drag.cancelled&&Boolean(getFrame())&&scope===getScope();
     drag=null;
     if(!cleanTap){lastTap=null;return;}
     const y=localY(event);
-    if(lastTap&&event.timeStamp-lastTap.at<350&&Math.abs(y-lastTap.y)<28){
+    if(lastTap&&lastTap.scope===scope&&event.timeStamp-lastTap.at<350&&Math.abs(y-lastTap.y)<28){
       lastTap=null;
       onReset();
-    }else lastTap={at:event.timeStamp,y};
+    }else lastTap={at:event.timeStamp,y,scope};
   }
   for(const type of ['pointerup','pointercancel','lostpointercapture'])rail.addEventListener(type,finish);
   rail.addEventListener('wheel',event=>{
@@ -147,7 +153,9 @@ export function mountTouchPriceAxis(canvas,{getFrame,onPrice,onReset,onClaim}){
   return {
     sync(frame=getFrame()){
       rail.hidden=!frame;
-      if(!frame){drag=null;lastTap=null;return;}
+      if(drag&&(!frame||drag.scope!==getScope()))drag.cancelled=true;
+      if(lastTap&&(!frame||lastTap.scope!==getScope()))lastTap=null;
+      if(!frame)return;
       rail.style.left=(frame.plotRight??frame.right)+'px';
       rail.style.top=frame.top+'px';
       rail.style.height=(frame.bottom-frame.top)+'px';

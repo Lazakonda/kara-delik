@@ -17,6 +17,8 @@ import {candleZoomAnchor,anchoredChartOffset} from '/src/chart-viewport.js';
 import {paddedZoom} from '/src/chart-inspection.js';
 const chart=document.querySelector('#chart'),bars=Array(500).fill(0),marketDrawings={get:()=>({mode:false})};
 const view='bars',replayEnd=null;
+let gestureScope='BTC/5';const studyScope=()=>gestureScope;
+window.switchGestureScope=()=>{gestureScope='ETH/60';manualPriceRange=null;manualChartWindow=null;draw();};
 let chartDrag=null,hovered=null,manualChartWindow=null,manualPriceRange=null,chartOffset=0;
 const chartWindow=()=>manualChartWindow??60;
 let chartFrame=null,touchPriceAxis=null;
@@ -52,6 +54,12 @@ try{
  await page.mouse.move(765,210);await page.mouse.down();await page.mouse.move(765,125,{steps:8});await page.mouse.up();
  assert((await page.evaluate(()=>snapshot.max-snapshot.min))<20);
  await page.mouse.dblclick(765,160);await page.waitForFunction(()=>snapshot.max-snapshot.min===20);
+ await page.mouse.move(765,210);await page.mouse.down();
+ await page.evaluate(()=>switchGestureScope());
+ await page.mouse.move(765,125,{steps:8});await page.mouse.up();
+ assert.equal(await page.evaluate(()=>snapshot.max-snapshot.min),20,'previous chart axis gesture must not scale new chart');
+ await page.mouse.move(765,210);await page.mouse.down();await page.mouse.move(765,125,{steps:8});await page.mouse.up();
+ assert((await page.evaluate(()=>snapshot.max-snapshot.min))<20,'new chart axis drag works');
  await page.close();
  const touch=await browser.newPage({viewport:{width:390,height:660},isMobile:true,hasTouch:true});
  const cdp=await touch.context().newCDPSession(touch);
@@ -81,6 +89,12 @@ try{
  assert.equal(squeezed.scroll,before.scroll);
  for(let i=0;i<2;i++){await event('touchStart',[[1,370,220]]);await event('touchEnd',[]);}
  await touch.waitForFunction(()=>snapshot.max-snapshot.min===20);
+ await event('touchStart',[[1,370,235]]);
+ await touch.evaluate(()=>switchGestureScope());
+ await event('touchMove',[[1,370,135]]);await event('touchEnd',[]);
+ assert.equal(await touch.evaluate(()=>snapshot.max-snapshot.min),20,'previous touch price drag cannot affect new chart');
+ await event('touchStart',[[1,370,235]]);await event('touchMove',[[1,370,135]]);await event('touchEnd',[]);
+ await touch.waitForFunction(()=>snapshot.max-snapshot.min<16);
  console.log('Mobile right price rail: one finger changes only the price scale; double tap resets.');
  console.log('Mouse wheel without Ctrl, two-finger pinch, both axis drags and axis double-click resets passed.');
  await touch.close();

@@ -23,6 +23,7 @@ const chart=document.querySelector('canvas'),out=document.querySelector('output'
 const bars=Array.from({length:80},(_,i)=>[(i+1)*60]),source='fixture',view='bars',replayEnd=null;
 let chartDrag=null,viewportDrag=null,chartOffset=0,chartRightSlots=0,manualPriceRange=null,
  chartFrame=null,hovered=null,keyboardCandle=null,touchPriceAxis=null,pendingHoverDraw=0,orbit=0,manualChartWindow=null;
+const studyScope=()=>view;
 const marketDrawings={get:()=>({mode:false})},chartOrbit={open:()=>orbit++};
 const chartWindow=()=>30,maximumOffset=()=>50,candleKeyboardStatus={},analysis={},byId=()=>({});
 const noop=()=>{},renderSpiderDecision=noop,renderMarketBrief=noop,renderChartScenarioPlan=noop,
