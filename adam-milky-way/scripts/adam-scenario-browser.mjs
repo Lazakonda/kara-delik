@@ -1221,6 +1221,17 @@ try{
     await send(askValue);
     await wait(tr?/ATR14: Yeterli geçerli ve ardışık kapanmış mum yok/:/ATR14: Not enough valid consecutive closed candles/);
     assert.match(await answer.innerText(),/XAU\/USD/);
+    if(tr){
+      // The last 14 moves cancel out, but the earlier spike still affects Wilder RSI.
+      const reset=page.locator('#clear-history-pan');
+      await reset.evaluate(el=>Object.assign(el.dataset,{load:'70',closes:'mixed'}));
+      await reset.click();
+      const unchanged=await canvas.evaluate(el=>el.toDataURL());
+      await send('RSI kaç?');
+      await wait(/RSI14: 50[.]400 · Wilder RSI/);
+      assert.doesNotMatch(await answer.innerText(),/ATR14:|Wilder yumuşatması kullanılmaz/);
+      assert.equal(await canvas.evaluate(el=>el.toDataURL()),unchanged);
+    }
   }
   for(const language of ['tr','en']){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
