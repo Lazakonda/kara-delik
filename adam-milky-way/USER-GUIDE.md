@@ -1,3 +1,7 @@
+## EQH / EQL · v5.1.228
+
+Likidite katmanı (Likidite aç) son 180 mumun kesintisiz kapanmış bölümünde birbirine yakın, iki tarafı teyit edilmiş tepe/dip çiftlerini gri bölgelerle gösterir. Bölge ikinci pivotun iki sonraki mumu kapanınca oluşur; önceki mumlara sonradan çizilmez. Retest, Sweep ve Breakout durumları ayrı gösterilir; son iki bölge her yön için saklanır. Bu fiyat tabanlı bir örüntüdür; emir defteri, gerçek likidite miktarı, hacim veya işlem sinyali değildir. Eşleşme yoksa mevcut fiyat bandı sınırları korunur.
+
 # ADAM — Milky Way kullanım kılavuzu
 
 ## İlk kullanım: grafik okuma ve hacim profili

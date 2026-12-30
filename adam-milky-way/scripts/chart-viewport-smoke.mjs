@@ -12,6 +12,11 @@ const titleStart=app.indexOf('  const symbol=currentSymbol()[0];',app.indexOf('f
 const titleEnd=app.indexOf('  scenarioPaintReceipt=null;',titleStart);
 assert(titleStart>=0&&titleEnd>titleStart);
 const titleCode=app.slice(titleStart,titleEnd);
+const zoneStart=app.indexOf('    visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end, lineColor,isTrigger,spiderRole])');
+const zoneEnd=app.indexOf('    const anchor = analysis?.lab?.anchor;',zoneStart);
+assert(zoneStart>=0&&zoneEnd>zoneStart);
+const zonePaint=app.slice(zoneStart,zoneEnd);
+
 const panFixture=`<!doctype html><html class="mission-shell"><meta name=viewport content="width=device-width,initial-scale=1">
 <style>body{margin:0}canvas{display:block;width:100vw;height:300px}.chart-touch-price-axis{display:none}
 ${(await readFile('src/mission-shell.css','utf8')).split('\n').filter(line=>line.startsWith('.mission-shell #chart.market-chart')).join('\n')}
@@ -49,6 +54,7 @@ draw();
 ${app.slice(dragStart,dragEnd)}
 </script></html>`;
 const server=createServer(async(req,res)=>{
+ if(req.url==='/liquidity-zones.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/liquidity-zones.js'));return;}
  if(req.url==='/inspection.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-inspection.js'));return;}
  if(req.url==='/pan'){res.writeHead(200,{'content-type':'text/html'}).end(panFixture);return;}
  if(req.url==='/decision-summary.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile('src/chart-decision-summary.js'));return;}
@@ -61,6 +67,22 @@ const server=createServer(async(req,res)=>{
  body{margin:0;background:#09111c;color:#fff;font:14px system-ui}#chart.market-chart{display:block;width:100vw;height:300px}
  </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
+ import {liquidityZoneMarks} from '/liquidity-zones.js';
+ window.liquidityFixture=(width,progress,cutoff)=>{
+   const c=document.createElement('canvas');c.width=width;c.height=240;
+   const context=c.getContext('2d'),right=width-65,firstVisible=0,position=i=>10+i*(right-10)/13,priceY=p=>220-(p-90)*13;
+   const colors={liquidity:'#f2ca8e'},chartLabel=x=>x,tracePoints=[],fixed=null,tracked=null;
+   const prices=[95,96,100,96,95,94,96,100.1,96,95];
+   const rows=prices.map((h,i)=>[(i+1)*60,h-1,h,h-3,h-1]).concat([[660,98,100,97,98],[720,99,102,97,98]]);
+   const visibleMarks=liquidityZoneMarks(rows.slice(0,cutoff),60);
+   ${zonePaint}
+   const point=tracePoints.find(p=>p[4]==='EQH · Sweep');
+   const filled=point?context.getImageData(Math.floor(position(10)),Math.floor(priceY(100)),1,1).data[3]:0;
+   const before=context.getImageData(Math.floor(position(8)),Math.floor(priceY(100)),1,1).data[3];
+   const after=context.getImageData(Math.floor(position(12)),Math.floor(priceY(100)),1,1).data[3];
+   return {point:point??null,filled,before,after,right};
+ };
+
  import {chartCandleBodyWidth,chartMarketTabTitle,marketCandleStyle,paintLiveCandlePreview,inspectRange,paintRuler} from '/inspection.js';
  const byId=id=>document.getElementById(id),pairWorkspace=null;
  let activeSymbol='BTC/USD',view='bars',source='Kraken',state='ready',replayEnd=null,chartOffset=0,feedWarning=false,loadedInterval=5;
@@ -168,6 +190,13 @@ try{
    assert.equal(labels[0].text.split('  ·  ')[1],expected);
    assert(labels.every(label=>label.maxWidth>0&&label.x-label.maxWidth/2>=12&&label.x+label.maxWidth/2<=width-12),JSON.stringify({width,labels}));
   }
+  const zone=await page.evaluate(w=>window.liquidityFixture(w,1,12),width);
+  assert(zone.point&&zone.point[3]==='#a8afb9'&&zone.point[0]>10&&zone.point[2]<=zone.right,JSON.stringify(zone));
+  assert(zone.filled>0&&zone.before===0&&zone.after===0,JSON.stringify(zone));
+  const animating=await page.evaluate(w=>window.liquidityFixture(w,.5,12),width);
+  assert(animating.point&&animating.filled===0);
+  const unconfirmed=await page.evaluate(w=>window.liquidityFixture(w,1,9),width);
+  assert.equal(unconfirmed.point,null);
   const up=await page.evaluate(()=>window.liveCandleFixture(96,104));
   const down=await page.evaluate(()=>window.liveCandleFixture(104,96));
   assert.deepEqual(up.style,{color:'#0ba994',hollow:false});
