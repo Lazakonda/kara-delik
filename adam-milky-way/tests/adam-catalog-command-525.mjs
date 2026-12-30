@@ -29,3 +29,35 @@ for(const input of ['Emir aç','FVG durumunu açma','XAUUSD Fibonacci aç','FVG 
 assert.deepEqual(read('Turn off the Gann fan layer'),{id:'gann',enabled:false});
 assert.deepEqual(read('Kanal geçişlerini grafikte çiz'),{id:'channelWatch',enabled:true});
 console.log('19 catalog controls: enable/disable, scope and guard coverage');
+
+// Native tabs can change without reloading data or changing chartTabOwner.
+// A pending confirmation must still belong to the exact tab and provider.
+{
+ const {createChartTabs}=await import('../src/chart-tabs-state.js');
+ const {readLayerState}=await import('../src/adam-layer-command.js');
+ const body=source.slice(source.indexOf('function adamLayerScope()'),source.indexOf('function currentAdamCustomSetup()'));
+ const scope={symbol:'BTC/USD',interval:'5',type:'candles'},chartTabs=createChartTabs(scope);
+ const control=new Function('chartTabs','readLayerState',`
+   const currentSymbol=()=>['BTC/USD'],loadedInterval='5',source='Kraken',view='bars',state='ready',bars=[[1,2,3,1,2]];
+   const replayEnd=null,chartOffset=0,spotlight=false,enabled=new Set(),chartTabOwner=()=>'unchanged';
+   let paired=false,chartBroker='one';
+   const pairWorkspace={isOpen:()=>paired},lens={value:'5'},compare={open:false};
+   const el={dataset:{layer:'liquidity'},getAttribute:()=> 'false'},layers={querySelectorAll:()=>[el]};
+   const byId=id=>({layers,lens,'pair-compare':compare})[id];
+   ${body}
+   return {read:()=>activeAdamLayerControl('liquidity'),lens,compare,broker:x=>chartBroker=x,pair:x=>paired=x};
+ `)(chartTabs,readLayerState);
+ const before=control.read(),pending={id:'liquidity',enabled:true,before:false,scope:before.scope};
+ const accepts=()=>apply(pending,control.read());
+ assert(accepts());
+ const original=chartTabs.list()[0].id;
+ assert(chartTabs.add(scope));
+ assert(!accepts(),'same symbol, timeframe and provider, different native tab');
+ assert(chartTabs.commit(chartTabs.stage(original),scope));assert(accepts());
+ control.broker('two');assert(!accepts());control.broker('one');
+ control.lens.value='15';assert(!accepts());control.lens.value='5';
+ control.pair(true);assert(!accepts());control.pair(false);
+ control.compare.open=true;assert(!accepts());control.compare.open=false;
+ assert(accepts());
+ console.log('Pending layer actions match the exact native tab, provider and selected chart.');
+}

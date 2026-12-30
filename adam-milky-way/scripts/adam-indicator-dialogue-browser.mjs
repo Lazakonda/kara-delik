@@ -31,7 +31,7 @@ const layerNames={fvg:['FVG','FVG'],sma20:['SMA20','SMA20']};
 const control=id=>document.querySelector('[data-layer="'+id+'"]');
 const activeAdamLayerControl=id=>{
  const actual=control(id).getAttribute('aria-pressed')==='true';
- return {actual,before:id==='fvg'&&controlMismatch?!actual:actual,scope:adamLayerScope(),ready:true,spotlight};
+ return {actual,before:id==='fvg'&&controlMismatch?!actual:actual,scope:adamLayerScope(),owner:chartTabOwner(),ready:true,spotlight};
 };
 ${source('function currentFvgList(request) {','function focusedBreakProofScope(')}
 ${source('function pinAdamListedFvgContact(list,index){','function adamFvgContactCandle(')}

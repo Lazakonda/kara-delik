@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99966";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99967";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8702,12 +8702,19 @@ function adamIndicatorDialogueReply(q){
     indicatorChoiceText(q.mode,active.length,phrase),q.mode==='choose'?examples:''].filter(Boolean).join('\n')};
 }
 function adamLayerScope() {
-  return JSON.stringify([currentSymbol()[0],String(loadedInterval),source,view,state,replayEnd,chartOffset,spotlight,[...enabled].sort()]);
+  return JSON.stringify([adamLayerOwner(),currentSymbol()[0],String(loadedInterval),view,state,replayEnd,chartOffset,spotlight,[...enabled].sort()]);
+}
+function adamLayerOwner(){
+  // Two chart tabs can share one loaded data set and chartTabOwner value.
+  const tab=chartTabs?.list().find(row=>row.active)?.id??null;
+  return JSON.stringify([tab,chartTabOwner(),source,chartBroker,String(byId('lens')?.value),
+    Boolean(pairWorkspace?.isOpen()||byId('pair-compare')?.open)]);
 }
 function activeAdamLayerControl(id) {
   const button=[...byId('layers').querySelectorAll('button[data-layer]')].find(node=>node.dataset.layer===id);
-  return {button,actual:readLayerState(button),before:enabled.has(id),scope:adamLayerScope(),
-    ready:view==='bars'&&state==='ready'&&Boolean(button)&&!button.disabled,spotlight};
+  return {button,actual:readLayerState(button),before:enabled.has(id),scope:adamLayerScope(),owner:adamLayerOwner(),
+    ready:view==='bars'&&state==='ready'&&Boolean(button)&&!button.disabled&&Boolean(source)&&bars.length>0&&
+      !pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&String(byId('lens')?.value)===String(loadedInterval),spotlight};
 }
 function currentAdamCustomSetup(){
   const {key,custom}=layerSnapshot(),scope=chartTabOwner();
@@ -8722,8 +8729,7 @@ function currentAdamCustomSetup(){
 }
 function currentAdamNamedLayerStatus(id){
   const control=activeAdamLayerControl(id),labels=layerNames[id];
-  const owner=JSON.stringify([chartTabOwner(),source,chartBroker]);
-  const base={owner,key:control.scope,name:labels?phrase(...labels):id};
+  const base={owner:control.owner,key:control.scope,name:labels?phrase(...labels):id};
   if(pairWorkspace?.isOpen()||!control.ready||!source||!bars.length||String(byId('lens')?.value)!==String(loadedInterval)||
     typeof control.actual!=='boolean'||control.actual!==control.before)return {...base,kind:'unavailable'};
   if(!control.before)return {...base,kind:'off'};
@@ -8734,14 +8740,14 @@ function currentAdamNamedLayerStatus(id){
 function applyAdamLayerCommand(expected){
   if(chartQuestion?.layerCommand!==expected||!chartReadingDock?.isOpen())return;
   const control=activeAdamLayerControl(expected.id);
-  if(expected.checkAfter)chartReadingDock.showResearchAction(null);
-  if((expected.checkAfter&&expected.owner!==chartTabOwner())||!canApplyAdamLayer(expected,control)){
+  chartReadingDock.showResearchAction(null);
+  if(expected.owner!==control.owner||!canApplyAdamLayer(expected,control)){
     chartQuestion={layerCommandResult:{kind:'changed'}};renderChartAnswer();return;
   }
   chartQuestion={layerCommandResult:{kind:'applying'}};
   control.button.click();
   const changed=activeAdamLayerControl(expected.id);
-  const applied=(!expected.checkAfter||expected.owner===chartTabOwner())&&changed.ready&&
+  const applied=expected.owner===changed.owner&&changed.ready&&
     changed.before===expected.enabled&&changed.actual===expected.enabled;
   if(expected.checkAfter&&applied){
     const status=currentAdamNamedLayerStatus(expected.id);
@@ -9002,7 +9008,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   }
   if(chartQuestion.layerCommand){
     const q=chartQuestion.layerCommand,control=activeAdamLayerControl(q.id);
-    if(!control.ready||control.spotlight||q.checkAfter&&q.owner!==chartTabOwner()||q.scope!==control.scope||q.before!==control.before||q.before!==control.actual){
+    if(!control.ready||control.spotlight||q.owner!==control.owner||q.scope!==control.scope||q.before!==control.before||q.before!==control.actual){
       chartReadingDock?.showResearchAction(null);
       present(control.spotlight?phrase('Exit temporary layer focus before changing a layer.',
         'Katmanı değiştirmeden önce geçici katman odağını kapat.'):
@@ -12499,7 +12505,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const liquidityRequest=chartReadingDock?.isOpen()?readLiquidityLayerCommand(rawMessage):null;
   if(liquidityRequest){
     const control=activeAdamLayerControl(liquidityRequest.id);
-    chartQuestion={layerCommand:{...liquidityRequest,scope:control.scope,before:control.before,
+    chartQuestion={layerCommand:{...liquidityRequest,scope:control.scope,owner:control.owner,before:control.before,
       name:phrase(...layerNames.liquidity),original:rawMessage.trim()}};
     renderChartAnswer();return;
   }
@@ -12620,7 +12626,7 @@ byId('question-form').addEventListener('submit', (event) => {
       chartQuestion={actionReceipt:status.name+(enabled?phrase(' is already on.',' zaten açık.'):phrase(' is already off.',' zaten kapalı.')),
         namedLayerStatus:{id,status}};
     }else chartQuestion={layerCommand:{id,enabled,scope:control.scope,before:control.before,name:status.name,
-      original:submitted.trim(),owner:chartTabOwner(),checkAfter:true}};
+      original:submitted.trim(),owner:control.owner,checkAfter:true}};
     renderChartAnswer();return;
   }
   if(chartReadingDock?.isOpen()&&isAdamCustomSetupQuestion(submitted)){
@@ -13044,7 +13050,7 @@ byId('question-form').addEventListener('submit', (event) => {
   if(layerRequest){
     const control=activeAdamLayerControl(layerRequest.id);
     const labels=layerNames[layerRequest.id];
-    chartQuestion={layerCommand:{...layerRequest,scope:control.scope,before:control.before,
+    chartQuestion={layerCommand:{...layerRequest,scope:control.scope,owner:control.owner,before:control.before,
       name:labels?phrase(...labels):layerRequest.id,original:input.trim()}};
     renderChartAnswer();return;
   }

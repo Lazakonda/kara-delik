@@ -12,6 +12,7 @@ import {readLayerState} from '/src/adam-layer-command.js';
 import {adamLayerTransaction} from '/src/adam-layer-transaction.js';
 const phrase=(_,tr)=>tr,byId=id=>document.getElementById(id),layerNames={fvg:['FVG','FVG'],fib:['Fibonacci','Fibonacci']};
 const state='ready',view='bars',source='Kraken',loadedInterval='5',replayEnd=null,chartOffset=0,spotlight=false,currentSymbol=()=>['BTC/USD'];
+const chartTabs=null,chartTabOwner=()=>source,chartBroker='',bars=[[1,1,2,1,2]],pairWorkspace=null;
 let enabled,preset,edits,reads,refuseWrite,lastAdamEdit=null,adamAverage=null;
 const chartReadingDock={recordVerified(){}},layerSnapshot=()=>({key:'btc5',ids:[...enabled].sort(),preset,custom:null});
 const adamChainProof=()=> 'closed-candle-1';

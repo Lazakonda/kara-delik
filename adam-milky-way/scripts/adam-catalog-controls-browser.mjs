@@ -7,6 +7,7 @@ const source=await readFile('src/observatory.js','utf8');
 const take=(from,to)=>{const i=source.indexOf(from),j=source.indexOf(to,i+1);assert(i>=0&&j>i);return source.slice(i,j);};
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><input id="lens" value="5" type="hidden"><div id="layers"></div></main>
 <script type="module">
+import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {readAdamLayerCommand,readLiquidityLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readSmaChoice,unspecifiedSmaDirection,readLayerState,canApplyAdamLayer,adamCatalogIndicatorAliases} from '/src/adam-layer-command.js';
 const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'],phrase=(_,t)=>t,loadedInterval='5',view='bars',state='ready',replayEnd=null,chartOffset=0,bars=[[1,2,3,4,5]];
 let spotlight=false,paired=false,masked=false,clicks=0,owner=0,refuseApply=false;
@@ -14,6 +15,11 @@ const chartTabOwner=()=>loadedInterval+'|'+owner, pairWorkspace={isOpen:()=>pair
 const objectTreeScope=()=>source,objectTreeLayers={has:(key,id)=>masked&&id==='fvg'};
 const enabled=new Set();
 let source='Kraken',chartBroker='',chartQuestion=null;
+const chartTabs=mountChartTabs({before:document.querySelector('form'),phrase,
+ getScope:()=>({symbol:currentSymbol()[0],interval:loadedInterval,type:'candles'}),
+ owner:chartTabOwner,allowed:()=>true,read:async()=>{throw Error('Same chart should not reload');},
+ install:()=>false,openSearch:()=>{}});
+window.duplicateTab=()=>chartTabs.add(currentSymbol()[0],{focus:false});
 const layerNames=Object.fromEntries(Object.keys(adamCatalogIndicatorAliases).map(id=>[id,[id,id]]));
 layerNames.liquidity=['Liquidity (EQH/EQL)','Likidite (EQH/EQL)'];
 function present(text){byId('answer').textContent=[chartQuestion?.actionReceipt,text].filter(Boolean).join('\\n');}
@@ -47,6 +53,8 @@ window.fixture={configure(options){
  if('paired' in options)paired=options.paired;
  if('masked' in options)masked=options.masked;
  if('owner' in options)owner=options.owner;
+ if('broker' in options)chartBroker=options.broker;
+ if('lens' in options)byId('lens').value=options.lens;
  if('refuse' in options)refuseApply=options.refuse;
  if('forget' in options&&options.forget)chartQuestion=null;
  if('toggleFvg' in options&&options.toggleFvg)document.querySelector('[data-layer=fvg]').click();
@@ -58,7 +66,7 @@ document.body.dataset.ready='yes';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://fixture').pathname;
  if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
- if(path!=='/src/adam-layer-command.js')return res.writeHead(404).end();
+ if(!['/src/adam-layer-command.js','/src/chart-tabs-view.js','/src/chart-tabs-state.js','/src/chart-tab-transition.js'].includes(path))return res.writeHead(404).end();
  return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -106,6 +114,28 @@ try{
    assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
   }
   const configuration=q=>page.evaluate(q=>window.fixture.configure(q),q);
+  const priorClicks=await page.evaluate(()=>window.fixture.clicks());
+  for(const command of ['EQH/EQL çiz','FVG kapat','FVG kapat, sonra FVG kapalı mı?']){
+   await ask(command);assert.equal(await apply.isVisible(),true);
+   const tab=await page.evaluate(()=>window.duplicateTab());
+   assert.equal(tab.kind,'ready');
+   await apply.click();
+   assert.match(await answer.textContent(),/Değişiklik uygulanmadı/);
+   assert.equal(await apply.isHidden(),true);
+   assert.equal(await page.evaluate(()=>window.fixture.clicks()),priorClicks);
+  }
+  await ask('EQH/EQL açık mı?');await page.evaluate(()=>window.duplicateTab());await ask('Hâlâ açık mı?');
+  assert.match(await answer.textContent(),/Grafik değişti/);
+  await ask('SMA aç');await page.evaluate(()=>window.duplicateTab());await ask('20');
+  assert.match(await answer.textContent(),/Değişiklik uygulanmadı/);
+  for(const [bad,good] of [[{paired:true},{paired:false}],[{lens:'15'},{lens:'5'}],[{broker:'other'},{broker:''}]]){
+   await ask('Likidite bölgelerini çiz');await configuration(bad);await apply.click();
+   assert.match(await answer.textContent(),/Değişiklik uygulanmadı/);
+   assert.equal(await page.evaluate(()=>window.fixture.clicks()),priorClicks);
+   await configuration(good);
+  }
+  assert.equal(await eq.getAttribute('aria-pressed'),'false');
+  assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
   await ask('FVG açık mı?');
   await configuration({masked:true});await page.evaluate(()=>window.fixture.redraw());
   assert.match(await answer.textContent(),/durumu değişti/);
