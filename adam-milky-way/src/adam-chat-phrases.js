@@ -1,3 +1,6 @@
+import {readAdamLayerCommand} from './adam-layer-command.js?v=99979';
+import {indicatorEdit} from './adam-conversation.js?v=99981';
+
 // Translate a complete, unambiguous request into an existing chart command.
 // Always keep the original message in the composer, history and plan preview.
 const fold=s=>s.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'');
@@ -52,8 +55,28 @@ export function isAdamQuotedMessage(raw){
   return end>0&&quote.test(text[end]);
 }
 
+// An imperative followed by a question mark may be an example, not an
+// instruction. Match only chart edits, never ordinary status/value questions.
+export function isAdamEditQuestion(raw){
+  if(typeof raw!=='string'||raw.length>560)return false;
+  const text=raw.trim();
+  if(!/^[\p{L}\p{M}0-9 '’\t]+[?？]+[.!…]*$/u.test(text))return false;
+  const t=fold(text).replace(/[?？.!…]+$/u,'').replace(/['’]/g,' ').trim().replace(/\s+/g,' ')
+    .replace(/^(?:(?:adam|lutfen|please|bana|simdi|grafikte|grafikteki|grafige|grafikten) )+/,'')
+    .replace(/ (?:lutfen|please)$/,'');
+  if(/^(?:cizimler(?:i|ini)|cizdiklerini|cizdigini|cizgiler(?:i|ini)|isaretler(?:i|ini)) (?:temizle|sil|kaldir)$/.test(t)||
+    /^(?:clear|delete|remove) (?:your |the )?(?:drawings|marks|lines)$/.test(t))return true;
+  if(/^(?:ema|sma)(?: ?\d{1,3}(?: (?:ve |ile |and )?(?:(?:ema|sma) ?)?\d{1,3})?)?(?: yi| i| ni| yu| u| nu)? (?:grafikte |grafige |grafikten )?(?:ac|ekle|kur|ciz|olustur|kapat|gizle|sil|kaldir)$/.test(t)||
+     /^(?:draw|plot|add|remove|hide|turn on|turn off) (?:the )?(?:ema|sma)(?: ?\d{1,3})?$/.test(t))return true;
+  // Reuse the native catalog's exact names. A polite request such as
+  // “FVG açar mısın?” never ends in a bare editing verb.
+  if(/^turn (?:on|off) /.test(t))return !!readAdamLayerCommand(t);
+  if(!/ (?:kur|ciz|ekle|ac|kapat|gizle|kaldir|sil|etkinlestir|devre disi birak|add|remove|hide|enable|disable)$/.test(t))return false;
+  return !!readAdamLayerCommand(t)||!!indicatorEdit(t);
+}
+
 export function adamChatPhrase(raw){
-  if(isAdamQuotedMessage(raw))return raw;
+  if(isAdamQuotedMessage(raw)||isAdamEditQuestion(raw))return raw;
   if(typeof raw!=='string'||raw.length>165||/["“”‘«»™;\n\r:+=<>%\x60]|[\-−]\s*\d|\d[,.]\d/.test(raw))return raw;
   // Do not discard the outer apostrophes of a quoted study command.
   if(/['’]/.test(raw)&&/\b(?:bol{1,2}inger|bb|macd)(?=\d|\b)/.test(fold(raw)))return raw;

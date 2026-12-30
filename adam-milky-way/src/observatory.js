@@ -100,8 +100,8 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {isAdamQuotedMessage} from './adam-chat-phrases.js?v=99983';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99983';
+import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99984';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99984';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -172,7 +172,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99983";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99984";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -12668,6 +12668,11 @@ byId('question-form').addEventListener('submit', (event) => {
         'Çizimleri temizlemek için “Temizle grafiği” yaz. Grafikte hiçbir şeyi silmedim.'):
       phrase('I treated the quoted text as an example. To run a command, send it without the quotes.',
         'Tırnak içindeki metni örnek olarak okudum. Komutu çalıştırmak için tırnaksız gönder.'));
+    return;
+  }
+  if(chartReadingDock?.isOpen()&&isAdamEditQuestion(rawMessage)){
+    replyAdam(phrase('I left the chart unchanged. To apply that edit, send the command without the question mark.',
+      'Grafiği değiştirmedim. Uygulamamı istiyorsan komutu soru işareti olmadan gönder.'));
     return;
   }
   const submitted = chartReadingDock?.isOpen()?(chartReadingDock.commandText?.(rawMessage)??rawMessage):rawMessage;

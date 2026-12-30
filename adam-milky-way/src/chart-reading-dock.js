@@ -1,6 +1,6 @@
 import {mountH4BreakoutReport} from './h4-breakout-report-view.js?v=99888';
 import {layoutReply} from './adam-answer-layout.js?v=99685';
-import {adamChatPhrase,isAdamQuotedMessage} from './adam-chat-phrases.js?v=99983';
+import {adamChatPhrase,isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99984';
 import {mountStudyView} from './adam-study-view.js?v=99978';
 import {mountLocalAdam} from './adam-local.js?v=99858';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99909';
@@ -234,7 +234,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   if(input&&getDraftIntent&&submit)submit.before(scopeSafety);
   let checkedText=null,checkedIntent=null;
   function draftIntent(){
-    if(!getDraftIntent||!input?.value.trim()||isAdamQuotedMessage(input.value))return null;
+    if(!getDraftIntent||!input?.value.trim()||isAdamQuotedMessage(input.value)||isAdamEditQuestion(input.value))return null;
     if(checkedText!==input.value){checkedText=input.value;checkedIntent=getDraftIntent(adamChatPhrase(checkedText));}
     return checkedIntent;
   }

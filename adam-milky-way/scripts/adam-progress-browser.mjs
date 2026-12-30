@@ -23,7 +23,7 @@ const html=`<!doctype html><html class="mw-focus mission-shell"><meta charset=ut
 <details class=market-question open><form id=question-form><label>Mesaj <input id=question-input></label><button>Sor</button></form><p id=question-answer role=status></p></details></div></main>
 <script type=module>
 import {mountChartReadingDock} from '/src/chart-reading-dock.js';
-import {isAdamQuotedMessage} from '/src/adam-chat-phrases.js';
+import {isAdamQuotedMessage,isAdamEditQuestion} from '/src/adam-chat-phrases.js';
 import {isAdamAmbiguousClearChart} from '/src/adam-guided-plot.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {createLayerHistory} from '/src/adam-conversation.js';
@@ -272,6 +272,14 @@ try{
     await ask(q);
     assert.match(await reply.textContent(),/tırnaksız gönder|hiçbir şeyi silmedim/);
     assert.deepEqual(await counts(),first,'quoted text must not stage a draft or reach actions: '+q);
+    assert.deepEqual(await layerState(),{ids:['sma20'],moves:[]});
+    assert.equal(await undoAction.isVisible(),false);
+  }
+  for(const q of ['Çizimleri temizle?','Çizimlerini kaldır?','EMA kaldır?','EMA 20 çiz?',
+    'FVG aç?','FVG kapat?','Gann aç?','SMA 20 kapat?','Turn off FVG?','Clear your drawings?']){
+    await ask(q);
+    assert.match(await reply.textContent(),/Grafiği değiştirmedim.*soru işareti/);
+    assert.deepEqual(await counts(),first,'ambiguous edits must not enter draft or action routing: '+q);
     assert.deepEqual(await layerState(),{ids:['sma20'],moves:[]});
     assert.equal(await undoAction.isVisible(),false);
   }
