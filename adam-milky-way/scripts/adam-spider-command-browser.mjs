@@ -547,6 +547,23 @@ try{
   assert(await page.getByRole('button',{name:'Gönder',exact:true}).isDisabled());
   await page.getByRole('button',{name:'Kaldır',exact:true}).click();
   assert.equal(await image.isVisible(),false);
+  // Force an asynchronous canvas completion after focus moves to the draft.
+  await page.evaluate(()=>{
+    const canvas=document.querySelector('#chart'),native=canvas.toBlob.bind(canvas);
+    canvas.toBlob=(callback,...args)=>native(blob=>{window.finishDelayedAttachment=()=>callback(blob);},...args);
+    window.restoreAttachmentCapture=()=>{canvas.toBlob=native;};
+  });
+  await plus.click();await add.click();
+  await page.waitForFunction(()=>typeof window.finishDelayedAttachment==='function');
+  const draft=page.locator('#question-input');
+  await draft.click();await draft.fill('FVG');
+  await page.evaluate(()=>{window.finishDelayedAttachment();window.restoreAttachmentCapture();});
+  await image.waitFor({state:'visible'});
+  assert.equal(await draft.evaluate(n=>n===document.activeElement),true);
+  assert.equal(await draft.inputValue(),'FVG');
+  assert.equal(await plus.getAttribute('aria-expanded'),'false');
+  await draft.fill('');
+  await page.getByRole('button',{name:'Kaldır',exact:true}).click();
   await plus.click();await add.click();
   await image.waitFor({state:'visible'});
   await page.evaluate(()=>window.feedTo('biquote'));

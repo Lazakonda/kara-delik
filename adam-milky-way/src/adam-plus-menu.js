@@ -65,8 +65,9 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
  addGroup('Reports','Raporlar',reports);
  addGroup('Personal settings','Kişisel ayarlar',chartMemory);
  preview.append(image,caption,remove);status.className='adam-plus-status';root.append(trigger,panel,preview,status);
- let busy=false,operation=0;
+ let busy=false,operation=0,menuRevision=0;
  function toggle(open,restore=false){
+   if(panel.hidden===open)menuRevision++;
    panel.hidden=!open;trigger.setAttribute('aria-expanded',String(open));
    if(open){
      panel.scrollTop=0;
@@ -116,18 +117,22 @@ export function mountAdamPlusMenu({document:doc,onCapture,getPreview,onRemove,av
  doc.addEventListener('click',event=>{if(!panel.hidden&&!root.contains(event.target))toggle(false);});
  capture.addEventListener('click',async()=>{
    if(busy||!available())return;
-   const revision=++operation;
+   const revision=++operation,menuOwner=menuRevision;
    busy=true;status.textContent=phrase('Capturing the active chart…','Aktif grafik görüntüsü alınıyor…');refresh();
    let result;try{result=await onCapture();}catch{result={kind:'failed'};}
    if(revision!==operation)return;
    busy=false;refresh();
+   // A delayed canvas result still belongs in the draft, but it does not
+   // own a newly opened menu or the user's current editing focus.
+   const ownsFocus=menuOwner===menuRevision&&!panel.hidden&&
+     (doc.activeElement===capture||doc.activeElement===doc.body);
    if(result?.kind==='ready'&&getPreview()){
      status.textContent=phrase('Chart screenshot added to draft','Grafik görüntüsü taslağa eklendi');
-     toggle(false,true);
+     if(ownsFocus)toggle(false,true);
    }else{
      status.textContent=result?.kind==='obsolete'?phrase('Chart changed. Try again.','Grafik değişti. Tekrar dene.'):
        phrase('Chart screenshot unavailable','Grafik görüntüsü alınamadı');
-     if(!capture.disabled&&!panel.hidden)capture.focus({preventScroll:true});
+     if(ownsFocus&&!capture.disabled)capture.focus({preventScroll:true});
    }
  });
  remove.addEventListener('click',()=>{
