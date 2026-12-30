@@ -32,6 +32,12 @@ export function watchLinePath(parts,{width=56,height=18,pad=2}={}){
 export function watchChangeBadge(reading,{locale='tr-TR',empty='—'}={}){
  const change=reading?.change;
  if(!Number.isFinite(change))return {text:empty,side:'missing'};
- return {text:new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:2,signDisplay:'exceptZero'}).format(change/100),
-   side:change>0?'up':change<0?'down':'flat'};
+ const side=change>0?'up':change<0?'down':'flat';
+ // Do not round a verified, nonzero change to a flat-looking zero.
+ // A compact bound fits the watchlist at narrow mobile widths.
+ if(change!==0&&Math.abs(change)<.01){
+  const bound=new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:2,signDisplay:'never'}).format(.0001);
+  return {text:(change>0?'+':'−')+'<'+bound,side};
+ }
+ return {text:new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:2,signDisplay:'exceptZero'}).format(change/100),side};
 }

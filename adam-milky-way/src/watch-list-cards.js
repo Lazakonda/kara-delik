@@ -1,4 +1,4 @@
-import {groupWatchEntries,watchLinePath,watchChangeBadge} from './watch-evidence-ui.js?v=99569';
+import {groupWatchEntries,watchLinePath,watchChangeBadge} from './watch-evidence-ui.js?v=99961';
 const SVG='http://www.w3.org/2000/svg';
 
 export function renderWatchListCards(host,{rows,active,makeButton,formatPrice,formatTime,phrase,locale='tr-TR'}){
@@ -41,7 +41,8 @@ export function renderWatchListCards(host,{rows,active,makeButton,formatPrice,fo
    if(Number.isFinite(row.evidence?.at))value.title=[row.evidence.provider,formatTime(row.evidence.at)].filter(Boolean).join(' · ');
    numbers.append(value,move);
    const freshness=row.evidence?.status==='older'?phrase('Older','Eski'):row.evidence?.status==='closed'?phrase('Closed','Kapalı'):
-    row.evidence?.kind==='closed-candle'?phrase('Close','Kapanış'):'';
+    row.evidence?.kind==='closed-candle'?phrase('Close','Kapanış'):
+    row.evidence?.kind==='quote'&&row.evidence.status==='unknown'?phrase('Session unknown','Seans belirsiz'):'';
    if(freshness)numbers.append(make('small','mw-watch-freshness',freshness));
    button.classList.add('mw-watch-row');
    button.setAttribute('aria-label',[row.symbol,row.alias,value.textContent,change.side==='missing'?'':move.textContent,freshness].filter(Boolean).join(' · '));
@@ -55,7 +56,8 @@ export function renderWatchListCards(host,{rows,active,makeButton,formatPrice,fo
   const evidence=selected.evidence,summary=make('section','mw-watch-overview');
   summary.setAttribute('aria-label',phrase('Selected symbol summary','Seçili sembol özeti'));
   const quoteSource=evidence.kind==='quote'?phrase('Quote','Kotasyon'):phrase('Closed candle','Kapanmış mum');
-  const state=evidence.status==='older'?phrase('Older value','Eski veri'):evidence.status==='closed'?phrase('Market closed','Piyasa kapalı'):'';
+  const state=evidence.status==='older'?phrase('Older value','Eski veri'):evidence.status==='closed'?phrase('Market closed','Piyasa kapalı'):
+   evidence.kind==='quote'&&evidence.status==='unknown'?phrase('Session unknown','Seans belirsiz'):'';
   summary.append(make('strong','',selected.symbol),make('b','',format(evidence.value,selected)),
     make('small','',[quoteSource,evidence.provider,Number.isFinite(evidence.at)?formatTime(evidence.at):'',state].filter(Boolean).join(' · ')));
   if(evidence.day){
