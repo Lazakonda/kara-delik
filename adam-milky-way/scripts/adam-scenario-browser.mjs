@@ -129,6 +129,9 @@ function makeBars(n,period=loadedInterval){
  return [now-(n-i)*step,o,Math.max(o,c)+2,Math.min(o,c)-2,c];});
 }
 let bars=makeBars(280);
+let adamAverage=null;
+const adamAverageKey=()=>'current';
+window.manualBands=enabled=>{adamAverage=enabled?{type:'BB',key:'current'}:null;draw();};
 let testOpen=null;
 window.loadLiquidityFixture=(following=null)=>{
  const ps=[95,96,100,96,95,94,96,100.1,96,95,100,102,105];
@@ -254,13 +257,21 @@ function draw(){
  comparisonPaint?.();chart.dataset.visible=String(!!projection?.visible);
  const retained=retainedAnalysisMarkup();
  const fills=[],originalFill=context.fillRect;
+ const originalStroke=context.stroke;let center=0,upper=0,lower=0;
+ if(retained)context.stroke=function(){
+   if(this.strokeStyle==='#f0c96e')center++;
+   if(this.strokeStyle.startsWith('rgba(244, 126, 144,'))upper++;
+   if(this.strokeStyle.startsWith('rgba(84, 211, 172,'))lower++;
+   return originalStroke.call(this);
+ };
  if(retained)context.fillRect=function(x,y,w,h){
    if(this.fillStyle.startsWith('rgba(168, 175, 185,'))fills.push({x,y,w,h});
    return originalFill.call(this,x,y,w,h);
  };
  let painted=0;
- try{if(retained)painted=paintAnalysisMarkup(context,retained,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText});}
- finally{if(retained)context.fillRect=originalFill;}
+ try{if(retained)painted=paintAnalysisMarkup(context,retained,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText,showBands:showAdamReturnBands()});}
+ finally{if(retained){context.fillRect=originalFill;context.stroke=originalStroke;}}
+ chart.dataset.envelope=JSON.stringify([center,upper,lower]);
  chart.dataset.markupIds=JSON.stringify(retained?.items.map(i=>i.id)??[]);
  chart.dataset.zoneFills=JSON.stringify(fills);
 
@@ -510,8 +521,24 @@ try{
     await liquiditySend('Analiz işaretlerini kaldır');await liquidityWait(/Analiz işaretlerini kaldırdım/);
     assert.equal(await liquidityCanvas.getAttribute('data-markup-count'),'0');
     assert.deepEqual(await pairReceipt(),{native:1,guided:0,fills:1},'native after analysis clears');
+    const envelope=async()=>JSON.parse(await liquidityCanvas.getAttribute('data-envelope'));
+    assert.deepEqual(await envelope(),[0,0,0]);
+    await liquiditySend('Dönüş bantlarını çiz');
+    await liquidityWait(/Son 24 kapanışta teyitli süpürme dönüşü yok/);
+    assert((await envelope()).every(n=>n>0));
+    assert.doesNotMatch(await liquidityAnswer.innerText(),/R:R 1:/);
+    await liquiditySend('Analiz işaretlerini kaldır');await liquidityWait(/Analiz işaretlerini kaldırdım/);
+    assert.deepEqual(await envelope(),[0,0,0]);
     await liquidityPage.evaluate(()=>window.loadLiquidityFixture([98,99,94,96]));
     await liquiditySend('Analiz et');await liquidityWait(/Grafikteki işaretler.*EQH Return ↓/s);
+    assert.match(await liquidityAnswer.innerText(),/EQH Return ↓.*R:R 1:0[.]/);
+    assert.match(await liquidityPage.evaluate(()=>window.returnDetails()),/20 kapanmış mum.*karşı dış bant.*İşlem sonucu veya emir değil/s);
+    const [mid,upper,lower]=await envelope();
+    assert(mid>0&&upper===2*mid&&lower===2*mid);
+    await liquidityPage.evaluate(()=>window.manualBands(true));
+    assert.deepEqual(await envelope(),[0,0,0]);
+    await liquidityPage.evaluate(()=>window.manualBands(false));
+    assert.deepEqual(await envelope(),[mid,upper,lower]);
     const afterReturn=JSON.parse(await liquidityCanvas.getAttribute('data-markup-ids'));
     assert(afterReturn.includes('fx-roof')&&afterReturn.includes('sweep-return-down')&&afterReturn.length<=4);
     assert.match(await liquidityPage.evaluate(()=>window.returnDetails()),/süpürme mumunun dibinin altında.*işlem sinyali değil/s);

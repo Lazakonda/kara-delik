@@ -33,6 +33,10 @@ export function readScenarioRequest(raw,resolve,context=false){
     .replace(/\s+/g,' ').trim();
   // Exact short requests target the chart already open, not a trade plan.
   const brief=t.replace(/^(?:(?:adam|bana|lutfen|simdi|please) )+/,'').replace(/ (?:lutfen|please)$/,'');
+  // Exact visual requests only. A quoted, negated, or mixed command
+  // must not turn into a chart action, a market switch or a trade plan.
+  if(!raw.includes('?')&&/^(?:(?:grafikte |grafige )?(?:donus|w) (?:bandi|bandini|bantlari|bantlarini)(?: grafikte| grafige)? (?:ciz|goster|ekle|isaretle)|(?:show|draw|plot) (?:the )?(?:return|w) bands)$/.test(brief))
+    return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read',lens:'returns',tour:true};
   if(/^(?:islem|pozisyon) (?:sun|sunsana|sunar misin|sunabilir misin|onersene|versene)(?: lutfen)?$/.test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:true};
   if(/^grafigi bastan sona oku ve (?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief))

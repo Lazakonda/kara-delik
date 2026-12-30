@@ -562,3 +562,64 @@ console.log('Guided EQH: verified closure, immutable geometry, sweep timing, no 
  assert.equal(events(inspect(mixed)).length,1,'one-sided positive control');
  console.log('Sweep returns: separate closed-bar pin, strict rejection, both sides, stale and forged input guards, FX and viewport checks.');
 }
+
+// Return bands describe the price geometry frozen at a verified close.
+{
+ const {readScenarioRequest}=await import('../src/adam-scenario-request.js');
+ const {paintAnalysisMarkup}=await import('../src/adam-scenario-view.js');
+ const read=text=>readScenarioRequest(text,()=>null);
+ for(const text of ['Dönüş bantlarını çiz','W bantları çiz','W bandı göster','dönüş bandını grafikte göster','Draw return bands']){
+  assert.deepEqual(read(text),{kind:'scan',symbol:null,interval:null,plot:false,focus:'read',lens:'returns',tour:true},text);
+ }
+ for(const text of ['W bantlarını çizme','W bantlarını çiz ve işlem aç','W bantlarını çiz?','“Dönüş bantlarını çiz”','Dönüş bandı nedir','W bantlarını çiz sonra alarm kur','Show return bands then buy','Do not draw return bands']){
+  assert.notEqual(read(text)?.lens,'returns',text);
+ }
+ const append=(r,v)=>[...r,[r.at(-1)[0]+300,...v]];
+ const inspect=(rows,force=false)=>buildAnalysisMarkup(eqFrame(rows),rows,[],{returnBands:force});
+ const down=append(eqRows,[98,99,94,96]);
+ assert(!inspect(eqRows).bands,'no automatic envelope until confirmation');
+ const overshoot=inspect(append(eqRows,[98,99,79,80])).details.find(p=>p.id==='sweep-return-down');
+ assert(overshoot&&!overshoot.geometry,'no invented ratio after closing beyond the opposite band');
+ assert(inspect(eqRows,true).bands?.length,'manual price bands need no sweep return');
+ const flat=eqRows.map(r=>[r[0],94,95,93,94]);
+ assert(!inspect(flat,true)?.bands,'flat series has no band width');
+ assert(!inspect(down.filter((_,i)=>i!==down.length-12),true),'no gap bridge');
+ for(const up of [false,true]){
+  const rows=up?down.map(([t,o,h,l,c])=>[t,200-o,200-l,200-h,200-c]):down;
+  const scene=inspect(rows),point=scene.bands.at(-1);
+  const arrow=scene.items.find(p=>p.id===(up?'sweep-return-up':'sweep-return-down'));
+  const cs=rows.slice(-20).map(b=>b[4]),mu=cs.reduce((v,c)=>v+c,0)/20;
+  const std=Math.sqrt(cs.reduce((v,c)=>v+(c-mu)**2,0)/20);
+  assert.equal(point.at,rows.at(-1)[0]);
+  for(const [name,factor] of [['mid',0],['hi',2],['lo',-2],['hiInner',1.5],['loInner',-1.5]])
+    assert(Math.abs(point[name]-(mu+factor*std))<1e-10,name);
+  const g=arrow.geometry;
+  assert.equal(g.wick,rows.at(-2)[up?3:2]);
+  assert.equal(g.opposite,up?point.hi:point.lo);
+  assert(Math.abs(g.ratio-Math.abs(arrow.price-g.opposite)/Math.abs(arrow.price-g.wick))<1e-10);
+  const after=inspect(append(rows,[100,105,90,103]));
+  assert.deepEqual(after.bands.at(-2),point,'new close must not revise earlier bands');
+  assert.match(analysisMarkupCopy(arrow,word,String),/R:R 1:/);
+  assert(!analysisMarkupCopy(arrow,word,()=>'-').includes('R:R'),'no ratio if displayed levels coincide');
+  for(const width of [320,390,1440]){
+   const colors=[],labels=[],fills=[];
+   const ctx=new Proxy({stroke(){colors.push(this.strokeStyle);},fill(){fills.push(this.fillStyle);},fillText(text){labels.push(text);}},
+     {get:(o,k)=>o[k]??(()=>{})});
+   const axes={box:[4,4,width-10,315],bars:rows.slice(-40),x:i=>10+i*(width-30)/40,y:p=>150+(100-p)*6,t:word,price:String};
+   const ink=()=>colors.filter(color=>color==='#f0c96e').length;
+   paintAnalysisMarkup(ctx,scene,{...axes,progress:0});assert.equal(ink(),0);
+   paintAnalysisMarkup(ctx,scene,{...axes,progress:.15});const early=ink();
+   colors.length=0;labels.length=0;fills.length=0;
+   paintAnalysisMarkup(ctx,scene,axes);
+   assert(ink()>early&&early>0,'band reveal follows animation');
+   assert(fills.includes('#f47e9024')&&fills.includes('#54d3ac24'));
+   assert(labels.length<=4&&labels.some(s=>s.includes('Return')&&s.includes('1:')));
+   colors.length=0;
+   paintAnalysisMarkup(ctx,scene,{...axes,showBands:false});
+   assert.equal(ink(),0,'manual Bollinger has priority');
+   paintAnalysisMarkup(ctx,scene,{...axes,bars:rows.slice(0,20)});
+   assert.equal(ink(),0,'do not draw at unrelated timestamps');
+  }
+ }
+}
+console.log('Return envelopes: anchored 20-close geometry, conditional distances, both directions, no stale or mixed intent.');

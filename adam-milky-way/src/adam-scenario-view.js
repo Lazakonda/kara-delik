@@ -930,9 +930,44 @@ export function paintScenario(c,study,{box,bars,x,y,t,price}){
   c.restore();return true;
 }
 
+// An independent return envelope. Each point uses exactly 20 closes ending
+// at that point, including the confirmed close; no centered/future samples.
+// Recompute locally so dropping an older bar cannot shift a historical label.
+function returnEnvelope(rows){
+  const points=[];
+  for(let i=Math.max(19,rows.length-72);i<rows.length;i++){
+    const block=rows.slice(i-19,i+1),anchor=block[0][4];
+    const mid=anchor+block.reduce((s,b)=>s+(b[4]-anchor)/20,0);
+    const sigma=Math.sqrt(block.reduce((s,b)=>s+(b[4]-mid)**2/20,0));
+    const hi=mid+2*sigma,lo=mid-2*sigma,hiInner=mid+1.5*sigma,loInner=mid-1.5*sigma;
+    if(!(Number.isFinite(hi)&&hi>hiInner&&hiInner>mid&&mid>loInner&&loInner>lo&&lo>0))continue;
+    points.push({at:rows[i][0],mid,hi,lo,hiInner,loInner});
+  }
+  return points;
+}
+
+// A distance comparison at the return close, never a fill, target or P&L.
+function returnGeometry(follow,sweep,point){
+  if(!point||!sweep||point.at!==follow.at)return null;
+  const up=follow.id==='sweep-return-up';
+  const wick=sweep[up?3:2],opposite=up?point.hi:point.lo;
+  const risk=up?follow.price-wick:wick-follow.price;
+  const room=up?opposite-follow.price:follow.price-opposite;
+  const ratio=room/risk;
+  if(!(risk>0&&room>0&&Number.isFinite(ratio)&&ratio>0))return null;
+  return {wick,opposite,ratio};
+}
+
+function returnRatio(item,price){
+  const g=item.geometry;
+  if(!g||!Number.isFinite(g.ratio)||g.ratio<=0||price(item.price)===price(g.wick)||
+     price(item.price)===price(g.opposite))return '';
+  return g.ratio<.01?'<0.01':g.ratio>=1000?'≥1000':g.ratio.toFixed(2);
+}
+
 // A compact, closed-candle-only analysis overlay. Anchors are UTC candle
 // opens and genuine prices; no data is written back to the chart or plans.
-export function buildAnalysisMarkup(scan,rows,marks=[]){
+export function buildAnalysisMarkup(scan,rows,marks=[],{returnBands=false}={}){
   const tail=scan?.window?.at(-1),step=scan?.at-tail?.[0],run=scan?.context?.run;
   if(!Number.isSafeInteger(step)||step<=0||!Number.isInteger(run)||run<24||
     !Array.isArray(rows)||rows.at(-1)?.[0]!==tail[0]||!scan?.reading?.band)return null;
@@ -1096,6 +1131,15 @@ export function buildAnalysisMarkup(scan,rows,marks=[]){
     follow={id:high?'sweep-return-down':'sweep-return-up',kind:'pin',
       at:bar[0],end:bar[0],tagAt:bar[0],confirmedAt:bar[0]+step,price:bar[4],threshold};
   }
+  // Preserve the established FX footprint by showing this study only on
+  // explicit requests or for an independently confirmed return.
+  const points=returnBands||follow?returnEnvelope(verified):[];
+  const bands=points.some((p,i)=>i>0&&p.at-points[i-1].at===step)?points:null;
+  if(follow){
+    const sweep=rows[index.get(follow.at)-1];
+    const geometry=returnGeometry(follow,sweep,points.find(b=>b.at===follow.at));
+    if(geometry)follow.geometry=geometry;
+  }
   const zones=lifecycleZones.filter(z=>
     (z.end===null||z.end>=verified.length-24)&&
     !Object.values(nearest).some(({z:fx})=>
@@ -1140,7 +1184,7 @@ export function buildAnalysisMarkup(scan,rows,marks=[]){
   const items=[...lines,...extra,...distinctPins.slice(0,Math.min(2,4-lines.length-extra.length))];
   const details=[...out.slice(0,10),...Object.values(chosen)];
   if(follow)details.push(follow);
-  return items.length?{items,details,proof:verified.map(b=>b.slice(0,5)),evidence,asOf:current+step}:null;
+  return items.length?{items,details,bands,bandCadence:step,proof:verified.map(b=>b.slice(0,5)),evidence,asOf:current+step}:null;
 }
 
 export function analysisMarkupCopy(item,_t,price){
@@ -1168,7 +1212,8 @@ export function analysisMarkupCopy(item,_t,price){
   const label=zoneLabel??(item.kind==='pin'?eventLabel:levelLabel);
   const start=item.kind==='zone'?item.low:Number.isFinite(item.inner)?Math.min(item.inner,item.price):null;
   const end=Number.isFinite(item.inner)?Math.max(item.inner,item.price):item.level??item.price;
-  return label+' · '+(start!==null?price(start)+'–':'')+price(end);
+  const ratio=returnRatio(item,price);
+  return label+' · '+(start!==null?price(start)+'–':'')+price(end)+(ratio?' · R:R 1:'+ratio:'');
 }
 const markupLabelStart=.80;
 const markupFits=([L,T,R,B])=>R-L>=130&&B-T>=110;
@@ -1193,12 +1238,39 @@ export function overlapsGuidedLiquidity(mark,markup,{box,bars,x,y,firstVisible,p
       item.end===bars[to][0]&&item.tagAt===item.end;
   });
 }
-export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
+function paintReturnEnvelope(c,bands,lookup,x,y,progress,cadence){
+  if(!bands?.length||!(progress>0))return;
+  const visible=bands.filter(p=>lookup.has(p.at));
+  const end=(visible.length-1)*clamp(progress/.75);
+  c.save();
+  c.lineWidth=1;
+  for(let i=1;i<visible.length&&i-1<end;i++){
+    const a=visible[i-1],b=visible[i],from=lookup.get(a.at),to=lookup.get(b.at);
+    if(to!==from+1||b.at-a.at!==cadence)continue;
+    const f=clamp(end-i+1),x0=x(from),x1=x0+(x(to)-x0)*f;
+    if(!Number.isFinite(x0)||!Number.isFinite(x1)||x1<=x0)continue;
+    const start=key=>y(a[key]),finish=key=>start(key)+(y(b[key])-start(key))*f;
+    for(const [outside,inside,color] of [['hi','hiInner','#f47e90'],['lo','loInner','#54d3ac']]){
+      const p=start(outside),q=finish(outside),r=finish(inside),s=start(inside);
+      if(![p,q,r,s].every(Number.isFinite))continue;
+      c.fillStyle=color+'24';c.beginPath();c.moveTo(x0,p);c.lineTo(x1,q);
+      c.lineTo(x1,r);c.lineTo(x0,s);c.closePath();c.fill();
+      stroke(c,x0,p,x1,q,color+'ad');
+      stroke(c,x0,s,x1,r,color+'72');
+    }
+    const u=start('mid'),v=finish('mid');
+    if(Number.isFinite(u)&&Number.isFinite(v))stroke(c,x0,u,x1,v,'#f0c96e');
+  }
+  c.restore();
+}
+
+export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1,showBands=true}){
   if(!markup?.items?.length||!bars?.length||!box)return 0;
   const [L,T,R,B]=box;
   if(!markupFits(box))return 0;
   const lookup=new Map(bars.map((b,i)=>[b[0],i])),available=[];
   c.save();c.beginPath();c.rect(L,T,R-L,B-T);c.clip();c.lineWidth=1.3;
+  if(showBands)paintReturnEnvelope(c,markup.bands,lookup,x,y,progress,markup.bandCadence);
   for(const [i,item] of markup.items.entries()){
     const p=clamp(progress*markup.items.length-i);
     if(!p||item.end<bars[0][0]||item.at>bars.at(-1)[0])continue;
@@ -1230,7 +1302,12 @@ export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
       c.fill();
     }
     if(p<1&&u<1)cursor(c,head,v,L,T,R,B);
-    if(p>=markupLabelStart)available.push({x:labelAt===undefined?head:x(labelAt),v,copy:analysisMarkupCopy(item,t,price),color});
+    if(p>=markupLabelStart){
+      const ratio=returnRatio(item,price),text=analysisMarkupCopy(item,t,price);
+      // Reserve the label for the event and ratio, keep prices in Details.
+      const copy=ratio?text.split(' · ')[0]+' · R:R 1:'+ratio:text;
+      available.push({x:labelAt===undefined?head:x(labelAt),v,copy,color});
+    }
   }
   // Pack labels at their real anchors and use short leaders to avoid overlap.
   const labels=[];

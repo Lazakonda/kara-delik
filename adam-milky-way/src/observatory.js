@@ -5,12 +5,12 @@ import {paintCandleVolumeProfile} from './adam-volume-profile-paint.js?v=99931';
 import {loadMinuteVolumeProfile,readMinuteVolumeSubview} from './adam-volume-profile-minute.js?v=99948';
 import {createKrakenFxPriceSteps,fxVerifiedPriceText} from './kraken-fx-price-step.js?v=99897';
 import {H4_SECONDS,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann,isAdamH4Auto,readAdamH4Command,formatH4BreakoutReading,paintH4GannBands} from './h4-breakout-gann.js?v=99888';
-import {readScenarioRequest} from './adam-scenario-request.js?v=99960';
+import {readScenarioRequest} from './adam-scenario-request.js?v=99971';
 import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCopy,auditRetestCopy,auditDataCopy,recheckReadinessCopy} from './adam-context-copy.js?v=99958';
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99958';
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
-import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99969';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99971';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99965';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99970";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99971";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6849,7 +6849,7 @@ function draw() {
     const band = [...(!chartOffset&&showStyleRange?styleRange??[]:[]),...historicPrices,...(projection?.reference?[]:studyPrices)];
     if(projection){
       comparisonPaint=()=>{
-        const axes={box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText};
+        const axes={box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText,showBands:showAdamReturnBands()};
         projection.visible=projection.frame.phase==='markup'?
           paintAnalysisMarkup(context,projection.markup,{...axes,progress:projection.frame.fraction})>0:
           paintScenario(context,projection,axes);
@@ -6897,7 +6897,7 @@ function draw() {
         adamVisibleCandleCount(priceBars,closedBars.length,scale):null};
     const savedAnalysis=projection?.frame.phase==='markup'||overlays.some(o=>o.watch?.channel?.request?.fx)?null:retainedAnalysisMarkup();
     if(savedAnalysis)markupPaint=()=>{
-      const painted=paintAnalysisMarkup(context,savedAnalysis,{box:marketClip,bars:closedBars,
+      const painted=paintAnalysisMarkup(context,savedAnalysis,{box:marketClip,bars:closedBars,showBands:showAdamReturnBands(),
         x:position,y:priceY,t:phrase,price:priceText});
       if(!painted||!clearGuided.hidden)return;
       clearGuided.hidden=false;
@@ -10533,6 +10533,10 @@ const adamAnalogReferences=new Map();
 const adamAnalogScope=(tab,symbol,provider,period)=>JSON.stringify([tab,symbol,provider,String(period)]);
 let scenarioPaintReceipt=null;
 const savedAnalysisMarkups=new Map();
+function showAdamReturnBands(){
+  // A manually requested Bollinger overlay has priority over the envelope.
+  return adamAverage?.type!=='BB'||adamAverage.key!==adamAverageKey();
+}
 function retainedAnalysisKey(){
   const native=adamFxActiveTab();
   if(view!=='bars'||replayEnd!==null||tracked||chartType!=='candles'||
@@ -12268,7 +12272,7 @@ async function runScenarioStudy(scope,plot,automatic=false,review=null,focus=nul
       if(tour){
         study.markupKey=retainedAnalysisKey();
         if(study.markupKey)study.markup=buildAnalysisMarkup(study.scan,bars,
-          typeof analysis==='undefined'?[]:(analysis?.marks??[]));
+          typeof analysis==='undefined'?[]:(analysis?.marks??[]),{returnBands:study.lens==='returns'});
       }
       const latest=studyGate();
       study.key=studyDecisionKey(latest);
@@ -12391,6 +12395,16 @@ function currentStudyAnswer(study){
       z.touches+phrase(' confirmed FX touches',' teyitli FX teması')+' · '+
       (z.distance>0?phrase('distance from close: ','kapanışa mesafe: ')+format(z.distance):
         phrase('the close is in the zone','kapanış bölgenin içinde')));
+    if(study.markup.bands){
+      const visible=showAdamReturnBands();
+      proof.push(phrase('Return bands · 20 closed candles. Yellow: mean. Red / green: ±1.5 to ±2 standard deviations. Independent calculation, not a forecast.',
+        'Dönüş bantları · 20 kapanmış mum. Sarı: ortalama. Kırmızı ve yeşil: ±1,5 ile ±2 standart sapma. Bağımsız hesap, fiyat tahmini değil.'));
+      if(!visible)answer.text+='\n'+phrase('Your Bollinger overlay takes priority. Return bands are hidden.',
+        'Bollinger açık olduğu için dönüş bantları gizli.');
+    }else if(study.lens==='returns'){
+      answer.text+='\n'+phrase('Not enough consecutive candles with measurable band width. No return bands drawn.',
+        'Bant genişliği ölçülebilen yeterli ardışık mum yok. Dönüş bantları çizilmedi.');
+    }
     const follow=study.markup.details.find(m=>m.id==='sweep-return-down'||m.id==='sweep-return-up');
     if(follow){
       const high=follow.id==='sweep-return-down';
@@ -12399,6 +12413,17 @@ function currentStudyAnswer(study){
         (high?phrase(', below the sweep low: ',' ile süpürme mumunun dibinin altında kapandı. Dip: '):
           phrase(', above the sweep high: ',' ile süpürme mumunun tepesinin üzerinde kapandı. Tepe: '))+
         priceText(follow.threshold)+phrase('. Historical move, not a trade signal.','. Geçmiş hareket, işlem sinyali değil.'));
+      const g=follow.geometry;
+      if(g&&priceText(follow.price)!==priceText(g.wick)&&priceText(follow.price)!==priceText(g.opposite)){
+        proof.push(phrase('R:R at confirmation · Risk reference: sweep wick ','Teyit anındaki R:R · Risk referansı: süpürme fitili ')+
+          priceText(g.wick)+phrase(' · Reward reference: opposite outer band ',' · Getiri referansı: karşı dış bant ')+
+          priceText(g.opposite)+phrase('. Distances from that close only, before costs. Not a trade result or an order.',
+          '. Yalnız o kapanışa göre brüt mesafeler. İşlem sonucu veya emir değil.'));
+      }else proof.push(phrase('No measurable opposite band distance at confirmation. No ratio shown.',
+        'Teyit anında karşı banda mesafe doğrulanamadı. Oran gösterilmedi.'));
+    }else if(study.lens==='returns'){
+      answer.text+='\n'+phrase('No confirmed sweep return in the last 24 closes. No R:R label.',
+        'Son 24 kapanışta teyitli süpürme dönüşü yok. R:R etiketi eklemedim.');
     }
     answer.details=[answer.details,proof.join('\n'),extras.length?
       phrase('Other observations (not plotted)','Diğer gözlemler (grafiğe çizilmedi)')+'\n'+
