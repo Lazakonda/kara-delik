@@ -19,6 +19,10 @@ import {heikinAshiBars} from '/src/chart-presentation.js';
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
+import {readScopedAdamStatistic} from '/src/adam-scoped-statistics.js';
+import {candleDirectionStats,formatCandleDirectionStats} from '/src/adam-candle-statistics.js';
+import {studyClosedStreak,formatClosedStreak} from '/src/adam-streak-study.js';
+import {isAdamStatEvidence,formatAdamStatEvidence} from '/src/adam-stat-evidence.js';
 import {createGuidedPlayback,isAdamClearChart,isAdamAmbiguousClearChart} from '/src/adam-guided-plot.js';
 import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 import {adamTermExplanations} from '/src/adam-chart-action.js';
@@ -147,19 +151,27 @@ const readChartTab=async s=>{
  return {kind:'ready',bars:rows};
 };
 const installChartTab=(p,s)=>{fixtureRequest++;tab=s.symbol;loadedInterval=s.interval;source='biquote';if(scopedColloquial){byId('lens').value=s.interval;source=s.symbol==='BTC/USD'?'Kraken':'biquote';}bars=p.bars;marketRevision++;if(revisionFixture)draw();return true;};
-const chartReadingDock={isOpen:()=>true,recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
+let statisticAction=null,heldStatisticAction=null,statisticSaves=0;
+const adamStatReports={save(){statisticSaves++;return {kind:'saved'};}};
+window.holdStatisticAction=()=>{heldStatisticAction=statisticAction;return Boolean(heldStatisticAction);};
+window.invokeHeldStatisticAction=()=>{heldStatisticAction?.();return statisticSaves;};
+window.reviseStatisticCandle=()=>{const row=bars.at(-1);row[4]=row[3];renderChartAnswer();};
+const chartReadingDock={isOpen:()=>true,showResearchAction:fn=>{statisticAction=fn;},refreshReports(){},recordVerified:s=>trace.textContent+=s+'\\n',showChart:()=>true,
  response:(k,s)=>{if(s)trace.textContent+=s+'\\n';}};
 const replyAdam=(s,details='',historyReading=null,fullReading=null)=>{chartQuestion={workspaceReply:s,workspaceDetails:details,historyReading,fullReading};output.textContent=s;chart.dataset.hovered=String(hovered);chart.dataset.keyboard=String(keyboardCandle);};
 const present=text=>{output.textContent=text;};
 const visibleCandleEnd=()=>bars.length-chartOffset,format=n=>n.toFixed(3);
 const chartReadinessEvidence=({last,minutes})=>({kind:'ready',lastClosed:last+minutes*60});
+${source('function adamStatisticScope(', 'function adamIndicatorDialogueOwner(')}
 ${source('function currentAdamIndicatorReading(', 'function adamPriceAlarmScope(')}
 window.getFixtureStudy=()=>({close:lastCompletedAdamStudy?.closeTime,paused:lastCompletedAdamStudy?.stopTouched===true,
  running:chartQuestion?.studyJob===true});
 window.setAtrFixtureGap=()=>{bars.splice(bars.length-5,1);draw();};
 window.setIndicatorComparison=enabled=>{byId('pair-compare').toggleAttribute('open',enabled);renderChartAnswer();};
 function renderChartAnswer(){
+ statisticAction=null;
  if(chartQuestion){
+  ${source('  if(chartQuestion.statEvidence){','  if(chartQuestion.smaReading||chartQuestion.rsiAtrReading||chartQuestion.smaCrossReading){')}
   ${source('  if(chartQuestion.smaReading||chartQuestion.rsiAtrReading||chartQuestion.smaCrossReading){', '  if(chartQuestion.workshopRun){')}
 
   ${source('  if(chartQuestion.termExplanations?.length){','\n  }\n').trim()}
@@ -256,6 +268,7 @@ byId('question-form').onsubmit=e=>{
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
  const input=rawMessage;
  ${source('  const termExplanations=chartReadingDock?.isOpen()?adamTermExplanations(input):[];', '  const earlyGuard=')}
+ ${source('  if(chartReadingDock?.isOpen()&&isAdamStatEvidence(input)){','  const smaPeriods=')}
  ${source('  const rsiAtrTypes=chartReadingDock?.isOpen()?readAdamRsiAtrQuestion(input):null;', '  const smaCrossMode=')}
  replyAdam('No match');
 };
@@ -1022,6 +1035,27 @@ try{
     console.log('Unavailable NASDAQ live analysis reports only verified visible candle facts at '+width+'px '+(tr?'TR':'EN')+'.');
   }
   console.log('NASDAQ analysis trusts only a current chart session and separates observed gaps, stale data and offline at '+width+'px.');
+  for(const language of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
+    const tr=language==='tr';
+    const count=tr?'BTC/USD: Son 3 mumun kaçı yeşil?':'BTC/USD: How many of the last 3 closed candles are green?';
+    const evidence=tr?'Sayıma hangi mumlar girdi?':'Which candles were counted?';
+    await send(count);await wait(tr?/Sayılan kapanmış mum: 3 \/ 3/:/Closed candles counted: 3 \/ 3/);
+    await send(evidence);await wait(tr?/Görünür kapanmış mum örneklemi: 3/:/Visible closed-candle sample: 3/);
+    assert(await page.evaluate(()=>window.holdStatisticAction()));
+    await page.evaluate(()=>window.setIndicatorComparison(true));
+    await wait(tr?/Ölçülen örneklemin bağlamı değişti/:/The measured sample has changed/);
+    assert.equal(await page.evaluate(()=>window.invokeHeldStatisticAction()),0);
+    await send(count);await wait(tr?/Örneklem hesaplanmadı/:/No sample was measured/);
+    assert.doesNotMatch(await answer.innerText(),/3 \/ 3/);
+    await page.evaluate(()=>window.setIndicatorComparison(false));
+    await send(count);await wait(tr?/Sayılan kapanmış mum: 3 \/ 3/:/Closed candles counted: 3 \/ 3/);
+    await send(evidence);await wait(tr?/Görünür kapanmış mum örneklemi: 3/:/Visible closed-candle sample: 3/);
+    assert(await page.evaluate(()=>window.holdStatisticAction()));
+    await page.evaluate(()=>window.reviseStatisticCandle());
+    await wait(tr?/Ölçülen örneklemin bağlamı değişti/:/The measured sample has changed/);
+    assert.equal(await page.evaluate(()=>window.invokeHeldStatisticAction()),0);
+  }
   for(const language of ['tr','en']){
     await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+language);
     await page.locator('#clear-history-pan').click();

@@ -46,10 +46,12 @@ assert.equal(studyClosedStreak([...max,bar(501,1)],cappedOpts).valid,500);
 const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const start=source.indexOf('  const streakRequest=scopedStatistic?.streak;'),end=source.indexOf('  const countRequest=scopedStatistic?.count;',start);
 assert(start>=0&&end>start);
-const dispatch=new Function('env',`with(env){${source.slice(start,end)}}`);
+const helperStart=source.indexOf('function adamStatisticSample('),helperEnd=source.indexOf('function adamStatisticSampleCurrent(',helperStart);
+assert(helperStart>=0&&helperEnd>helperStart);
+const dispatch=new Function('env',`with(env){${source.slice(helperStart,helperEnd)}${source.slice(start,end)}}`);
 for(const mode of [{kind:'latest',open:true},{kind:'latest',replayEnd:6},{kind:'latest',chartOffset:1},{kind:'latest',source:'CSV'},{kind:'stale'}]){
  let calls=0;
- const env={scopedStatistic:{streak:req},currentSymbol:()=>['BTC/USD'],loadedInterval:'1',visibleCandleEnd:()=>6,
+ const env={statisticScope:'fixture',scopedStatistic:{streak:req},currentSymbol:()=>['BTC/USD'],loadedInterval:'1',visibleCandleEnd:()=>6,
    chartReadinessEvidence:()=>({lastClosed:420,headline:'Fixture',kind:mode.kind}),
    bars:pending,replayEnd:mode.replayEnd??null,chartOffset:mode.chartOffset??0,source:mode.source??'Kraken',
    phrase:tr,studyClosedStreak,formatClosedStreak,Date:{now:()=>440000},currentOpenCandle:()=>{calls++;return open;},
