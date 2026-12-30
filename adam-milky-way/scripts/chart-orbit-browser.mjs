@@ -52,6 +52,7 @@ window.gannDraw=(kind,ys,xs)=>{
  return {found,item};
 };
 window.verify=()=>({changed,...marketDrawings.get()});
+window.drawingScope=(scope,seed=false)=>{marketDrawings.setScope(scope);if(seed){marketDrawings.select('horizontal');marketDrawings.point({time:300,price:60});}drawingTools.refresh();};
 </script>`;
 const server=createServer(async(req,res)=>{
  try{
@@ -84,6 +85,17 @@ try {
    await popup.locator('[data-chart-object=triangle]').click();await popup.waitFor({state:'hidden'});
    await tap(45,freshY+110);await tap(70,freshY+130);await tap(100,freshY+100);
    assert.equal(await page.evaluate(()=>window.verify().items[0]?.kind),'triangle');
+   const visibility=page.locator('[data-plot-drawing=visibility]');
+   await page.evaluate(()=>{window.drawingScope('hourly',true);window.drawingScope('single');});
+   await visibility.click();assert.equal(await visibility.getAttribute('aria-pressed'),'true');
+   await page.evaluate(()=>window.drawingScope('hourly'));
+   assert.equal(await visibility.getAttribute('aria-pressed'),'false','five minute drawing visibility stays local');
+   assert.equal(await page.evaluate(()=>window.verify().items.length),1);
+   await page.evaluate(()=>window.drawingScope('single'));
+   assert.equal(await visibility.getAttribute('aria-pressed'),'true','returning restores the hidden setting');
+   assert.equal(await page.evaluate(()=>window.verify().items[0].kind),'triangle');
+   await visibility.click();assert.equal(await visibility.getAttribute('aria-pressed'),'false');
+
    await popup.waitFor({state:'hidden'});
    for(const [tool,anchors] of [['fibtime',[[43,100],[67,125]]],['fibfan',[[45,108],[86,128]]],['fibarcs',[[47,110],[93,133]]],['gannline',[[47,108],[93,155]]],['gannfan',[[47,108],[93,155]]],['ganngrid',[[47,108],[93,155]]],['andrews',[[47,114],[75,102],[110,146]]],['elliott5',[[43,130],[65,100],[85,120],[107,80],[129,96],[151,68]]],['elliott3',[[44,100],[68,139],[89,120],[111,153]]],['cycle',[[45,100],[73,130]]],['fibchannel',[[48,110],[80,92],[112,130]]]]){
      const base=(await page.locator('#chart').boundingBox()).y;

@@ -9,10 +9,16 @@ export function marketDrawingPoint(frame,x,y){
   return {time:frame.times[i],price:frame.max-(y-frame.top)/(frame.bottom-frame.top)*(frame.max-frame.min)};
 }
 export function createMarketDrawingState(){
-  const scopes=new Map(), identities=new WeakMap(), localHidden=new WeakSet();
+  const scopes=new Map(), hiddenScopes=new Set(), identities=new WeakMap(), localHidden=new WeakSet();
   let objectSerial=0;
   const drawingId=item=>{if(!identities.has(item))identities.set(item,'drawing-'+(++objectSerial));return identities.get(item);};
-  let scope='',mode='',anchors=[],hidden=false,note='';
+  let scope='',mode='',anchors=[],note='';
+  const hidden=()=>hiddenScopes.has(scope);
+  function remember(items){
+    scopes.delete(scope);scopes.set(scope,items);
+    if(scopes.size>12){const oldest=scopes.keys().next().value;scopes.delete(oldest);hiddenScopes.delete(oldest);}
+    hiddenScopes.delete(scope);
+  }
   function setScope(next){if(next!==scope){scope=next;mode='';anchors=[];note='';}}
   function select(next,payload=''){
     note=next==='text'?normalizeChartNote(payload):'';
@@ -40,9 +46,8 @@ export function createMarketDrawingState(){
     const item=fitted?{kind:mode,...fitted}:mode==='horizontal'?{kind:mode,price:point.price}:
       {kind:mode,...(mode==='text'?{text:note}:{}),...Object.fromEntries(anchors.map((value,index)=>['abcdef'[index],value]))};
     const current=scopes.get(scope)??[];
-    scopes.delete(scope);scopes.set(scope,[...current,item].slice(-24));
-    if(scopes.size>12)scopes.delete(scopes.keys().next().value);
-    mode='';anchors=[];hidden=false;
+    remember([...current,item].slice(-24));
+    mode='';anchors=[];
     return true;
   }
   function removeLatest(kind,expected=scope){
@@ -61,16 +66,15 @@ export function createMarketDrawingState(){
   }
   function restore(expected,items){
     if(!scope||scope!==expected||!Array.isArray(items)||items.length>24)return false;
-    scopes.delete(scope);scopes.set(scope,items.map(item=>structuredClone(item)));
-    if(scopes.size>12)scopes.delete(scopes.keys().next().value);
-    mode='';anchors=[];hidden=false;return true;
+    remember(items.map(item=>structuredClone(item)));
+    mode='';anchors=[];return true;
   }
   function treeItems(expected){
     if(!scope||scope!==expected)return [];
-    return (scopes.get(scope)??[]).map(item=>({id:drawingId(item),kind:item.kind,visible:!hidden&&!localHidden.has(item),locked:hidden}));
+    return (scopes.get(scope)??[]).map(item=>({id:drawingId(item),kind:item.kind,visible:!hidden()&&!localHidden.has(item),locked:hidden()}));
   }
   function setItemVisible(expected,id,visible){
-    if(!scope||scope!==expected||hidden||typeof visible!=='boolean')return false;
+    if(!scope||scope!==expected||hidden()||typeof visible!=='boolean')return false;
     const item=(scopes.get(scope)??[]).find(value=>drawingId(value)===id);
     if(!item||(!localHidden.has(item))===visible)return false;
     if(visible)localHidden.delete(item);else localHidden.add(item);
@@ -78,7 +82,8 @@ export function createMarketDrawingState(){
   }
   return {setScope,select,point,undo,removeLatest,restore,treeItems,setItemVisible,
     visibleItems(){return (scopes.get(scope)??[]).filter(item=>!localHidden.has(item));},
-    toggle(){hidden=!hidden;},get(){return {scope,mode,hidden,pending:anchors[0]??null,extra:anchors[1]??null,anchors:[...anchors],items:scopes.get(scope)??[]};}};
+    toggle(){if(!scope||!scopes.get(scope)?.length)return;
+      if(hidden())hiddenScopes.delete(scope);else hiddenScopes.add(scope);},get(){return {scope,mode,hidden:hidden(),pending:anchors[0]??null,extra:anchors[1]??null,anchors:[...anchors],items:scopes.get(scope)??[]};}};
 }
 export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,position},state){
   if(!frame||!state?.scope||state.hidden||(!state.items.length&&!state.pending))return;
