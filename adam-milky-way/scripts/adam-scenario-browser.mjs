@@ -135,16 +135,31 @@ let adamAverage=null;
 const adamAverageKey=()=>'current';
 window.manualBands=enabled=>{adamAverage=enabled?{type:'BB',key:'current'}:null;draw();};
 let testOpen=null;
-window.loadLiquidityFixture=(following=null)=>{
- const ps=[95,96,100,96,95,94,96,100.1,96,95,100,102,105];
+window.loadLiquidityFixture=(following=null,intervening=null)=>{
+ const ps=intervening===null?[95,96,100,96,95,94,96,100.1,96,95,100,102,105]:
+   [95,96,100,95,94,98,106,105,96,95,100.1,95,94,100,102,99];
  const now=Math.floor(Date.now()/300000)*300;
  bars=Array.from({length:80},(_,i)=>[now-(80-i)*300,94,95,93,94]);
  ps.forEach((h,i)=>{const j=bars.length-ps.length+i;bars[j]=[bars[j][0],h-1,h,h-3,h-1];});
  bars.at(-2).splice(1,4,99,102,97,98);
+ if(intervening!==null){
+   bars.at(-10).splice(1,4,99,106,98,intervening);
+   bars.at(-9).splice(1,4,99,105,96,97);
+ }
  if(following)bars.at(-1).splice(1,4,...following);
  marketRevision++;draw();
 };
 
+window.loadSweepExpiry=dual=>{
+ const now=Math.floor(Date.now()/300000)*300;
+ bars=Array.from({length:181},(_,i)=>[now-(181-i)*300,95,96,94,95]);
+ for(const i of [61,67])bars[i][2]=100;
+ if(dual)bars[2][3]=90;
+ bars[8][3]=90;
+ bars[163].splice(1,4,95,102,88,94);
+ bars[164].splice(1,4,94,95,86,87);
+ marketRevision++;draw();
+};
 window.returnDetails=()=>currentStudyAnswer(chartQuestion.comparisonStudy).details;
 // Exercise both real painting passes on an isolated canvas, using only
 // the markup saved by the previous actual "Analiz et" request.
@@ -552,6 +567,31 @@ try{
     assert.doesNotMatch(await liquidityAnswer.innerText(),/EQH Return/);
     assert(!JSON.parse(await liquidityCanvas.getAttribute('data-markup-ids')).includes('sweep-return-down'));
 
+    // Same highs, different intervening close. The second run must not
+    // inherit the first run's EQH band, return triangle or automatic ribbons.
+    for(const close of [99,105]){
+      await liquiditySend('Analiz işaretlerini kaldır');await liquidityWait(/Analiz işaretlerini kaldırdım/);
+      await liquidityPage.evaluate(c=>window.loadLiquidityFixture([98,99,94,96],c),close);
+      await liquiditySend('Analiz et');await liquidityWait(/Grafikteki işaretler/);
+      const marks=JSON.parse(await liquidityCanvas.getAttribute('data-markup-ids'));
+      assert.equal(marks.includes('sweep-return-down'),close===99);
+      assert.equal(marks.includes('eqh'),close===99);
+      assert(marks.includes('fx-floor'),'existing FX floor kept');
+      assert.equal((await envelope()).some(n=>n>0),close===99);
+      if(close===105)assert.doesNotMatch(await liquidityAnswer.innerText(),/EQH Return|R:R 1:/);
+    }
+
+    // Only the early, now expired low changes. Once both edges were
+    // swept the guided answer must not revive the other side's arrow.
+    for(const dual of [false,true]){
+      await liquiditySend('Analiz işaretlerini kaldır');await liquidityWait(/Analiz işaretlerini kaldırdım/);
+      await liquidityPage.evaluate(b=>window.loadSweepExpiry(b),dual);
+      await liquiditySend('Analiz et');await liquidityWait(/Grafikteki işaretler/);
+      const marks=JSON.parse(await liquidityCanvas.getAttribute('data-markup-ids'));
+      assert.equal(marks.includes('sweep-return-down'),!dual,'two-sided sweep after zone expiry');
+      assert.equal((await envelope()).some(n=>n>0),!dual);
+      if(dual)assert.doesNotMatch(await liquidityAnswer.innerText(),/EQH Return|R:R 1:/);
+    }
   }finally{await liquidityPage.close();}
   assert.equal(await canvas.getAttribute('data-markup-count'),'0','original fixture must retain its clear receipt');
   console.log('Guided EQH/EQL grey zone and price-only copy verified at',width);

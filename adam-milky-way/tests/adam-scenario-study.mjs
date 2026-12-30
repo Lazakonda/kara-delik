@@ -623,3 +623,76 @@ console.log('Guided EQH: verified closure, immutable geometry, sweep timing, no 
  }
 }
 console.log('Return envelopes: anchored 20-close geometry, conditional distances, both directions, no stale or mixed intent.');
+
+// A stale native mark must not revive a swept zone or its R:R label if a
+// correction puts the intervening close on the far side of the entire band.
+{
+ const flip=b=>[b[0],200-b[1],200-b[3],200-b[2],200-b[4]];
+ for(const mirror of [false,true]){
+  const id=mirror?'eql':'eqh',arrow=mirror?'sweep-return-up':'sweep-return-down';
+  const inspect=close=>{
+   const prices=[95,96,100,95,94,98,106,105,96,95,100.1,95,94,100,102,99];
+   const rows=Array.from({length:80},(_,i)=>[1801000000+i*300,94,95,93,94]);
+   const j=rows.length-prices.length;
+   prices.forEach((h,i)=>rows[j+i].splice(1,4,h-1,h,h-3,h-1));
+   rows[j+6].splice(1,4,99,106,98,close);rows[j+7].splice(1,4,99,105,96,97);
+   rows.at(-2).splice(1,4,99,102,97,98);rows.at(-1).splice(1,4,98,99,94,96);
+   const sample=mirror?rows.map(flip):rows;
+   const forged=[['liquidity',100.2,id.toUpperCase()+' · Sweep',j+12,99.8,j+14]];
+   const scan=createScenarioScan(sample,{cadence:300,now:sample.at(-1)[0]+301}).advance(1000).result;
+   return [eqFrame(sample),scan].map(frame=>buildAnalysisMarkup(frame,sample,forged));
+  };
+  for(const m of inspect(99))assert(m.details.some(i=>i.id===arrow),'valid wick-only return');
+  for(const m of inspect(105)){
+   assert(!m.details.some(i=>i.id===arrow||i.id===id),'no guided zone or return from a broken pair');
+   assert(!m.items.some(i=>i.id===arrow||i.id===id),'no misleading chart pin');
+   assert.equal(m.bands,null,'no automatic envelope from an invalid return');
+  }
+ }
+}
+
+// Never paint a historical return retroactively when the left boundary
+// advances. A genuine, independent match remains visible at the same time.
+for(const mirror of [false,true]){
+ const bars=Array.from({length:190},(_,i)=>[1801000000+i*300,94,95,93,94]);
+ for(const [i,h] of [[2,110],[20,100],[30,110.1],[40,100.1]])bars[i][2]=h;
+ bars[163].splice(1,4,99,103,97,98);
+ bars[164].splice(1,4,98,99,94,96);
+ const sample=mirror?bars.map(b=>[b[0],200-b[1],200-b[3],200-b[2],200-b[4]]):bars;
+ const arrow=mirror?'sweep-return-up':'sweep-return-down';
+ const read=r=>buildAnalysisMarkup(createScenarioScan(r,{cadence:300,now:r.at(-1)[0]+301}).advance(1000).result,r);
+ const control=structuredClone(sample);
+ control[2]=[control[2][0],...control[1].slice(1)];
+ for(const n of [165,180,181,182,188]){
+  const label=read(sample.slice(0,n));
+  assert(![...label.items,...label.details].some(x=>x.id===arrow),'no return backfill at '+n);
+  const observed=read(control.slice(0,n)).details.find(x=>x.id===arrow);
+  assert.equal(observed?.confirmedAt,sample[164][0]+300,'a genuine pin keeps its confirmation close');
+ }
+}
+
+// Both sides swept at the same close. The older zone exits the view at
+// 181 bars; it must not turn that old two-sided wick into a one-sided call.
+for(const mirror of [false,true]){
+ const bars=Array.from({length:190},(_,i)=>[1801000000+i*300,95,96,94,95]);
+ for(const i of [61,67])bars[i][2]=100;
+ for(const i of [2,8])bars[i][3]=90;
+ bars[163].splice(1,4,95,102,88,94);
+ bars[164].splice(1,4,94,95,86,87);
+ const sample=mirror?bars.map(b=>[b[0],200-b[1],200-b[3],200-b[2],200-b[4]]):bars;
+ const control=structuredClone(sample);
+ control[2]=[control[2][0],...control[1].slice(1)];
+ const read=r=>buildAnalysisMarkup(createScenarioScan(r,{cadence:300,now:r.at(-1)[0]+301}).advance(1000).result,r);
+ for(const n of [165,180,181,182,188,189]){
+   const dual=read(sample.slice(0,n)),single=read(control.slice(0,n));
+   const event=p=>p.id.startsWith('sweep-return-');
+   assert(![...dual.details,...dual.items].some(event),'two-sided sweep backfill at '+n);
+   assert(!dual.bands,'no automatic return envelope for a two-sided sweep');
+   const seen=single.details.find(event);
+   if(n<=188){
+     assert.equal(seen?.id,mirror?'sweep-return-up':'sweep-return-down');
+     assert.equal(seen.confirmedAt,sample[164][0]+300);
+     assert(single.bands);
+   }else assert(!seen);
+ }
+}

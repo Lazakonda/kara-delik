@@ -1,4 +1,4 @@
-import {liquidityZones} from './liquidity-zones.js?v=99963';
+import {liquidityZones} from './liquidity-zones.js?v=99974';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99958';
@@ -1120,8 +1120,7 @@ export function buildAnalysisMarkup(scan,rows,marks=[],{returnBands=false}={}){
   let follow=null;
   for(const z of lifecycleZones){
     if(z.state!=='swept'||!Number.isInteger(z.end)||z.end+1<verified.length-24||
-       z.end+1>=verified.length||lifecycleZones.some(other=>other.state==='swept'&&
-         other.end===z.end&&other.side!==z.side))continue;
+       z.end+1>=verified.length||z.twoSided)continue;
     const swept=verified[z.end],bar=verified[z.end+1],high=z.side==='high';
     if(bar[1]<swept[3]||bar[1]>swept[2]||(follow&&follow.at>=bar[0]))continue;
     const threshold=high?swept[3]:swept[2];
