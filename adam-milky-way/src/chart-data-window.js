@@ -8,6 +8,6 @@ export function chartDataWindow(expected,observed){
    time>cutoff||![open,high,low,close].every(x=>Number.isFinite(x)&&x>0)||
    high<Math.max(open,close)||low>Math.min(open,close))return null;
  const closed=time+minutes*60<=cutoff&&observed.closed===true;
- const volume=Number.isFinite(observed.verifiedVolume)&&observed.verifiedVolume>=0?observed.verifiedVolume:null;
+ const volume=closed&&expected.source==='Kraken'&&Number.isFinite(observed.verifiedVolume)&&observed.verifiedVolume>=0?observed.verifiedVolume:null;
  return {time,closed,open,high,low,close,volume,source:expected.source,symbol:expected.symbol,minutes};
 }

@@ -29,6 +29,22 @@ export function refreshDerivedVolume(before,incoming){
   return changed;
 }
 
+// The data window can report the exact sum of the complete child volumes
+// without collapsing their different price buckets used by VP.
+export function derivedCandleVolume(bar,{cadence,now}={}){
+  const base=baseCadence[cadence],parts=partsByParent.get(bar);
+  if(!base||!parts||parts.cadence!==base||parts.rows.length!==cadence/base||
+    !Number.isFinite(now)||!Number.isSafeInteger(bar[0])||bar[0]+cadence>now||
+    !samePrices(bar,parts.parent))return null;
+  let sum=0;
+  for(let i=0;i<parts.rows.length;i++){
+    const row=parts.rows[i],v=candleVolume(row)?.volume;
+    if(row[0]!==bar[0]+i*base||!Number.isFinite(v)||v<0)return null;
+    sum+=v;
+  }
+  return Number.isFinite(sum)?sum:null;
+}
+
 export function buildDerivedVolumeProfile(parent,{cadence,now}){
   const base=baseCadence[cadence],ratio=cadence/base;
   if(!Object.hasOwn(baseCadence,cadence)||parent.length<12||parent.length*ratio>720||

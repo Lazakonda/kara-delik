@@ -14,6 +14,10 @@ import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,ad
 import {describeMarketReadiness} from '/src/market-readiness.js';
 import {scenarioReadDataBlock} from '/src/adam-scenario-study.js';
 import {createLiveMarketView,visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
+import {mountCandleDataView} from '/src/candle-data-view.js?v=99950';
+import {attachCandleVolume,candleVolume} from '/src/adam-volume-profile.js?v=99904';
+import {derivedCandleVolume} from '/src/adam-volume-profile-derived.js?v=99950';
+import {combineChartBars} from '/src/chart-periods.js?v=99950';
 const phrase=(_,tr)=>tr,priceText=String,timeLabel=String;
 const chartOffset=0,currentSymbol=()=>[symbol];
 let view='bars',loadedInterval=5,lensInterval=5,state='ready',chartUpload=0;
@@ -89,6 +93,27 @@ window.fixture={
  },
  finish(q){nextPacket(q);},
  redraw(){renderChartAnswer();}
+};
+window.runDataWindowVolume=()=>{
+ const Date={now:()=>1800007200000},t=1799992800;
+ const request=1,replayEnd=null,revealed=()=>[];
+ let candleWindowReading=null,candleWindow=null,provider='Kraken',period='5';
+ const candleWindowScope=()=>({symbol:'BTC/USD',interval:period,source:provider,view:'bars'});
+ ${take('function saveCandleWindowReading(', 'function makeCandleWindow()')}
+ const card=mountCandleDataView(document,{phrase,formatPrice:String,formatDate:String,formatTime:String});
+ document.body.append(card.element);
+ const sample=[t,10,14,8,12];attachCandleVolume(sample,11,2.75);
+ function value(bar,forming=false){saveCandleWindowReading(bar,forming);card.update(candleWindowScope(),candleWindowReading);
+  return card.element.querySelector('dl dd:last-child')?.textContent;}
+ const native=value(sample),unverified=value([...sample]),forming=value(sample,true);
+ attachCandleVolume(sample,0,0);const zero=value(sample);
+ provider='CSV';const csv=value(sample);provider='biquote';const biquote=value(sample);
+ provider='Kraken';period='120';
+ const child=[[t,10,14,8,12],[t+3600,12,15,10,13]];
+ child.forEach(b=>attachCandleVolume(b,12,3));
+ const derived=combineChartBars(child,60,120,{keepKrakenVolume:true})[0];
+ const aggregate=value(derived);
+ card.element.remove();return {native,unverified,forming,zero,csv,biquote,aggregate};
 };
 window.runKrakenBoundary=async()=>{
  const t=1800000000,old=[t,100,104,98,103],next=[t+300,103,106,101,105];
@@ -418,6 +443,7 @@ try{
       assert.doesNotMatch(await answer.textContent(),/Açılış:|Kapanış: 2005/);
     }
   }
+  assert.deepEqual(await page.evaluate(()=>window.runDataWindowVolume()),{native:'2,75',unverified:'—',forming:'—',zero:'0',csv:'—',biquote:'—',aggregate:'6'});
   assert.deepEqual(await page.evaluate(()=>window.runKrakenBoundary()),{rejected:true,visible:true,polled:true,current:true,clean:true});
   assert.deepEqual(errors,[]);await page.close();
  }

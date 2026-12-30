@@ -1,5 +1,5 @@
-import {buildDerivedVolumeProfile,refreshDerivedVolume} from './adam-volume-profile-derived.js?v=99935';
-import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes} from './adam-volume-profile.js?v=99904';
+import {buildDerivedVolumeProfile,refreshDerivedVolume,derivedCandleVolume} from './adam-volume-profile-derived.js?v=99950';
+import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes,candleVolume} from './adam-volume-profile.js?v=99904';
 import {paintCandleVolumeProfile} from './adam-volume-profile-paint.js?v=99931';
 import {loadMinuteVolumeProfile,readMinuteVolumeSubview} from './adam-volume-profile-minute.js?v=99948';
 import {createKrakenFxPriceSteps,fxVerifiedPriceText} from './kraken-fx-price-step.js?v=99897';
@@ -23,7 +23,7 @@ import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,h
 import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99891';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99575';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
-import {mountCandleDataView} from './candle-data-view.js?v=99573';
+import {mountCandleDataView} from './candle-data-view.js?v=99950';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99572';
 import {renderWatchListCards} from './watch-list-cards.js?v=99569';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
@@ -83,9 +83,9 @@ import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99942';
 import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth,marketCandleStyle,paintLiveCandlePreview,chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99892';
-import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99935';
+import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99950';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
-import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99935';
+import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99950';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99940';
 import {adamLayerTransaction} from './adam-layer-transaction.js?v=99644';
 import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99644';
@@ -170,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99949";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99950";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2692,8 +2692,10 @@ function saveCandleWindowReading(bar,forming){
   const scope=bar?candleWindowScope():null;
   const period=scope?Number(scope.interval)*60:0;
   const cutoff=replayEnd===null?Date.now()/1000:(revealed().at(-1)?.[0]??0)+period;
+  const verifiedVolume=scope?.source==='Kraken'&&!forming&&bar[0]+period<=cutoff?
+    candleVolume(bar)?.volume??derivedCandleVolume(bar,{cadence:period,now:cutoff}):null;
   candleWindowReading=scope&&period>0&&cutoff>0?{...scope,request,replayEnd,
-    cutoff,closed:!forming,ohlc:bar.slice(0,5)}:null;
+    cutoff,closed:!forming,ohlc:bar.slice(0,5),verifiedVolume}:null;
   candleWindow?.refresh();
 }
 function makeCandleWindow(){

@@ -1,5 +1,5 @@
-import {chartPeriodBaseMinutes} from '../src/chart-periods.js?v=99935';
-import {buildDerivedVolumeProfile} from '../src/adam-volume-profile-derived.js?v=99935';
+import {chartPeriodBaseMinutes} from '../src/chart-periods.js?v=99950';
+import {buildDerivedVolumeProfile} from '../src/adam-volume-profile-derived.js?v=99950';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';

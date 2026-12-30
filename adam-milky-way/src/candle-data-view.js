@@ -1,4 +1,4 @@
-import {chartDataWindow} from './chart-data-window.js?v=99573';
+import {chartDataWindow} from './chart-data-window.js?v=99950';
 export function mountCandleDataView(doc,{phrase,formatPrice,formatDate,formatTime}){
  const root=doc.createElement('section');root.className='mw-candle-data-view';
  const status=doc.createElement('p'),facts=doc.createElement('dl'),meta=doc.createElement('small');
