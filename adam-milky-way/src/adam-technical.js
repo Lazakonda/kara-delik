@@ -25,17 +25,31 @@ export function closedTail(bars,cadence,now){
 
 // Population standard deviation around the simple moving average.
 // Return arrays aligned to the source bars. Never bridge a gap or paint an open candle.
-export function bandSeries(bars,{period,cadence,now}){
+export function bandSeries(bars,options){
+  return bollinger(bars,options);
+}
+function bollinger(bars,{period,cadence,now},percent=null){
   if(!isPeriod(period))return [];
   const mid=averageSeries(bars,{period,cadence,now,type:'SMA'});
   const top=blank(mid.length),bottom=blank(mid.length);
   for(let i=period-1;i<mid.length;i++){
     if(!Number.isFinite(mid[i]))continue;
-    let sum=0;
-    for(let j=i-period+1;j<=i;j++)sum+=(bars[j][4]-mid[i])**2;
-    const width=2*Math.sqrt(sum/period);
-    if(!Number.isFinite(width))continue;
-    top[i]=mid[i]+width;bottom[i]=mid[i]-width;
+    // Use the SMA's continuity gate, but compute moments relative to the
+    // latest close. A rolling sum can give identical closes a phantom width.
+    const anchor=bars[i][4];
+    let mean=0,m2=0;
+    for(let j=i-period+1;j<=i;j++){
+      const x=bars[j][4]-anchor,delta=x-mean;
+      mean+=delta/(j-i+period);
+      m2+=delta*(x-mean);
+    }
+    const width=2*Math.sqrt(m2/period);
+    const center=anchor+mean,hi=center+width,lo=center-width;
+    if(!Number.isFinite(hi)||!Number.isFinite(lo)){mid[i]=null;continue;}
+    mid[i]=center;top[i]=hi;bottom[i]=lo;
+    // Coincident bands still have a price but no relative position.
+    // Use the unrounded offsets for (close - lower) / (upper - lower).
+    if(percent&&hi>lo)percent[i]=50-50*(mean/width);
   }
   return [top,mid,bottom];
 }
@@ -201,17 +215,21 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
   const periods=request.periods??{},values=studyValues(data,periods.rsi??14);
   if(!values)return unavailable;
   if(periods.atr!==periods.rsi)values.atr=studyValues(data,periods.atr??14)?.atr??[];
-  const studies=[],missing=[],notes=[span],rows=[];
+  const studies=[],missing=[],notices=[],notes=[span],rows=[];
   const add=(label,line,description,note,series,base=null)=>{
     if(!Number.isFinite(line.at(-1))){missing.push(label);return;}
     const value=line.at(-1);
     const row=label+'  '+description(value);
     rows.push(row);
-    const points=series.filter(Number.isFinite).slice(-60);
+    // The slider works backwards from the latest close in fixed time steps.
+    // Filtering out holes would put older readings on the wrong candles.
+    let first=series.length;
+    while(first>0&&series.length-first<60&&Number.isFinite(series[first-1]))first--;
+    const points=series.slice(first);
     if(points.length>=2)studies.push({label,points,base,row,cadence,until:last[0]+cadence});
     notes.push(note(value));
   };
-  const {rsi,atr,macd,signal,hist,ema20,ema50,prices}=values;
+  const {rsi,atr,macd,signal,hist,ema20,ema50}=values;
   const direction=v=>v>0?phrase('above','üstünde'):v<0?phrase('below','altında'):phrase('equal','eşit');
   for(const key of request.keys){
     if(key==='dmi'){
@@ -284,14 +302,28 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
     }
     if(key==='bb'){
       const period=periods.bb??20;
-      const [upper,mid,lower]=bandSeries(data,{period,cadence,now});
-      const percent=mid.map((x,i)=>x===null?null:upper[i]===lower[i]?50:100*(prices[i]-lower[i])/(upper[i]-lower[i]));
-      add('Bollinger '+period,percent,x=>x>100?phrase('above band','üst bandın üzerinde'):x<0?phrase('below band','alt bandın altında'):phrase('in band','bant içinde'),
+      if(!isPeriod(period))return unavailable;
+      const label='Bollinger '+period,sample=data.slice(-(period+59)),percent=blank(sample.length);
+      const [upper,mid,lower]=bollinger(sample,{period,cadence,now},percent);
+      if(!Number.isFinite(percent.at(-1))){
+        const reason=count<period?
+          phrase('Consecutive closes needed: ','Gereken ardışık kapanış: ')+period+phrase(' · available: ',' · mevcut: ')+count:
+          Number.isFinite(upper.at(-1))&&upper.at(-1)===lower.at(-1)?
+            phrase('The bands coincide. %B is undefined.','Bantlar çakışıyor. %B tanımsız.'):
+            phrase('The band width could not be verified.','Bant genişliği doğrulanamadı.');
+        if(request.keys.length===1)return {text:label+' · '+reason,details:span};
+        (count<period?missing:notices).push(label+' · '+reason);continue;
+      }
+      const paired=Number.isFinite(percent.at(-2));
+      add(label,percent,x=>'%B × 100: '+concise(x)+' · '+(x>100?phrase('above band','üst bandın üzerinde'):
+        x<0?phrase('below band','alt bandın altında'):phrase('in band','bant içinde')),
         ()=>phrase('Lower / middle / upper, ±2σ ','Alt / orta / üst, ±2σ ')+[lower,mid,upper].map(s=>priceText(s.at(-1))).join(' / ')+
-         phrase('. Plot shows %B × 100.','. Grafik bant içindeki konumu yüzde olarak gösterir.'),percent,50);
+          (paired?phrase('. The plot uses consecutive %B × 100 readings.','. Grafik ardışık %B × 100 değerlerini gösterir.'):
+            phrase('. A line needs two consecutive readings.','. Çizgi için iki ardışık ölçüm gerekir.')),percent,50);
     }
   }
-  if(!rows.length)return unavailable;
+  if(!rows.length)return notices.length?{text:notices.join('\n'),details:span}:unavailable;
+  rows.push(...notices);
   if(missing.length)rows.push(phrase('Insufficient data · ','Eksik veri · ')+missing.join(', '));
   return {text:rows.join('\n'),details:notes.join('\n'),studies,verified:true};
 }

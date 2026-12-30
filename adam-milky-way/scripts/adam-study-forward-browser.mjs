@@ -125,6 +125,11 @@ window.enableDmi=()=>{
  renderChartAnswer();
 };
 window.correctDmi=()=>{bars.at(-1)[2]+=.25;renderChartAnswer();};
+window.bbSample=n=>{
+  const prices=[...Array.from({length:40},(_,i)=>100+i%3),...Array(24).fill(.1),...[.11,.12].slice(0,n)];
+  bars.splice(0,bars.length,...prices.map((p,i)=>[172800+i*300,p,p*1.01,p*.99,p]));
+  draw();
+};
 window.vwapSample=()=>{
   bars.splice(0,bars.length,...[100,102,104,106].map((p,i)=>{
     const b=[86400+i*300,p,120,90,p];attachCandleVolume(b,p,1);return b;
@@ -259,6 +264,31 @@ try{
   await ask('VWAP kaç?');assert.match(await answerText(),/VWAP · UTC  104/);
   await page.evaluate(()=>window.otherTab());assert.equal(await panel.isHidden(),true);
   await ask('Show VWAP');assert.match(await slider.getAttribute('aria-valuetext'),/104.*00:20 UTC/);
+  await page.evaluate(()=>window.bbSample(0));
+  assert.equal(await panel.isHidden(),true);
+  await ask('Bollinger 20 oku');
+  assert.match(await answerText(),/Bantlar çakışıyor.*%B tanımsız/);
+  assert.equal(await panel.isHidden(),true);
+  await ask('RSI ve Bollinger 20 oku');
+  assert.match(await answerText(),/RSI 14/);assert.match(await answerText(),/%B tanımsız/);
+  assert.equal(await panel.getByRole('button').count(),1);
+  assert.match(await slider.getAttribute('aria-label'),/RSI 14/);
+  await page.evaluate(()=>window.bbSample(1));await ask('Bollinger 20 oku');
+  assert.match(await answerText(),/%B × 100:/);
+  assert.equal(await panel.isHidden(),true);
+  await page.evaluate(()=>window.bbSample(2));await ask('Bollinger 20 oku');
+  assert.equal(await panel.isVisible(),true);
+  assert.equal(await curves.count(),1);
+  assert.equal(await curves.first().evaluate(line=>line.points.length),2);
+  assert.equal(await slider.getAttribute('max'),'1');
+  assert.match(await slider.getAttribute('aria-valuetext'),/%B × 100.*05:30 UTC/);
+  await slider.press('ArrowLeft');
+  assert.match(await slider.getAttribute('aria-valuetext'),/%B × 100.*05:25 UTC/);
+  assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await page.evaluate(()=>window.bbSample(0));
+  assert.match(await answerText(),/Grafik değişti/);assert.equal(await panel.isHidden(),true);
+  await ask('BB 20 oku');assert.match(await answerText(),/%B tanımsız/);
+  assert.equal(await panel.isHidden(),true);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Forward drawing: real legacy/ADAM 5 submit routing, guided callbacks, and progressive canvas pixels at 320/390/1440.');

@@ -52,7 +52,7 @@ import {isAdamAlertConfirmation,isAdamAlertRemoval,confirmAdamAlert} from './ada
 import {readScopedAdamAlertDraft,readAdamAlertModeReply,finishAdamAlertMode,evaluateAdamAlertDraft,formatAdamAlertDraft} from './adam-alert-preview.js?v=99519';
 import {isAdamAlertStatus,formatAdamAlertStatus} from './adam-alert-status.js?v=99512';
 import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './adam-sma-cross-reading.js?v=99907';
-import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99978';
+import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99980';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99762';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
 import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99979';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99979";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99980";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -194,7 +194,7 @@ import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
 import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99898';
 import {readFive} from './adam-five.js?v=99978';
-import {technicalReport,bandSeries,closedTail} from './adam-technical.js?v=99978';
+import {technicalReport,bandSeries,closedTail} from './adam-technical.js?v=99980';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99895';
 import {mountImageRoute} from './adam-image-route.js?v=99861';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99840';
@@ -5904,9 +5904,12 @@ function applyIndicatorMix(action,before){
     details:(labels.length>3?labels.join(' · ')+'\n':'')+phrase('Undo restores the entire group.','Geri al, grubun tamamını önceki hâline getirir.')};
 }
 
-function paintAdamBands(ctx,spec,items,{firstVisible,position,priceY,right,bottom,now}){
-  const period=spec.periods[0];
-  const lines=bandSeries(items,{period,cadence:Number(loadedInterval)*60,now}).map(x=>x.slice(firstVisible));
+function paintAdamBands(ctx,spec,data,{firstVisible,ending,position,priceY,right,bottom,now}){
+  // Only the visible interval and the first window's warm-up can affect
+  // these bands. Do not replay a large CSV on every animation frame.
+  const period=spec.periods[0],start=Math.max(0,firstVisible-period+1);
+  const lines=bandSeries(data.slice(start,ending),{period,cadence:Number(loadedInterval)*60,now})
+    .map(x=>x.slice(firstVisible-start));
   const colors=['#86c9e5','#d6dae3','#86c9e5'];
   const visible=lines.map((line,i)=>paintClosedSmaLine(ctx,line,
     {x:position,y:priceY,left:10,right,top:14,bottom,color:colors[i],dashed:i===1}));
@@ -6178,8 +6181,9 @@ function previousAdamSnapshot(q,raw){
 }
 function drawAdamAverage(ctx,{data,firstVisible,ending,position,priceY,right,bottom}){
   if(!adamAverage||adamAverage.key!==adamAverageKey()||spotlight)return;
-  const spec=adamAverage,items=data.slice(0,ending),now=Date.now()/1000;
-  if(spec.type==='BB')return paintAdamBands(ctx,spec,items,{firstVisible,position,priceY,right,bottom,now});
+  const spec=adamAverage,now=Date.now()/1000;
+  if(spec.type==='BB')return paintAdamBands(ctx,spec,data,{firstVisible,ending,position,priceY,right,bottom,now});
+  const items=data.slice(0,ending);
   const lines=spec.periods.map(period=>averageSeries(items,{period,type:spec.type,cadence:Number(loadedInterval)*60,now}).slice(firstVisible));
   const palette=['#69d7ef','#f1bc69'];
   spec.painted=lines.map((line,i)=>paintClosedSmaLine(ctx,line,
