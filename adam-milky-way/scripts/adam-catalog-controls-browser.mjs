@@ -8,11 +8,15 @@ const take=(from,to)=>{const i=source.indexOf(from),j=source.indexOf(to,i+1);ass
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><input id="lens" value="5" type="hidden"><div id="layers"></div></main>
 <script type="module">
 import {mountChartTabs} from '/src/chart-tabs-view.js';
+import {liquidityZoneMarks} from '/src/liquidity-zones.js';
 import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readSmaChoice,unspecifiedSmaDirection,readLayerState,canApplyAdamLayer,adamCatalogIndicatorAliases} from '/src/adam-layer-command.js';
 const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'],phrase=(_,t)=>t,loadedInterval='5',view='bars',state='ready',replayEnd=null,bars=[[1,2,3,4,5]];
 let spotlight=false,paired=false,masked=false,clicks=0,owner=0,refuseApply=false;
 let chartOffset=0,analysis=null,chartRightSlots=0,greyHidden=false;
-const revealed=()=>Array(100),chartWindow=()=>30;
+const marketRevision=1,chartWindow=()=>30;
+const greyRows=[...Array(76).fill(91),95,96,100,96,95,94,96,100.1,96,95,93,91,90,91,93,94,95,94,94,94,94,94,94,102]
+  .map((h,i)=>[(i+1)*300,h-1,h,h-3,h-1]);
+const revealed=()=>greyRows;
 const chartTabOwner=()=>loadedInterval+'|'+owner, pairWorkspace={isOpen:()=>paired};
 const objectTreeScope=()=>source,objectTreeLayers={has:(key,id)=>(masked&&id==='fvg')||(greyHidden&&id==='liquidity')};
 const enabled=new Set();
@@ -65,13 +69,17 @@ window.fixture={configure(options){
  if('toggleFvg' in options&&options.toggleFvg)document.querySelector('[data-layer=fvg]').click();
  const b=document.querySelector('[data-layer=fvg]');
  if('aria' in options)b.setAttribute('aria-pressed',options.aria);
-},clicks:()=>clicks,redraw:renderChartAnswer};
+},clicks:()=>clicks,redraw:renderChartAnswer,
+ viewport:offset=>{
+  chartOffset=offset;
+  ${take("  if(chartQuestion?.greyHelp==='visibility'","  if(chartQuestion?.studyRequest&&chartQuestion.studyFresh")}
+ }};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://fixture').pathname;
  if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
- if(!['/src/adam-layer-command.js','/src/chart-tabs-view.js','/src/chart-tabs-state.js','/src/chart-tab-transition.js'].includes(path))return res.writeHead(404).end();
+ if(!['/src/adam-layer-command.js','/src/chart-tabs-view.js','/src/chart-tabs-state.js','/src/chart-tab-transition.js','/src/liquidity-zones.js'].includes(path))return res.writeHead(404).end();
  return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -130,14 +138,20 @@ try{
     [{marks:[['liquidity',100,'Price range high',0]]},/teyitli EQH\/EQL bandı yok/],
     [{marks:[['liquidity',100,'EQH',21,99,69]]},/aralığının dışında/],
     [{marks:[['liquidity',100,'EQH',21,99,70],['liquidity',90,'EQL',80,89]]},/bantlar: 2/],
-    [{offset:3},/son muma/],[{offset:0,greyHidden:true},/nesne ağacında/],
+    [{offset:3},/bantlar: 1.*Sağ kenardan/],[{offset:15},/teyitli EQH/],[{offset:0,greyHidden:true},/nesne ağacında/],
     [{greyHidden:false,spotlight:'fvg'},/odakta/],[{spotlight:false,paired:true},/tek bir mum/]
   ]){
     await configuration(cfg);await ask('gri neden görünmüyor?');assert.match(await answer.textContent(),re);
     assert.equal(await apply.isHidden(),true);
     assert.equal(await page.evaluate(()=>window.fixture.clicks()),unchanged);
   }
-  await configuration({paired:false});await ask('gri neden yok');await page.evaluate(()=>window.duplicateTab());
+  await configuration({paired:false});await ask('gri neden yok');
+  for(const [offset,re] of [[1,/bantlar: 1.*Sağ kenardan/],[16,/teyitli EQH/],[0,/bantlar: 2/]]){
+    await page.evaluate(v=>window.fixture.viewport(v),offset);
+    assert.match(await answer.textContent(),re);
+    assert.equal(await page.evaluate(()=>window.fixture.clicks()),unchanged);
+  }
+  await page.evaluate(()=>window.duplicateTab());
   await page.evaluate(()=>window.fixture.redraw());assert.match(await answer.textContent(),/Grafik değişti/);
   await ask('gri kapat');await apply.click();
   const priorClicks=await page.evaluate(()=>window.fixture.clicks());

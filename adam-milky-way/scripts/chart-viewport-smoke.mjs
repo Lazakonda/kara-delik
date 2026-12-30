@@ -16,6 +16,9 @@ const zoneStart=app.indexOf('    visibleMarks.forEach(([kind, value, label, star
 const zoneEnd=app.indexOf('    const anchor = analysis?.lab?.anchor;',zoneStart);
 assert(zoneStart>=0&&zoneEnd>zoneStart);
 const zonePaint=app.slice(zoneStart,zoneEnd);
+const excerpt=(a,b)=>{const i=app.indexOf(a),j=app.indexOf(b,i);assert(i>=0&&j>i);return app.slice(i,j);};
+const greyCore=excerpt('function historicalLiquidityMarks(', 'function greyViewportKey(');
+const greySelection=excerpt('    const visibleMarks = chartOffset','    const queryMark=');
 
 const panFixture=`<!doctype html><html class="mission-shell"><meta name=viewport content="width=device-width,initial-scale=1">
 <style>body{margin:0}canvas{display:block;width:100vw;height:300px}.chart-touch-price-axis{display:none}
@@ -68,6 +71,29 @@ const server=createServer(async(req,res)=>{
  </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
  import {liquidityZoneMarks} from '/liquidity-zones.js';
+ ${greyCore}
+ window.greyWindow=({width,chartOffset,mirror=false,sweep=false,size=30,hidden=false,center=110})=>{
+   const data=[...Array(40).fill(91),95,96,100,96,95,94,96,100.1,96,95,93,91,90,91,93,94,95,94,94,94,94,94,94,102,98,98]
+     .map((h,i)=>[(i+1)*300,h-1,h,h-3,h-1]);
+   if(sweep)data.at(-3).splice(1,4,99,102,97,98);
+   if(mirror)for(const b of data)b.splice(1,4,200-b[1],200-b[3],200-b[2],200-b[4]);
+   const c=document.createElement('canvas');c.width=width;c.height=240;
+   const context=c.getContext('2d'),right=width-65,marketClip=[10,14,right,215],progress=1;
+   const ending=data.length-chartOffset,firstVisible=ending-size,loadedInterval=5;
+   const showLayer=k=>k==='liquidity'&&!hidden,marks=liquidityZoneMarks(data,300);
+   const position=i=>16+(i+.5)*(right-16)/size,priceY=p=>center-(p-100)*40;
+   const colors={liquidity:'#f2ca8e'},chartLabel=x=>x,tracePoints=[],fixed=null,tracked=null;
+   ${greySelection}
+   ${zonePaint}
+   const pix=context.getImageData(0,0,width,c.height).data;
+   let count=0,leak=0,left=width,last=-1;
+   for(let i=3;i<pix.length;i+=4)if(pix[i]){
+     const k=(i-3)/4,x=k%width,y=Math.floor(k/width);
+     count++;left=Math.min(left,x);last=Math.max(last,x);
+     if(x<10||x>=right||y<14||y>=215)leak++;
+   }
+   return {count,leak,left,last,labels:tracePoints.map(p=>p[4]),start:position(49-firstVisible),stop:position(63-firstVisible),right};
+ };
  window.liquidityFixture=(width,progress,cutoff)=>{
    const c=document.createElement('canvas');c.width=width;c.height=240;
    const context=c.getContext('2d'),right=width-65,firstVisible=0,position=i=>10+i*(right-10)/13,priceY=p=>220-(p-90)*13;
@@ -197,6 +223,30 @@ try{
   assert(animating.point&&animating.filled===0);
   const unconfirmed=await page.evaluate(w=>window.liquidityFixture(w,1,9),width);
   assert.equal(unconfirmed.point,null);
+  for(const w of width===390?[320,390]:[width]){
+   const render=options=>page.evaluate(args=>window.greyWindow(args),{width:w,...options});
+   for(const mirror of [false,true]){
+    const name=mirror?'EQL':'EQH';
+    for(const chartOffset of [3,5,10,16]){
+     const p=await render({chartOffset,mirror});
+     assert.deepEqual(p.labels,[name]);assert(p.count>0&&!p.leak,JSON.stringify(p));
+     assert(p.left>=Math.floor(p.start)&&p.left<=Math.ceil(p.start),JSON.stringify(p));assert.equal(p.last,p.right-1);
+    }
+    for(const sweep of [false,true]){
+     const p=await render({chartOffset:1,mirror,sweep});
+     assert.deepEqual(p.labels,[name+(sweep?' · Sweep':' · Breakout')]);
+     assert(p.count>0&&!p.leak&&p.last<p.stop,JSON.stringify(p));
+    }
+    for(const opt of [{chartOffset:17},{chartOffset:1,hidden:true},{chartOffset:1,center:-50}]){
+     const p=await render({...opt,mirror});assert.equal(p.count,0);assert.deepEqual(p.labels,[]);
+    }
+    for(const center of [13,214]){
+     const p=await render({chartOffset:3,size:8,center,mirror});
+     assert(p.count>0&&!p.leak&&p.left===10&&p.last===p.right-1,JSON.stringify(p));
+    }
+   }
+   console.log('Historical grey zones: cutoff, sweep, breakout, zoom and manual axis clipping passed at',w);
+  }
   const up=await page.evaluate(()=>window.liveCandleFixture(96,104));
   const down=await page.evaluate(()=>window.liveCandleFixture(104,96));
   assert.deepEqual(up.style,{color:'#0ba994',hollow:false});

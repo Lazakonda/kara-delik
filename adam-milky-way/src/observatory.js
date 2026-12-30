@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99976";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99977";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6836,7 +6836,10 @@ function draw() {
         savedConfirmed?phrase('Saved entry', 'Kayıtlı giriş'):phrase('Saved trigger', 'Kayıtlı tetik'),
         phrase('Saved stop', 'Kayıtlı stop'), phrase('Saved target', 'Kayıtlı hedef'),
       ][index], tracked.position,undefined,undefined,undefined,!savedConfirmed&&index===0])) : chartAnalysisMarks(analysis?.marks||[],replayEnd!==null||source==='CSV');
-    const visibleMarks = chartOffset ? [] : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
+    const visibleMarks = chartOffset
+      ? (showLayer('liquidity')?historicalLiquidityMarks(data,ending,loadedInterval)
+          .filter(m=>m[5]===undefined||m[5]>=firstVisible):[])
+      : marks.filter(([kind, , , , , end]) => (showLayer(kind)||kind==='levels'&&fixed) && (end === undefined || end >= firstVisible));
     const queryMark=chartQuestion?.studyDrawing?null:activeAdamStudyMark(data);
     if(queryMark){
       const [kind,value,label,start,low,end]=queryMark;
@@ -6923,7 +6926,8 @@ function draw() {
       scaleScope:adamPriceScaleScope(),manualScale:Boolean(manualPriceRange),
       visibleCandles:['candles','hollow','heikin'].includes(chartType)&&candleRight>16&&bottom>14?
         adamVisibleCandleCount(priceBars,closedBars.length,scale):null};
-    const savedAnalysis=projection?.frame.phase==='markup'||overlays.some(o=>o.watch?.channel?.request?.fx)?null:retainedAnalysisMarkup();
+    const savedAnalysis=projection?.frame.phase==='markup'||overlays.some(o=>o.watch?.channel?.request?.fx)?null:
+      liquidityMarkupInView(retainedAnalysisMarkup(),chartOffset,showLayer('liquidity'),data[ending-1]?.[0]);
     if(savedAnalysis)markupPaint=()=>{
       const painted=paintAnalysisMarkup(context,savedAnalysis,{box:marketClip,bars:closedBars,showBands:showAdamReturnBands(),
         x:position,y:priceY,t:phrase,price:priceText});
@@ -7084,7 +7088,19 @@ function draw() {
       const from = position(Math.max(0, start - firstVisible));
       const vertical = priceY(value);
       const destination = end === undefined ? right : position(end - firstVisible);
-      if (bottomValue !== undefined && progress === 1) {
+      // The time axis and price gutter are not part of the market. A
+      // manually zoomed historical band may cross either boundary.
+      if(kind==='liquidity'&&chartOffset&&bottomValue!==undefined){
+        const [left,top,edge,floor]=marketClip;
+        const l=start<firstVisible?left:Math.max(left,from),r=Math.min(edge,destination);
+        const t=Math.max(top,vertical),b=Math.min(floor,priceY(bottomValue));
+        if(!(r>l&&b>t))return;
+        if(progress===1){
+          context.fillStyle=(lineColor??colors.liquidity)+'21';
+          context.fillRect(l,t,r-l,b-t);
+        }
+        if(vertical<top)return;
+      }else if (bottomValue !== undefined && progress === 1) {
         context.fillStyle = (kind==='liquidity'&&lineColor?lineColor:colors[kind]) + '21';
         context.fillRect(from, vertical, Math.max(4, destination - from), priceY(bottomValue) - vertical);
       }
@@ -7450,6 +7466,8 @@ function draw() {
   objectTreePanel?.refresh();
   // A draw may switch native tabs without replacing the price array.
   // Only re-render the response on a validity transition (not every frame).
+  if(chartQuestion?.greyHelp==='visibility'&&chartQuestion.greyView!==greyViewportKey())
+    renderChartAnswer(undefined,{afterDraw:true});
   if(chartQuestion?.studyRequest&&chartQuestion.studyFresh!==currentAdamSnapshot(chartQuestion))
     renderChartAnswer(undefined,{afterDraw:true});
 }
@@ -8743,6 +8761,34 @@ function adamLayerOwner(){
   return JSON.stringify([tab,chartTabOwner(),source,chartBroker,String(byId('lens')?.value),
     Boolean(pairWorkspace?.isOpen()||byId('pair-compare')?.open)]);
 }
+// Native liquidity is historical evidence, not an execution level. Rebuild
+// only to the last closed candle in view. Translate back to the chart
+// indices after the detector’s 720-row limit, even for long CSV histories.
+function historicalLiquidityMarks(data,ending,minutes){
+  if(!Array.isArray(data)||!Number.isSafeInteger(ending)||ending<12||ending>data.length)return [];
+  const base=Math.max(0,ending-720);
+  const marks=liquidityZoneMarks(data.slice(base,ending),Number(minutes)*60);
+  for(const mark of marks){
+    mark[3]+=base;
+    if(mark[5]!==undefined)mark[5]+=base;
+  }
+  return marks;
+}
+// A retained analysis may carry the label of a sweep or breakout that
+// happened to the right of the historical window. Never redraw it early.
+// Do not mutate the retained evidence: it is restored at the live edge.
+function liquidityMarkupInView(markup,offset,nativeOn,last){
+  if(!offset||!markup?.items?.length)return markup;
+  const items=markup.items.filter(item=>{
+    if(item.id!=='eqh'&&item.id!=='eql')return true;
+    return !nativeOn&&Number.isSafeInteger(last)&&item.end<=last&&item.tagAt<=last;
+  });
+  return items.length===markup.items.length?markup:{...markup,items};
+}
+function greyViewportKey(){
+  const status=currentAdamNamedLayerStatus('liquidity');
+  return JSON.stringify([status.key,status.owner,status.kind,chartWindow(),chartRightSlots,marketRevision]);
+}
 function activeAdamLayerControl(id) {
   const button=[...byId('layers').querySelectorAll('button[data-layer]')].find(node=>node.dataset.layer===id);
   return {button,actual:readLayerState(button),before:enabled.has(id),scope:adamLayerScope(),owner:adamLayerOwner(),
@@ -9039,6 +9085,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       present(phrase('Two similar highs (EQH) or lows (EQL) form a grey zone. Each pivot needs two closed candles on either side. A close through the outer edge between them cancels the pair. This uses price, not order volume.',
         'Gri bant, birbirine yakın iki tepeyi (EQH) veya iki dibi (EQL) gösterir. Her birinin iki yanında ikişer kapanmış mum gerekir. Arada dış sınırın ötesinde kapanış varsa ikisi birleşmez. Ölçülen şey fiyat, emir hacmi değil.'));return;
     }
+    chartQuestion.greyView=greyViewportKey();
     if(chartQuestion.greyOwner!==adamLayerOwner()){
       present(phrase('Chart changed. Ask again.','Grafik değişti. Tekrar sor.'),'notice');return;
     }
@@ -9054,21 +9101,23 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
         'Önce verisi yüklenmiş tek bir mum grafiği aç.')
     }[status.kind];
     if(reason){present(reason);return;}
-    if(chartOffset){present(phrase('The chart is scrolled back. Return to the latest candle to see liquidity zones.',
-      'Grafik geçmişe kaydırılmış. Likidite bölgeleri için son muma dön.'));return;}
-    const zones=(analysis?.marks??[]).filter(m=>m[0]==='liquidity'&&Number.isFinite(m[4]));
+    const data=revealed(),end=data.length-chartOffset;
+    const zones=chartOffset?historicalLiquidityMarks(data,end,loadedInterval):
+      (analysis?.marks??[]).filter(m=>m[0]==='liquidity'&&Number.isFinite(m[4]));
     if(!zones.length){
       present(phrase('The layer is on, but there is no confirmed EQH/EQL band in the current analysis. Range lines are not grey zones.',
         'Katman açık ama mevcut analizde teyitli EQH/EQL bandı yok. Aralık çizgileri gri bölge değildir.'));return;
     }
-    const end=revealed().length,count=Math.min(end,chartWindow());
-    const first=end-count+(replayEnd===null?Math.min(chartRightSlots,Math.floor(count*.35)):0);
+    const count=Math.min(end,chartWindow());
+    const first=end-count+(!chartOffset&&replayEnd===null?Math.min(chartRightSlots,Math.floor(count*.35)):0);
     const hits=zones.filter(m=>m[3]<end&&(m[5]===undefined||m[5]>=first));
     present(!hits.length?phrase('The zones are outside this time window. Zoom out to include earlier candles.',
       'Bölgeler bu zaman aralığının dışında. Önceki mumları görmek için grafiği uzaklaştır.'):
       phrase('Bands in this time window: ','Bu zaman aralığındaki bantlar: ')+hits.length+
-      phrase('. Check the price scale. The same band is drawn only once during analysis.',
-        '. Fiyat ölçeğini kontrol et. Analizde aynı bant üst üste çizilmez.'));return;
+      (chartOffset?phrase('. Only candles through the right edge are used. Check the price scale.',
+        '. Sağ kenardan sonraki mumları kullanmadım. Fiyat ölçeğini kontrol et.'):
+        phrase('. Check the price scale. The same band is drawn only once during analysis.',
+        '. Fiyat ölçeğini kontrol et. Analizde aynı bant üst üste çizilmez.')));return;
   }
   if(chartQuestion.layerCommandResult){
     const q=chartQuestion.layerCommandResult;

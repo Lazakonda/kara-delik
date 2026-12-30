@@ -102,3 +102,55 @@ for(const mirror of [false,true]){
  assert.equal(single[0].state,'swept');
  assert(!single[0].twoSided);
 }
+
+// The native chart must use the visible prefix, not the current outcome.
+// Exercise the actual selector on both sides, including the CSV index offset.
+{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+ const take=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert(i>=0&&j>i);return source.slice(i,j);};
+ const core=take('function historicalLiquidityMarks(', 'function greyViewportKey(');
+ const select=take('    const visibleMarks = chartOffset','    const queryMark=');
+ const shape=new Function('liquidityZoneMarks',core+'return {historicalLiquidityMarks,liquidityMarkupInView}')(liquidityZoneMarks);
+ const draw=new Function('liquidityZoneMarks','data','chartOffset','showLayer','size','marks',core+
+   'const loadedInterval=5,ending=data.length-chartOffset,firstVisible=ending-size,fixed=true;'+select+';return visibleMarks;');
+ const on=k=>k==='liquidity';
+ for(const leading of [40,950])for(const mirrored of [false,true])for(const swept of [false,true]){
+   const data=[...Array(leading).fill(91),95,96,100,96,95,94,96,100.1,96,95,93,91,90,91,93,94,95,94,94,94,94,94,94,102,98,98]
+     .map((h,i)=>[(i+1)*300,h-1,h,h-3,h-1]);
+   if(swept)data.at(-3).splice(1,4,99,102,97,98);
+   if(mirrored)for(const b of data)b.splice(1,4,200-b[1],200-b[3],200-b[2],200-b[4]);
+   const prefix=mirrored?'EQL':'EQH',name=prefix+(swept?' · Sweep':' · Breakout');
+   const now=liquidityZoneMarks(data,300),all=[...now,['levels',200,'ENTRY'],['fvg',199,'FVG']];
+   const before=structuredClone(data);
+   const view=(off,width=30,show=on)=>draw(liquidityZoneMarks,data,off,show,width,all);
+   for(const off of [1,2,3,5,10,16,17,18]){
+     const result=view(off);
+     assert.deepEqual(result,liquidityZoneMarks(data.slice(0,-off),300));
+     assert.deepEqual(result.map(m=>m[2]),off>=17?[]:[off>=3?prefix:name]);
+     assert.deepEqual(view(off,30,()=>false),[],'disabled or hidden');
+     assert.deepEqual(view(off,30,k=>k==='fvg'),[],'other focus');
+     assert.deepEqual(view(off,30,()=>true),result,'no levels or other current overlays');
+     if(result.length){
+       assert.equal(result[0][3],leading+9);
+       assert.equal(result[0][5],off>=3?undefined:leading+23);
+     }
+   }
+   assert.deepEqual(view(1,1),[],'terminal event now left of view');
+   assert.deepEqual(view(1,2),now,'last event still on left edge');
+   const retained={items:[{id:prefix.toLowerCase(),end:data.at(-3)[0],tagAt:data.at(-3)[0]},{id:'fx-floor'}]};
+   const snap=structuredClone(retained),visible=shape.liquidityMarkupInView;
+   assert.deepEqual(visible(retained,3,false,data.at(-4)[0]).items,[retained.items[1]]);
+   assert.deepEqual(visible(retained,1,true,data.at(-2)[0]).items,[retained.items[1]]);
+   assert.equal(visible(retained,1,false,data.at(-2)[0]),retained);
+   assert.equal(visible(retained,0,true,data.at(-1)[0]),retained);
+   assert.deepEqual(retained,snap);
+   assert.deepEqual(data,before);
+   data.at(-3)[4]=101.8;
+   assert.equal(view(3)[0][2],prefix,'future revision does not change the historical state');
+   data[leading+6][0]+=1;
+   assert.deepEqual(view(3),[],'cannot pair across a gap');
+ }
+ for(const bad of [0,-1,10,12.1,Infinity,99])assert.deepEqual(shape.historicalLiquidityMarks(rows,bad,5),[]);
+ console.log('Panned EQH/EQL: confirmed prefix, mirrored sweep and close, absolute CSV indices, focus, gap and retained-overlay isolation passed.');
+}
