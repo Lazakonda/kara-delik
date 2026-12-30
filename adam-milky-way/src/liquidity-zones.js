@@ -6,7 +6,10 @@ const valid=row=>Array.isArray(row)&&row.length>=5&&row.slice(0,5).every(Number.
   row[2]>=Math.max(row[1],row[4])&&row[2]>row[3]&&row[3]>0;
 export function liquidityZones(rows,cadence){
   if(!Array.isArray(rows)||!Number.isSafeInteger(cadence)||cadence<=0)return [];
-  const floor=Math.max(0,rows.length-180);
+  // Replay the same confirmed history as the chart reader. The 180-bar
+  // horizon expires old candidates as time passes; it is not a new seed
+  // for recalculating events that already occurred.
+  const floor=Math.max(0,rows.length-720);
   let start=rows.length;
   while(start>floor&&valid(rows[start-1])&&
     (start===rows.length||rows[start][0]-rows[start-1][0]===cadence))start--;
@@ -14,6 +17,16 @@ export function liquidityZones(rows,cadence){
   const price=(row,side)=>row[side==='high'?2:3];
   for(let i=start;i<rows.length;i++){
     const row=rows[i];
+    // At index i the first eligible pivot still needs two bars on its left.
+    if(i-start>=180){
+      const oldest=i-179+2;
+      for(const list of [pending.high,pending.low]){
+        while(list.length&&list[0].index<oldest)list.shift();
+      }
+      for(let j=zones.length-1;j>=0;j--){
+        if(zones[j].first<oldest)zones.splice(j,1);
+      }
+    }
     for(const z of zones){
       if(z.end!==null)continue;
       const high=z.side==='high';
@@ -43,9 +56,21 @@ export function liquidityZones(rows,cadence){
       if(![left,left2,right,right2].every(b=>high?price(b,side)<p:price(b,side)>p))continue;
       if(zones.some(z=>z.side===side&&z.end!==null&&at<=z.end))continue;
       if(zones.some(z=>z.side===side&&z.end===null&&p>=z.bottom&&p<=z.top))continue;
-      const prior=pending[side].findLast(q=>at-q.index>=3&&Math.abs(q.price-p)<=tolerance&&
-        rows.slice(q.index+1,at).some(b=>high?b[3]<Math.min(q.price,p)-2*tolerance:
-          b[2]>Math.max(q.price,p)+2*tolerance));
+      // Build the same padded boundary used for a formed zone. A close
+      // through it between pivots breaks continuity, even if the second
+      // pivot later matches. A wick or a close exactly at the edge does not.
+      const prior=pending[side].findLast(q=>{
+        if(at-q.index<3||Math.abs(q.price-p)>tolerance)return false;
+        const near=Math.min(q.price,p),far=Math.max(q.price,p);
+        const outer=high?far+tolerance*.25:near-tolerance*.25;
+        let separated=false;
+        for(let j=q.index+1;j<at;j++){
+          const b=rows[j];
+          if(high?b[4]>outer:b[4]<outer)return false;
+          if(high?b[3]<near-2*tolerance:b[2]>far+2*tolerance)separated=true;
+        }
+        return separated;
+      });
       if(!prior){pending[side].push({index:at,price:p});continue;}
       const bottom=Math.min(prior.price,p)-tolerance*.25,top=Math.max(prior.price,p)+tolerance*.25;
       if(bottom<=0||!Number.isFinite(top)||top<=bottom)continue;

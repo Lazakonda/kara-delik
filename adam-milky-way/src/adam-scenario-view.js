@@ -1,4 +1,4 @@
-import {liquidityZones} from './liquidity-zones.js?v=99963';
+import {liquidityZones} from './liquidity-zones.js?v=99974';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99958';
