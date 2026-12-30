@@ -292,10 +292,16 @@ const {scenarioHistoricalAnalogs}=await import('../src/adam-scenario-study.js');
 const {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs}=await import('../src/adam-history-summary.js');
 for(const q of ['Geçmişe bak','gecmise bk','Eskiden aynı yerlere bak','Eskiden aynı yerlerde ne olmuş?',
  'Eskiden böyle olunca ne olmuş?', 'Bunun benzeri daha önce olmuş mu?', 'Bu kurulum geçmişte çalışmış mı?',
- 'Bunu eski mumlarda dene','Şuna bi backtest at','Lütfen geçmişe bak', 'Backtest this plan'])
+ 'Bunu eski mumlarda dene','Şuna bi backtest at','Lütfen geçmişe bak', 'Backtest this plan',
+ 'Geçmişte aynı yerlerde ne olmuş?', 'Geçmişte benzer durumlarda ne olmuş?',
+ 'Eski grafikte benzer yerleri kontrol et','Daha önce böyle olunca ne olmuş?',
+ 'Bu plan geçmişte nasıl çalışmış?', 'Buna backtest et','Benzer geçmiş örnekleri bul',
+ 'Check similar historical setups','How did this plan work in the past?'])
   assert(isAdamHistoricalAnalogs(q),q);
 for(const q of ['Geçmişe bakma','“Geçmişe bak”','Geçmişe bak ve grafiğe çiz','Geçmiş test özeti','4s kırılım testi',
- 'XAUUSD grafiğine geç','Geçmişe bak ve emir gönder','Bunu eski mumlarda deneme'])
+ 'XAUUSD grafiğine geç','Geçmişe bak ve emir gönder','Bunu eski mumlarda deneme',
+ "'Geçmişe bak'", 'Geçmişte benzer durumlarda ne olmuş ve çiz','Bu plan geçmişte nasıl çalışmış? İşlem aç',
+ 'Benzer geçmiş örnekleri bulma','Check similar historical setups and place an order'])
   assert(!isAdamHistoricalAnalogs(q),q);
 const ref={cadence:300,closeTime:data.at(-1)[0],horizon:12,mode:r.choice.mode,levels:r.choice.plan,cost:0};
 const matches=scenarioHistoricalAnalogs(data,ref);

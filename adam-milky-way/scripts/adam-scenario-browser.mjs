@@ -624,6 +624,12 @@ try{
     assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
     assert.equal(await canvas.getAttribute('data-draws'),before);
     assert.doesNotMatch(await answer.innerText(),/TP |SL |Chart overlay rendered/);
+    const earlier=await answer.innerText();
+    await send(tr?'Geçmişte benzer durumlarda ne olmuş?':'How did this plan work in the past?');
+    await wait(tr?/Geçmiş benzerlik/:/Historical matches/);
+    assert.equal(await answer.innerText(),earlier);
+    assert.equal(await canvas.getAttribute('data-latest-close'),anchor);
+    assert.equal(await canvas.getAttribute('data-draws'),before);
     console.log('ADAM historical analogs answer in chat without moving or repainting at',width,tr);
     assert.equal(await page.evaluate(()=>window.observeDraftStop()),true);
     await canvas.click(); // Change 5m to 60m; chart owner generation also changes.

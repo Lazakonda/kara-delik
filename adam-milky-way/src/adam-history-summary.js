@@ -36,9 +36,12 @@ export function formatAdamReviewSummary({stats,context,costs,horizon,mode,side,p
 
 // A closed, read-only command family. Do not infer a replay or chart action.
 export function isAdamHistoricalAnalogs(input){
-  if(typeof input!=='string'||input.length>160||/["“”‘’«»`\r\n;:]/u.test(input))return false;
+  if(typeof input!=='string'||input.length>160||/["'“”‘’«»`\r\n;:]/u.test(input))return false;
   const key=normalize(input).replace(/^(?:(?:adam|lutfen|peki|bi|bir) )+/,'')
     .replace(/ (?:lutfen|please)$/,'');
+  // Natural requests for a prior setup's evidence are still read-only and
+  // belong only to the saved plan on the exact active chart.
+  if(/^(?:gecmiste (?:ayni|benzer) (?:yerlerde|durumlarda) ne olmus|eski grafikte benzer yerleri kontrol et|daha once boyle olunca ne olmus|bu (?:plan|kurulum) gecmiste nasil calismis|benzer gecmis ornekleri bul|(?:suna|buna|bu plana|bunu) backtest et|check similar historical setups|how did this plan work in the past)$/.test(key))return true;
   return /^(?:gecmise (?:bak|bk|baksana|bakar misin|bakabilir misin)|gecmise bakip (?:soyle|hesapla)|eski mumlara bak|eskiden (?:(?:ayni|benzer) yer(?:e|lere|lerde) (?:bak|ne olmus)|boyle olunca (?:ne olmus|nereye gitmis)|ne olmus)|(?:bunun|bu planin|bu kurulumun) benzeri (?:daha once )?olmus mu|bu kurulum gecmiste calismis mi|bunu eski mumlarda dene|(?:(?:suna|buna|bu plana|bunu) )?(?:(?:bir|bi) )?backtest (?:at|yap)|look at similar past setups|backtest this plan)$/.test(key);
 }
 
