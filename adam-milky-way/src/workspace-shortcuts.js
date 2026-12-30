@@ -1,5 +1,7 @@
 const key = 'adam-milky-way-last-workspace-v1';
-const minutes = new Set(['1', '5', '60', '240']);
+const minutes = new Set(['1', '5', '15', '30', '60', '120', '240', '480', '720', '1440']);
+const periodLabel=(value,phrase)=>value==='1440'?phrase('1 day','1 gün'):
+  Number(value)>=60?Number(value)/60+phrase(' h',' sa'):value+phrase(' min',' dk');
 export function validateWorkspace(value, known) {
   if (!value || typeof value.symbol !== 'string' || !known(value.symbol) || !minutes.has(value.interval)) return null;
   return { symbol: value.symbol, interval: value.interval,
@@ -56,7 +58,7 @@ export function mountWorkspaceShortcuts(anchor, { upload, restore, favorites, jo
     label.textContent = name;
     intro.textContent = phrase('Upload a chart and see what was read.', 'Grafiğini yükle, ne okunduğunu gör.');
     if (uploadButton) uploadButton.textContent = phrase('Upload chart', 'Grafik yükle');
-    resumeButton.textContent = last ? phrase('Resume ', 'Devam et: ') + last.symbol + ' · ' + last.interval + phrase(' min', ' dk') :
+    resumeButton.textContent = last ? phrase('Resume ', 'Devam et: ') + last.symbol + ' · ' + periodLabel(last.interval,phrase) :
       phrase('No previous chart', 'Önceki grafik yok');
     resumeButton.hidden = !last;
     resumeButton.disabled = !last;

@@ -39,8 +39,29 @@ const controls=installWorkspaceBackup(byId('controls'),createBackupImportGate())
 controls.workspaceImport.id='restore-workspace';controls.workspaceImport.textContent='Import';
 renderSymbols();document.body.dataset.ready='yes';
 </script>`;
+const resumeCode=app.slice(app.indexOf('function rememberWorkspace('),app.indexOf('let marketFilter'));
+assert(resumeCode.includes('function restoreWorkspace()'));
+const resumeFixture=`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+<h1 id="terminal">Chart</h1><select id="lens"></select><input id="broker-archive-name" value="Prior local broker">
+<button id="save">Remember selected chart</button><output id="selected"></output>
+<script type="module">
+import {mountChartPeriods} from '/src/chart-periods.js';
+import {loadWorkspace,saveWorkspace,mountWorkspaceShortcuts} from '/src/workspace-shortcuts.js';
+const byId=id=>document.getElementById(id),tr=new URLSearchParams(location.search).get('lang')==='tr';
+const phrase=(en,t)=>tr?t:en,knownWorkspaceSymbol=name=>name==='XAU/USD';
+const instrumentsByName=new Map([['XAU/USD',{group:2,symbol:3}]]),reduced={matches:true};
+let lastWorkspace=loadWorkspace(localStorage,knownWorkspaceSymbol),groupIndex=0,symbolIndex=0;
+const selectInstrument=instrument=>byId('selected').textContent=instrument.group+'|'+instrument.symbol+'|'+byId('lens').value+'|'+byId('broker-archive-name').value;
+mountChartPeriods(byId('lens'));
+const updateWorkspaceShortcuts=mountWorkspaceShortcuts(byId('terminal'),{restore:restoreWorkspace,favorites:()=>{},release:'fixture'});
+${resumeCode}
+updateWorkspaceShortcuts(phrase,lastWorkspace);
+byId('save').onclick=()=>rememberWorkspace('XAU/USD',byId('lens').value,'');
+document.body.dataset.ready='yes';
+</script>`;
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://fixture').pathname;
+  if(path==='/resume')return res.setHeader('Content-Type','text/html; charset=utf-8').end(resumeFixture);
   if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
   if(!/^\/src\/[a-z0-9.-]+\.js$/.test(path))return res.writeHead(404).end();
   try{return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));}
@@ -101,10 +122,20 @@ try{
       assert.deepEqual(await saved(),['EUR/USD','BTC/USD','XAU/USD','ETH/USD']);
       assert.doesNotMatch(await status.textContent(),tr?/Favoriler önizlemeden sonra değişti/:/Favorites changed after preview/);
       assert.equal(await page.evaluate(()=>localStorage.getItem('adam-language')),tr?'en':'tr');
+      await page.goto('http://127.0.0.1:'+server.address().port+'/resume?lang='+(tr?'tr':'en'));
+      await page.locator('body[data-ready=yes]').waitFor();
+      for(const [interval,label] of [['480',tr?'8 sa':'8 h'],['1440',tr?'1 gün':'1 day']]){
+        await page.locator('#lens').selectOption(interval);
+        await page.locator('#save').click();
+        await page.reload();await page.locator('body[data-ready=yes]').waitFor();
+        await page.getByRole('button',{name:(tr?'Devam et: ':'Resume ')+'XAU/USD · '+label,exact:true}).click();
+        assert.equal(await page.locator('#selected').textContent(),'2|3|'+interval+'|');
+      }
       assert.deepEqual(errors,[]);
       await context.close();
     }
     console.log('Native backup read aborts when its preview panel is left, then retries at '+width+'px.');
+    console.log('8h and daily workspace resume after reload in both languages at '+width+'px.');
     console.log('Workspace restore cannot resurrect a favorite removed in another tab after preview at '+width+'px.');
   }
 }finally{await browser.close();server.close();}

@@ -54,3 +54,21 @@ buttons[0].listeners.click();
 buttons[1].listeners.click();
 assert.equal(clicked,11);
 console.log('Sealed release asset revisioning, workspace resume, and entry actions passed.');
+
+// Every timeframe available in the real selector must survive a workspace reload.
+const {mountChartPeriods}=await import('../src/chart-periods.js');
+const selector={value:'5',ownerDocument:{createElement:()=>({dataset:{}})},replaceChildren(...children){this.options=children;}};
+mountChartPeriods(selector);
+for(const option of selector.options){
+ assert(saveWorkspace(storage,{symbol:'XAU/USD',interval:option.value,broker:''},known),'save available period '+option.value);
+ assert.deepEqual(loadWorkspace(storage,known),{symbol:'XAU/USD',interval:option.value,broker:''});
+ assert(saveWorkspace(storage,{symbol:'XAU/USD',interval:option.value,broker:'Demo'},known));
+ assert.deepEqual(loadWorkspace(storage,known),{symbol:'XAU/USD',interval:option.value,broker:'Demo'});
+}
+
+assert.equal(validateWorkspace({symbol:'XAU/USD',interval:'10080'},known),null);
+assert.equal(validateWorkspace({symbol:'XAU/USD',interval:'015'},known),null);
+update((_,tr)=>tr,loadWorkspace(storage,known));
+assert.equal(buttons[1].textContent,'Devam et: XAU/USD · 1 gün');
+update((en)=>en,{symbol:'XAU/USD',interval:'480',broker:''});
+assert.equal(buttons[1].textContent,'Resume XAU/USD · 8 h');
