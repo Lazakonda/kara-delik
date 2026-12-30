@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Example analysis | ADAM Milky Way</title>
-<link rel="icon" href="media/adam-tab.svg?v=99967" type="image/svg+xml">
+<link rel="icon" href="media/adam-tab.svg?v=99968" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#141517;color:#edf0f2;--line:#353a40;--muted:#bec6cd;--accent:#a0dfd3}
 *{box-sizing:border-box}
@@ -23,12 +23,12 @@ main{padding-block:clamp(1.6rem,4vw,3rem)}
 .kicker{font-size:.73rem;letter-spacing:.12em;font-weight:700;color:var(--accent)}
 h1{max-width:19ch;margin:.45rem 0 .65rem;font-size:clamp(2rem,6vw,3.65rem);line-height:1.05;letter-spacing:-.05em}
 h2{margin:.2rem 0 .5rem;font-size:1.3rem;line-height:1.25}
-.intro{max-width:59ch;color:var(--muted);margin:0 0 1.6rem}
-.text-link{margin:0 0 1rem}
+.intro{max-width:59ch;color:var(--muted);margin:0 0 .25rem}
+.text-link{margin:0 0 .6rem}
 figure{margin:0;background:#191c20;border:1px solid var(--line);border-radius:.95rem;overflow:hidden;min-width:0;container-type:inline-size}
 figcaption{padding:.85rem 1rem;display:flex;justify-content:space-between;gap:.35rem .75rem;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 figcaption span{font-size:.8rem;color:var(--muted)}
-.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:1rem}
+.grid{display:grid;align-items:start;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:1rem}
 svg{width:100%;height:auto;display:block}
 svg text{font-size:17px}
 @container (max-width:430px){svg text{font-size:24px}}
@@ -40,32 +40,55 @@ svg text{font-size:17px}
 .note dt{font-size:.86rem;color:var(--muted)}
 .note dd{margin:0;font-variant-numeric:tabular-nums}
 code{color:var(--accent);overflow-wrap:anywhere}
-#turkce{margin:1.65rem 0 0;max-width:69ch;padding-top:1rem;border-top:1px solid var(--line)}
-#turkce p{color:var(--muted)}
+
+#turkce{scroll-margin-top:8rem}
+#turkce:not(:target),#turkce:target ~ .en-only,
+#turkce:not(:target) ~ * .tr-only,#turkce:target ~ * .en-only,
+body:not(:has(#turkce:target)) :is(header,footer) .tr-only,
+body:has(#turkce:target) :is(header,footer) .en-only{display:none}
+.sr-only{position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap}
+.text-link a,nav a{display:inline-flex;align-items:center;min-height:2.75rem}
+.guide{margin-top:1.5rem;border-top:1px solid var(--line);padding-top:1rem}
+.guide ol{padding:0;margin:1rem 0 0;list-style:none;display:grid;gap:1.35rem;grid-template-columns:repeat(3,minmax(0,1fr))}
+.guide li{border-left:2px solid #527970;padding-left:.85rem;min-width:0}
+.guide code{font-size:1rem;font-weight:600}
+.guide p{margin:.5rem 0 0;color:var(--muted);font-size:.95rem}
+@media(max-width:47rem){.guide ol{grid-template-columns:1fr}}
 footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 @media(max-width:47rem){.grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
 <header>
-<span><img src="media/adam-tab.svg?v=99967" alt="">ADAM / Milky Way</span>
-<nav aria-label="Preview navigation"><a href="./">Back to sign-in</a></nav>
+<span><img src="media/adam-tab.svg?v=99968" alt="">ADAM / Milky Way</span>
+<nav class="en-only" aria-label="Preview navigation"><a href="./">Back to sign-in</a></nav>
+<nav class="tr-only" lang="tr" aria-label="Önizleme bağlantıları"><a href="./">Girişe dön</a></nav>
 </header>
 <main>
+<section id="turkce" lang="tr" aria-labelledby="tr-title">
+<p class="kicker">ADAM / TEMSİLİ VERİ</p>
+<h1 id="tr-title">Parolasız örnek analiz</h1>
+<p class="intro">Fiyat dirence yaklaştı. Peki kırılım var mı? Kapanan mumlara ve sağdaki hacim profiline bak.</p>
+<p class="text-link"><a href="preview.html" lang="en">English</a></p>
+</section>
+<div class="en-only">
 <p class="kicker">WORKSPACE PREVIEW / ILLUSTRATIVE DATA</p>
 <h1>See what ADAM marks on a chart.</h1>
-<p class="intro">This read-only example shows how ADAM reads a chart, what the Volume Profile levels mean, and what still needs confirmation. No password, account or payment needed.</p>
+<p class="intro">Price is near resistance. Did it break through? Check the closed candles and Volume Profile in this read-only example. No password, account or payment needed.</p>
 <p class="text-link"><a href="#turkce" lang="tr">Türkçe açıklama</a></p>
+</div>
 <div class="grid">
 <figure>
-<figcaption><strong>Example chart · 5 min</strong><span>Illustrative data · Not live market data</span></figcaption>
-<svg viewBox="0 0 560 294" role="img" aria-labelledby="chart-title chart-description">
-<title id="chart-title">Illustrative candlesticks and Volume Profile</title>
-<desc id="chart-description">Thirteen candlesticks sit below resistance. A volume histogram to the right marks the value-area high at 103.40, the point of control at 102.10 and the value-area low at 101.35. No breakout is confirmed.</desc>
+<figcaption>
+<strong class="en-only">Example chart · 5 min</strong><span class="en-only">Illustrative data · Not live market data</span>
+<strong class="tr-only" lang="tr">Örnek grafik · 5 dk</strong><span class="tr-only" lang="tr">Temsili veriler · Canlı fiyat değil</span>
+<span class="sr-only" id="chart-title"><span class="en-only">Illustrative candlesticks and Volume Profile</span><span class="tr-only" lang="tr">Örnek mum grafiği ve hacim profili</span></span>
+</figcaption>
+<svg viewBox="0 0 560 294" role="img" aria-labelledby="chart-title" aria-describedby="chart-description">
 <rect width="560" height="294" fill="#191c20"/>
 <path d="M24 44H535M24 76H535M24 108H535M24 140H535M24 172H535M24 204H535M24 236H535M65 30V254M148 30V254M231 30V254M314 30V254M397 30V254M480 30V254" fill="none" stroke="#353b43"/>
 <rect x="24" y="53" width="365" height="22" fill="#704754" opacity=".62"/>
-<text x="32" y="68" fill="#fce1e4" font-family="system-ui" font-size="14">Resistance</text>
+<text x="32" y="68" fill="#fce1e4" font-family="system-ui" font-size="14"><tspan class="en-only">Resistance</tspan><tspan class="tr-only" lang="tr">Direnç</tspan></text>
 <g stroke="#86d4c2" stroke-width="2" fill="#86d4c2">
 <path d="M49 182v48M101 151v46M127 128v44M179 110v45M205 91v45M257 88v39M309 78v44M361 78v38"/>
 <rect x="43" y="196" width="12" height="20"/><rect x="95" y="156" width="12" height="29"/>
@@ -82,32 +105,51 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <path fill="#e5b977" d="M421 147h108v10H421z"/>
 <g fill="#ecf0f3" font-family="system-ui" font-size="13"><text x="421" y="118">VAH</text><text x="418" y="157" text-anchor="end">POC</text><text x="421" y="193">VAL</text></g>
 <path d="M24 253h511" stroke="#465158"/>
-<text x="24" y="276" fill="#c1c9cf" font-family="system-ui" font-size="14">Closed candles only</text>
-<text x="535" y="276" fill="#c1c9cf" text-anchor="end" font-family="system-ui" font-size="14">Volume by price</text>
+<text x="24" y="276" fill="#c1c9cf" font-family="system-ui" font-size="14"><tspan class="en-only">Closed candles only</tspan><tspan class="tr-only" lang="tr">Kapanmış mumlar</tspan></text>
+<text x="535" y="276" fill="#c1c9cf" text-anchor="end" font-family="system-ui" font-size="14"><tspan class="en-only">Volume by price</tspan><tspan class="tr-only" lang="tr">Fiyata göre hacim</tspan></text>
 </svg>
-<p class="chart-foot">The bars on the right show estimated volume at each price band, not buy or sell instructions.</p>
+<p class="chart-foot" id="chart-description">
+<span class="en-only">The 13 candles closed below resistance. The bars on the right show estimated volume by price. The gold bar marks the busiest band (POC).</span>
+<span class="tr-only" lang="tr">13 mum da direncin altında kapandı. Sağdaki çubuklar her fiyat aralığındaki tahmini hacmi gösteriyor. Altın renkli çubuk en yoğun aralık (POC).</span>
+</p>
 </figure>
 <section class="note" aria-labelledby="reading">
-<p class="kicker">SAMPLE READING</p>
-<h2 id="reading">Breakout not confirmed</h2>
-<p>Closed candles have not cleared the illustrated resistance zone.</p>
+<p class="kicker"><span class="en-only">SAMPLE READING</span><span class="tr-only" lang="tr">ÖRNEK YORUM</span></p>
+<h2 id="reading"><span class="en-only">Breakout not confirmed</span><span class="tr-only" lang="tr">Kırılım teyit edilmedi</span></h2>
+<p class="en-only">No candle closed above the shaded resistance zone. A wick alone would not confirm a breakout.</p>
+<p class="tr-only" lang="tr">Renkli direnç bölgesinin üzerinde kapanış yok. Tek başına fitil, kırılımı teyit etmez.</p>
 <dl>
-<div><dt>VAH</dt><dd>103.40</dd></div>
-<div><dt>POC</dt><dd>102.10</dd></div>
-<div><dt>VAL</dt><dd>101.35</dd></div>
+<div><dt>VAH</dt><dd><span class="en-only">103.40</span><span class="tr-only" lang="tr">103,40</span></dd></div>
+<div><dt>POC</dt><dd><span class="en-only">102.10</span><span class="tr-only" lang="tr">102,10</span></dd></div>
+<div><dt>VAL</dt><dd><span class="en-only">101.35</span><span class="tr-only" lang="tr">101,35</span></dd></div>
 </dl>
-<p>POC is the highest-volume band. VAH and VAL mark the upper and lower boundaries of the value area.</p>
-<p>After signing in, open a Kraken BTC/USD chart and type <code>Draw Volume Profile</code>. If fewer than 12 closed candles are visible, zoom out. For a written chart reading, type <code>Analyze, just write it</code>.</p>
-<p>For a saved plan on the same chart, <code>Look at similar past setups</code> compares earlier completed candles and shows the sample size. When enough examples exist, it also shows the observed rate and a sample uncertainty interval. This is a historical comparison, not a forecast.</p>
+<p class="en-only">VAH and VAL mark the upper and lower boundaries of the value area. These levels are not buy or sell signals.</p>
+<p class="tr-only" lang="tr">VAH ve VAL, değer alanının üst ve alt sınırları. Bu seviyeler alım satım sinyali değil.</p>
 </section>
 </div>
-<section id="turkce" lang="tr" aria-labelledby="tr-title">
-<h2 id="tr-title">Parolasız örnek analiz</h2>
-<p>Bu grafik temsili veridir, canlı fiyat değildir. Örnekte kapanmış mumlar direnç bölgesini aşmadığı için kırılım teyit edilmemiştir. Sağda yaklaşık hacim dağılımı; POC en yoğun fiyat bandı, VAH ve VAL değer alanının sınırlarıdır.</p>
-<p>Giriş yaptıktan sonra Kraken BTC/USD grafiğini açıp <code>VP çiz</code> yaz. 12’den az kapanmış mum görünüyorsa grafiği uzaklaştır. Çizimsiz okuma için <code>Analiz et sadece yaz</code> yazabilirsin. <a href="./">Girişe dön</a>.</p>
-<p>Aynı grafikte kaydedilmiş bir plan varsa <code>Geçmişe bak</code> ile önceki kapanmış mumlardaki benzer örnekleri karşılaştır. Yeterli örnek varsa gözlenen oranı, örnek sayısını ve örneklem belirsizliğini görürsün. Bu geçmiş karşılaştırması geleceğin tahmini değildir.</p>
+<div class="guide">
+<section class="en-only" aria-labelledby="start-en">
+<h2 id="start-en">Try these in ADAM chat</h2>
+<p>After signing in, open a Kraken BTC/USD chart. Try one command at a time.</p>
+<ol>
+<li><code>Draw Volume Profile</code><p>Use a chart with verified volume. If fewer than 12 closed candles are visible, zoom out.</p></li>
+<li><code>Draw liquidity zones</code><p>Choose “Apply layer change” on the same chart. Equal highs and lows (EQH/EQL) are price patterns, not order book data.</p></li>
+<li><code>Look at similar past setups</code><p>For a saved plan on this chart, compare earlier closed candles. With enough examples, ADAM shows the sample size, observed rate and uncertainty interval. This is not a forecast.</p></li>
+</ol>
+<p>Prefer a written reading without drawings? Type <code>Analyze, just write it</code>.</p>
 </section>
+<section class="tr-only" lang="tr" aria-labelledby="start-tr">
+<h2 id="start-tr">ADAM sohbetinde dene</h2>
+<p>Giriş yaptıktan sonra Kraken BTC/USD grafiğini aç. Komutları tek tek yaz.</p>
+<ol>
+<li><code>VP çiz</code><p>Doğrulanmış hacim verisi gerekir. 12’den az kapanmış mum görünüyorsa grafiği uzaklaştır.</p></li>
+<li><code>EQH/EQL çiz</code><p>Aynı grafikte “Katman değişikliğini uygula”yı seç. Eşit tepe ve dipler fiyattan hesaplanır, emir defteri verisi değildir.</p></li>
+<li><code>Geçmişe bak</code><p>Bu grafikte kayıtlı bir plan varsa önceki kapanmış mumlarla karşılaştır. Yeterli örnekte sayıyı, gözlenen oranı ve belirsizlik aralığını görürsün. Bu bir tahmin değil.</p></li>
+</ol>
+<p>Çizim istemiyorsan <code>Analiz et sadece yaz</code> yaz.</p>
+</section>
+</div>
 </main>
-<footer>Sample only. This page does not open the workspace or place orders.</footer>
+<footer><span class="en-only">Sample only. This page does not open the workspace or place orders.</span><span class="tr-only" lang="tr">Bu sayfa yalnızca örnektir. Çalışma alanını açmaz ve emir göndermez.</span></footer>
 </body>
 </html>

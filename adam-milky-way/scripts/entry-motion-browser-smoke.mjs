@@ -27,7 +27,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
-  for(const width of [320,1440]){
+  for(const width of [320,390,1440]){
     const context=await browser.newContext({viewport:{width,height:760}});
     const first=await context.newPage(),second=await context.newPage();
     const url='http://127.0.0.1:'+server.address().port;
@@ -62,9 +62,39 @@ try{
       Number.parseFloat(getComputedStyle(node).fontSize)*node.getScreenCTM().a));
     assert(fontSizes.length>0&&fontSizes.every(size=>size>=12),width+'px: preview labels must render at 12 px or larger');
     assert(await page.getByText('Look at similar past setups',{exact:true}).isVisible());
+    assert(await page.getByText('Draw liquidity zones',{exact:true}).isVisible());
+    const checkTurkish=async()=>{
+      assert.equal(page.url(),gate+'preview.html#turkce');
+      assert(await page.getByRole('heading',{name:'Parolasız örnek analiz'}).isVisible());
+      assert(await page.getByText('Temsili veriler · Canlı fiyat değil',{exact:true}).isVisible());
+      assert(await page.getByRole('img',{name:'Örnek mum grafiği ve hacim profili',exact:true}).isVisible());
+      assert(await page.getByRole('heading',{name:'Kırılım teyit edilmedi'}).isVisible());
+      assert(await page.getByText('EQH/EQL çiz',{exact:true}).isVisible());
+      assert(await page.getByText('102,10',{exact:true}).isVisible());
+      assert(!await page.getByText('Draw liquidity zones',{exact:true}).isVisible());
+      assert.equal(await page.locator('form, script, #access-password').count(),0);
+      const layout=await page.evaluate(()=>{
+        const chart=document.querySelector('svg').getBoundingClientRect();
+        const labels=Array.from(document.querySelectorAll('svg text'));
+        const [left,right]=labels.slice(-2).map(el=>el.getBoundingClientRect());
+        return {inView:chart.top>=0&&chart.top<innerHeight&&chart.bottom>0,
+          fits:document.documentElement.scrollWidth<=innerWidth&&left.right<right.left,
+          readable:labels.every(node=>parseFloat(getComputedStyle(node).fontSize)*node.getScreenCTM().a>=12)};
+      });
+      assert.deepEqual(layout,{inView:true,fits:true,readable:true},width+'px: Turkish chart must open in view with readable labels');
+    };
     await page.getByRole('link',{name:'Türkçe açıklama'}).click();
-    assert.equal(page.url(),gate+'preview.html#turkce');
+    await checkTurkish();
+    await page.getByRole('link',{name:'English',exact:true}).click();
+    assert.equal(page.url(),gate+'preview.html');
+    assert(await page.getByRole('heading',{name:'Breakout not confirmed'}).isVisible());
     await page.getByRole('link',{name:'Back to sign-in'}).click();
+    assert.equal(page.url(),gate);
+    assert(await page.locator('#access-password').isVisible());
+    // Also verify the fragment used directly by the Turkish sign-in view.
+    await page.goto(gate+'preview.html#turkce');
+    await checkTurkish();
+    await page.getByRole('link',{name:'Girişe dön'}).click();
     assert.equal(page.url(),gate);
     assert(await page.locator('#access-password').isVisible());
     await visitor.close();console.log(width+' px: password-free sample, accessible chart, Turkish note and return to sign-in.');

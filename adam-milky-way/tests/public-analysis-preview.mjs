@@ -28,4 +28,19 @@ assert.match(guide,/En az 12 görünen kapanmış mum ve doğrulanmış hacim ge
 for(const forbidden of [/<script\b/i,/<form\b/i,/<iframe\b/i,/\bon\w+=/i,/(?:href|src)="(?:https?:)?\/\//i,/sealed-terminal|access-password|localStorage|sessionStorage/]){
   assert.doesNotMatch(page,forbidden);
 }
+// The Turkish launcher goes directly to this fragment. It must not land
+// below the only chart or leave a second, English reading in the way.
+assert.ok(page.indexOf('<section id="turkce"')<page.indexOf('<figure>'),'Turkish entry must precede the chart');
+assert.equal(page.match(/<svg\b/g)?.length,1);
+assert.match(page,/aria-labelledby="chart-title" aria-describedby="chart-description"/);
+for(const id of ['chart-title','chart-description','turkce']){
+  assert.equal(page.split('id="'+id+'"').length-1,1,'unique preview anchor: '+id);
+}
+assert.match(page,/<a href="preview\.html" lang="en">English<\/a>/);
+assert.match(page,/<code>EQH\/EQL çiz<\/code>/);
+assert.match(page,/<code>Draw liquidity zones<\/code>/);
+assert.match(page,/Katman değişikliğini uygula/);
+assert.match(page,/Apply layer change/);
+assert.match(page,/not order book data/);
+assert.match(page,/emir defteri verisi değildir/);
 console.log('Public preview reachable from sign-in, clearly fictional, and isolated from workspace access.');
