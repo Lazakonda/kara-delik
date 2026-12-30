@@ -7,11 +7,11 @@ const result=await fetchCalendarDay('2026-12-18',{
   assert.equal(u.searchParams.get('from'),'2026-12-17T21:00:00.000Z');
   assert.equal(u.searchParams.get('to'),'2026-12-18T21:00:00.000Z');
   assert.equal(opts.signal,undefined);
-  return {ok:true,json:async()=>[
+  return Response.json([
    {id:'a',name:'First',countryCode:'TR',time:'2026-12-18T11:30:00Z',timeMode:'exact',actual:0,unit:'%'},
    {id:'b',name:'Second',countryCode:'US',time:'2026-12-18T13:30:00Z',timeMode:'tentative',actual:9,forecast:0},
    {id:'c',name:'Wrong date',countryCode:'US',time:'2026-12-18T21:00:00Z',timeMode:'exact'}
-  ]};
+  ]);
  },now:()=>at
 });
 assert.equal(result.rows.length,2);

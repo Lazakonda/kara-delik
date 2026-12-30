@@ -20,8 +20,8 @@ const calls=[], pending=[];
 const transport=(url,opts)=>{
  const u=new URL(url),from=u.searchParams.get('from');
  calls.push({path:u.pathname,from,signal:opts.signal});
- if(from==='2026-12-18T21:00:00.000Z')return new Promise(resolve=>pending.push(()=>resolve({ok:true,json:async()=>[{...rows[0],id:'late',name:'Geç sonuç',time:'2026-12-19T10:00:00Z'}]})));
- return Promise.resolve({ok:true,json:async()=>rows});
+ if(from==='2026-12-18T21:00:00.000Z')return new Promise(resolve=>pending.push(()=>resolve(Response.json([{...rows[0],id:'late',name:'Geç sonuç',time:'2026-12-19T10:00:00Z'}]))));
+ return Promise.resolve(Response.json(rows));
 };
 let mounted=0;
 const work=mountWorkbench({chart:byId('chart-panel'),drawer:byId('chart-drawer'),reader:byId('reader'),phrase,openDrawer:()=>{},closeDrawer:()=>{},

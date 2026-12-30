@@ -2445,3 +2445,5 @@ await import("./adam-idempotent-chain-browser.mjs");
 await import("./adam-candle-direction-browser.mjs");
 
 await import("./adam-fx-draw-browser.mjs");
+
+await import("./calendar-data-guard-browser.mjs");

@@ -1,6 +1,6 @@
-import {calendarLocalDay} from './economic-calendar.js?v=99572';
-import {shiftCalendarDate} from './calendar-istanbul-range.js?v=99572';
-import {mountCalendarRequest,fetchCalendarDay} from './calendar-data-client.js?v=99572';
+import {calendarLocalDay} from './economic-calendar.js?v=99959';
+import {shiftCalendarDate} from './calendar-istanbul-range.js?v=99959';
+import {mountCalendarRequest,fetchCalendarDay} from './calendar-data-client.js?v=99959';
 
 export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date.now}={}){
  const root=doc.createElement('section');root.className='mw-economic-calendar';

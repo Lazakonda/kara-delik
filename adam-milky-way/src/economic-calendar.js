@@ -1,5 +1,19 @@
 const zone='Europe/Istanbul',limit=200;
-const fromISO=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)?Date.parse(value):NaN;
+// Date.parse normalizes impossible civil dates (e.g. February 30).
+// Validate the provider's wall-clock components before applying its offset.
+function fromISO(value){
+ if(typeof value!=='string')return NaN;
+ const match=value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/);
+ if(!match)return NaN;
+ const [,wall,fraction='',offset]=match;
+ const stamp=Date.parse(wall+fraction+'Z');
+ if(!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,19)!==wall)return NaN;
+ if(offset!=='Z'){
+  const h=Number(offset.slice(1,3)),m=Number(offset.slice(4,6));
+  if(h>14||m>59||h===14&&m!==0)return NaN;
+ }
+ return Date.parse(value);
+}
 const safeText=(value,max)=>typeof value==='string'&&!/[\p{Cc}\p{Cf}]/u.test(value)?value.trim().slice(0,max):'';
 const reading=v=>typeof v==='number'&&Number.isFinite(v)?v:null;
 const hour=new Intl.DateTimeFormat('tr-TR',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});

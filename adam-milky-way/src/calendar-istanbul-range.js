@@ -1,4 +1,4 @@
-import {calendarLocalDay} from './economic-calendar.js?v=99572';
+import {calendarLocalDay} from './economic-calendar.js?v=99959';
 const one=86400000;
 const isoDay=/^\d{4}-\d{2}-\d{2}$/;
 const stamp=key=>{
