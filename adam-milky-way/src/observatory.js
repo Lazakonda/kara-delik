@@ -11,7 +11,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99974';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99965';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99976';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -55,7 +55,7 @@ import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './ad
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99975';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99762';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
-import {readAdamLayerCommand,readLiquidityLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99965';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99976';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99908';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99975";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99976";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9034,6 +9034,42 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     present(phrase('Which layer: SMA20 or SMA50? Nothing was changed.',
       'Hangi katman: SMA20 mi SMA50 mi? Grafik değiştirilmedi.'));return;
   }
+  if(chartQuestion.greyHelp){
+    if(chartQuestion.greyHelp==='method'){
+      present(phrase('Two similar highs (EQH) or lows (EQL) form a grey zone. Each pivot needs two closed candles on either side. A close through the outer edge between them cancels the pair. This uses price, not order volume.',
+        'Gri bant, birbirine yakın iki tepeyi (EQH) veya iki dibi (EQL) gösterir. Her birinin iki yanında ikişer kapanmış mum gerekir. Arada dış sınırın ötesinde kapanış varsa ikisi birleşmez. Ölçülen şey fiyat, emir hacmi değil.'));return;
+    }
+    if(chartQuestion.greyOwner!==adamLayerOwner()){
+      present(phrase('Chart changed. Ask again.','Grafik değişti. Tekrar sor.'),'notice');return;
+    }
+    const status=currentAdamNamedLayerStatus('liquidity');
+    const reason={
+      off:phrase('The liquidity layer is off. Send “Grey zones” and apply the change.',
+        'Likidite katmanı kapalı. “Gri” yazıp katman değişikliğini uygula.'),
+      hidden:phrase('The object tree hides the liquidity layer. Make it visible there.',
+        'Likidite katmanı nesne ağacında gizli. Oradan görünür yap.'),
+      'outside-focus':phrase('Another layer is in focus. Exit layer focus.',
+        'Başka bir katman odakta. Katman odağını kapat.'),
+      unavailable:phrase('Open a single loaded candle chart first.',
+        'Önce verisi yüklenmiş tek bir mum grafiği aç.')
+    }[status.kind];
+    if(reason){present(reason);return;}
+    if(chartOffset){present(phrase('The chart is scrolled back. Return to the latest candle to see liquidity zones.',
+      'Grafik geçmişe kaydırılmış. Likidite bölgeleri için son muma dön.'));return;}
+    const zones=(analysis?.marks??[]).filter(m=>m[0]==='liquidity'&&Number.isFinite(m[4]));
+    if(!zones.length){
+      present(phrase('The layer is on, but there is no confirmed EQH/EQL band in the current analysis. Range lines are not grey zones.',
+        'Katman açık ama mevcut analizde teyitli EQH/EQL bandı yok. Aralık çizgileri gri bölge değildir.'));return;
+    }
+    const end=revealed().length,count=Math.min(end,chartWindow());
+    const first=end-count+(replayEnd===null?Math.min(chartRightSlots,Math.floor(count*.35)):0);
+    const hits=zones.filter(m=>m[3]<end&&(m[5]===undefined||m[5]>=first));
+    present(!hits.length?phrase('The zones are outside this time window. Zoom out to include earlier candles.',
+      'Bölgeler bu zaman aralığının dışında. Önceki mumları görmek için grafiği uzaklaştır.'):
+      phrase('Bands in this time window: ','Bu zaman aralığındaki bantlar: ')+hits.length+
+      phrase('. Check the price scale. The same band is drawn only once during analysis.',
+        '. Fiyat ölçeğini kontrol et. Analizde aynı bant üst üste çizilmez.'));return;
+  }
   if(chartQuestion.layerCommandResult){
     const q=chartQuestion.layerCommandResult;
     if(q.kind==='applying')return;
@@ -12591,6 +12627,10 @@ byId('question-form').addEventListener('submit', (event) => {
     chartQuestion={layerCommand:{...liquidityRequest,scope:control.scope,owner:control.owner,before:control.before,
       name:phrase(...layerNames.liquidity),original:rawMessage.trim()}};
     renderChartAnswer();return;
+  }
+  const greyHelp=chartReadingDock?.isOpen()?readGreyZoneQuestion(rawMessage):null;
+  if(greyHelp){
+    chartQuestion={greyHelp,greyOwner:adamLayerOwner()};renderChartAnswer();return;
   }
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){
     replyAdam(phrase('To clear the drawings, send “Clear the chart”. Nothing was removed from the chart.',

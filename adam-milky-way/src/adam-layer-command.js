@@ -22,12 +22,29 @@ function indicatorId(name){
 // EQH and EQL are a single native layer, not two independent filters.
 // Accept complete affirmative requests only; do not normalize away quotes,
 // negation, a second action, or an ambiguous question.
-const liquidityName='(?:eqh (?:ve |and )?eql|eql (?:ve |and )?eqh|likidite(?: bolgeleri(?:ni)?)?|esit (?:dip ve tepe|tepe ve dip)(?:leri(?:ni)?|ler)|liquidity(?: zones)?|equal (?:highs and lows|lows and highs))';
+const greyName='(?:gri(?:yi|ler(?:i)?| (?:bolge(?:yi|ler(?:i(?:ni)?)?)?|alan(?:i|lar(?:i(?:ni)?)?)?|bant(?:lar(?:i(?:ni)?)?)?|bandi))?|grey zones?|gray zones?)';
+const liquidityName='(?:'+greyName+'|eqh (?:ve |and )?eql|eql (?:ve |and )?eqh|likidite(?: bolgeleri(?:ni)?)?|esit (?:dip ve tepe|tepe ve dip)(?:leri(?:ni)?|ler)|liquidity(?: zones)?|equal (?:highs and lows|lows and highs))';
 const isLiquidityName=name=>new RegExp('^'+liquidityName+'$').test(name);
+// Questions explain the native layer and never request a change.
+export function readGreyZoneQuestion(value){
+ const raw=String(value??'').trim();
+ if(raw.length>120||!/^[\p{L}\p{M} \t]+[.?]?$/u.test(raw))return null;
+ const text=key(raw).replace(/^(?:adam |peki )+/,'');
+ if(new RegExp('^'+greyName+' (?:nasil (?:ciziliyor|ciziyorsun|ciziyor|olusuyor|hesaplaniyor)|ne demek|nedir|mantigi ne)(?: su ?a[nm])?$').test(text)||
+   /^(?:how are gr[ae]y zones drawn|what are gr[ae]y zones)$/.test(text))return 'method';
+ if(new RegExp('^(?:grafikte )?'+greyName+' (?:niye |neden )?(?:yok|gorunmuyor|gozukmuyor|cizilmedi)$').test(text)||
+    /^(?:why are gr[ae]y zones (?:missing|not visible)|where are the gr[ae]y zones)$/.test(text))return 'visibility';
+ return null;
+}
 export function readLiquidityLayerCommand(value){
  const raw=String(value??'').trim();
  if(!/^[\p{L}\p{M}0-9 /\t]+[.!?]?$/u.test(raw))return null;
  const text=key(raw.replace(/\t/g,' ')).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+ if(raw.includes('/')&&new RegExp('(?:^| )'+greyName+'(?: |$)').test(text))return null;
+ // Standalone shorthand proposes the same scoped change. It never
+ // toggles an active layer or treats a colour setting as a command.
+ if(/^[\p{L}\p{M} \t]+[.!]?$/u.test(raw)&&/^(?:gri|gri bolge|gri bolgeler|gr[ae]y zones)$/.test(text))
+   return {id:'liquidity',enabled:true};
  const tr=new RegExp('^(?:grafikte |grafige |ekrana )?'+liquidityName+' (?:grafikte |grafige |ekrana )?(ciz|goster|ekle|isaretle|yansit|ac|cizer misin|gosterir misin|ekler misin|kapat|gizle|kaldir)$').exec(text);
  const en=new RegExp('^(draw|show|add|turn on|hide|remove|turn off) (?:the )?'+liquidityName+'(?: layer)?(?: on the chart)?$').exec(text);
  const action=(tr??en)?.[1];

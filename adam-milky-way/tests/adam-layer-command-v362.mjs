@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readAdamLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,asksForUnspecifiedSmaLayer,unspecifiedSmaDirection,readSmaChoice,canApplyAdamLayer,readLayerState} from '../src/adam-layer-command.js';
+import {readGreyZoneQuestion,readAdamLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,asksForUnspecifiedSmaLayer,unspecifiedSmaDirection,readSmaChoice,canApplyAdamLayer,readLayerState} from '../src/adam-layer-command.js';
 assert.deepEqual(readAdamLayerCommand('FVG’yi aç'),{id:'fvg',enabled:true});
 assert.deepEqual(readAdamLayerCommand('Yapı katmanını kapat'),{id:'structure',enabled:false});
 assert.deepEqual(readAdamLayerCommand('Turn off the liquidity layer'),{id:'liquidity',enabled:false});
@@ -58,3 +58,25 @@ assert(!canApplyAdamLayer({...plan,enabled:false},current));
 assert(!canApplyAdamLayer({...plan,id:'sma'},current));
 assert(canApplyAdamLayer({...plan,id:'sma20'},current));
 console.log('Only supported local layer change, same chart scope, exact control and no spotlight side effect.');
+
+// Chat shorthand is a preview, never a colour mutation or a side-only filter.
+for(const q of ['gri','GRİ','Gri çiz','gri aç','Griyi çiz','Gri bantları göster',
+ 'gri bölgeleri çiz','grafikte gri alanları göster','ADAM gri bölgeyi çizer misin?', 'gri bandı aç',
+ 'Gri bölgeler','Grey zones','Show gray zones','Draw the grey zone on the chart','likidite aç'])
+ assert.deepEqual(readAdamLayerCommand(q),{id:'liquidity',enabled:true},q);
+for(const q of ['Gri kapat','Griyi gizle','Gri bölgeleri kaldır','Hide grey zones','Turn off the gray zones'])
+ assert.deepEqual(readAdamLayerCommand(q),{id:'liquidity',enabled:false},q);
+for(const q of ['Gri?','gri çiz?','gri/çiz','gri yap','ızgara rengini gri yap','mumları gri çiz','gri çizme','gri açma','gri değil',
+ '“gri”','"gri aç"','Gri çiz ve FX çiz','gri kapat, sonra FVG aç','grilik','gri bant rengi','EQH gri çiz','How are gray zones drawn?'])
+ assert.equal(readAdamLayerCommand(q),null,q);
+for(const q of ['gri açık mı?','Gri bölgeler aktif mi?','Is the grey zone layer on?'])
+ assert.equal(readAdamLayerStatus(q),'liquidity',q);
+for(const [type,examples] of [
+ ['method',['griyi nasıl çiziyor şuam','Gri bölge nasıl oluşuyor?', 'Gri nedir?', 'How are gray zones drawn?']],
+ ['visibility',['gri neden yok','Gri bölgeler neden görünmüyor?','gri alanlar gözükmüyor','Why are grey zones missing?']],
+ [null,['gri','gri çiz','gri yap','“gri neden yok”','Gri nedir ve FVG aç','gri neden yoksa sil']]
+])for(const q of examples){
+ assert.equal(readGreyZoneQuestion(q),type,q);
+ if(type)assert.equal(readAdamLayerCommand(q),null,q);
+}
+console.log('Grey-zone shorthand, Turkish and English help, colour/quote isolation passed.');
