@@ -1,3 +1,7 @@
+## Animasyonlu EQH / EQL · v5.1.229
+
+“Analiz et” komutu teyitli fiyat bölgelerini animasyonlu incelemeye katar. Bir bölgede Retest, Sweep veya Breakout gözlendiyse zaman etiketi ilgili kapanmış muma bağlanır. Mevcut teyitli FX sınırları korunur; çakışan bölgeler ikinci kez gösterilmez. Grafikte en çok dört işaret, diğer doğrulanmış gözlemler sohbette yer alır. EQH/EQL bir fiyat örüntüsüdür, emir defteri likiditesi veya işlem sinyali değildir.
+
 ## EQH / EQL · v5.1.228
 
 Likidite katmanı (Likidite aç) son 180 mumun kesintisiz kapanmış bölümünde birbirine yakın, iki tarafı teyit edilmiş tepe/dip çiftlerini gri bölgelerle gösterir. Bölge ikinci pivotun iki sonraki mumu kapanınca oluşur; önceki mumlara sonradan çizilmez. Retest, Sweep ve Breakout durumları ayrı gösterilir; son iki bölge her yön için saklanır. Bu fiyat tabanlı bir örüntüdür; emir defteri, gerçek likidite miktarı, hacim veya işlem sinyali değildir. Eşleşme yoksa mevcut fiyat bandı sınırları korunur.
