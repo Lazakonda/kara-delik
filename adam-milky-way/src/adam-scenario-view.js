@@ -1149,10 +1149,33 @@ export function analysisMarkupCopy(item,_t,price){
   const end=Number.isFinite(item.inner)?Math.max(item.inner,item.price):item.level??item.price;
   return label+' · '+(start!==null?price(start)+'–':'')+price(end);
 }
+const markupLabelStart=.80;
+const markupFits=([L,T,R,B])=>R-L>=130&&B-T>=110;
+
+// Only the paint pass may yield a duplicate to a guided band. Never prune
+// saved layers, active right-edge extensions, or clipped/partial geometry.
+export function overlapsGuidedLiquidity(mark,markup,{box,bars,x,y,firstVisible,progress=1}){
+  const [kind,top,label,start,low,end]=mark;
+  if(kind!=='liquidity'||!Number.isInteger(start)||!Number.isInteger(end)||end<=start||
+    !Number.isFinite(top)||!Number.isFinite(low)||top<=low||!markup?.items?.length||
+    !box||!markupFits(box)||!bars?.length||!Number.isFinite(progress))return false;
+  const from=start-firstVisible,to=end-firstVisible;
+  if(from<0||to>=bars.length||!bars[from]||!bars[to])return false;
+  const [L,T,R,B]=box,left=x(from),right=x(to),upper=y(top),lower=y(low);
+  // Native fill has a minimum width of 4 px, guided fill 1 px in each axis.
+  if(!(left>=L&&right<=R&&right-left>=4&&upper>=T&&lower<=B&&lower-upper>=1))return false;
+  return markup.items.some((item,i)=>{
+    if(progress*markup.items.length-i<markupLabelStart||item.kind!=='zone'||
+      !['eqh','eql'].includes(item.id)||!['swept','broken'].includes(item.state))return false;
+    return label===item.id.toUpperCase()+(item.state==='swept'?' · Sweep':' · Breakout')&&
+      item.price===top&&item.low===low&&item.at===bars[from][0]&&
+      item.end===bars[to][0]&&item.tagAt===item.end;
+  });
+}
 export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
   if(!markup?.items?.length||!bars?.length||!box)return 0;
   const [L,T,R,B]=box;
-  if(R-L<130||B-T<110)return 0;
+  if(!markupFits(box))return 0;
   const lookup=new Map(bars.map((b,i)=>[b[0],i])),available=[];
   c.save();c.beginPath();c.rect(L,T,R-L,B-T);c.clip();c.lineWidth=1.3;
   for(const [i,item] of markup.items.entries()){
@@ -1183,7 +1206,7 @@ export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
       c.fill();
     }
     if(p<1&&u<1)cursor(c,head,v,L,T,R,B);
-    if(p>=.80)available.push({x:labelAt===undefined?head:x(labelAt),v,copy:analysisMarkupCopy(item,t,price),color});
+    if(p>=markupLabelStart)available.push({x:labelAt===undefined?head:x(labelAt),v,copy:analysisMarkupCopy(item,t,price),color});
   }
   // Pack labels at their real anchors and use short leaders to avoid overlap.
   const labels=[];

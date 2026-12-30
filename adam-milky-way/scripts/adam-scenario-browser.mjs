@@ -13,6 +13,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {readAdamVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
 import {readLiquidityLayerCommand} from '/src/adam-layer-command.js';
+import {liquidityZoneMarks} from '/src/liquidity-zones.js';
 const volumeProfiles=new Map(); // VP renderer has its own browser fixture.
 
 import {isAdamH4Auto as readH4Auto,formatH4BreakoutReading,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann} from '/src/h4-breakout-gann.js';
@@ -31,7 +32,7 @@ import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCo
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
 import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs} from '/src/adam-history-summary.js';
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
-import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
@@ -136,6 +137,27 @@ window.loadLiquidityFixture=()=>{
  ps.forEach((h,i)=>{const j=bars.length-ps.length+i;bars[j]=[bars[j][0],h-1,h,h-3,h-1];});
  bars.at(-2).splice(1,4,99,102,97,98);
  marketRevision++;draw();
+};
+
+// Exercise both real painting passes on an isolated canvas, using only
+// the markup saved by the previous actual "Analiz et" request.
+window.liquidityPair=()=>{
+ const probe=document.createElement('canvas');probe.width=innerWidth-2;probe.height=348;
+ const context=probe.getContext('2d'),right=probe.width-14,marketClip=[8,12,right,325];
+ const firstVisible=Math.max(0,bars.length-50),closedBars=bars.slice(firstVisible);
+ const position=i=>12+(probe.width-30)*(i+.5)/50,priceY=p=>160-(p-bars.at(-1)[4])*4;
+ const progress=1,projection=null,savedAnalysis=retainedAnalysisMarkup();
+ const visibleMarks=liquidityZoneMarks(bars,300),tracePoints=[],colors={},chartLabel=s=>s,fixed=null;
+ const rects=[],labels=[],fill=context.fillRect.bind(context),text=context.fillText.bind(context);
+ context.fillRect=function(x,y,w,h){rects.push([x,y,w,h]);fill(x,y,w,h);};
+ context.fillText=function(...args){labels.push(args[0]);text(...args);};
+ const high=visibleMarks.find(m=>m[2]==='EQH · Sweep');
+ if(!high)throw Error('Expected native EQH sweep');
+ ${source('    const animatingZones=projection?.frame.phase===', '    const anchor = analysis?.lab?.anchor;')}
+ if(savedAnalysis)paintAnalysisMarkup(context,savedAnalysis,{box:marketClip,bars:closedBars,x:position,y:priceY,t:phrase,price:priceText});
+ return {native:tracePoints.filter(t=>t[4]===high[2]).length,
+   guided:labels.filter(label=>label.startsWith(high[2])).length,
+   fills:rects.filter(r=>r[1]===priceY(high[1])).length};
 };
 
 const currentOpenCandle=()=>testOpen,currentLiveQuote=()=>null;
@@ -474,14 +496,18 @@ try{
     const liquidityCanvas=liquidityPage.locator('canvas'),liquidityAnswer=liquidityPage.locator('output');
     const liquiditySend=async text=>{await liquidityPage.getByLabel('ADAM').fill(text);await liquidityPage.getByLabel('ADAM').press('Enter');};
     const liquidityWait=async pattern=>liquidityAnswer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+    const pairReceipt=()=>liquidityPage.evaluate(()=>window.liquidityPair());
+    assert.deepEqual(await pairReceipt(),{native:1,guided:0,fills:1},'native before analysis');
     await liquiditySend('Analiz et');await liquidityWait(/Grafikteki işaretler.*EQH · Sweep/s);
     assert.match(await liquidityAnswer.innerText(),/fiyat tabanlı bölgeler/);
     const ids=JSON.parse(await liquidityCanvas.getAttribute('data-markup-ids'));
     assert(ids.includes('eqh')&&ids.includes('eql')&&ids.length<=4,JSON.stringify(ids));
     const fills=JSON.parse(await liquidityCanvas.getAttribute('data-zone-fills'));
     assert(fills.some(r=>r.w>3&&r.h>0&&r.x>=8&&r.x+r.w<=Number(width)),JSON.stringify(fills));
+    assert.deepEqual(await pairReceipt(),{native:0,guided:1,fills:1},'verified analysis replaces duplicate native ink');
     await liquiditySend('Analiz işaretlerini kaldır');await liquidityWait(/Analiz işaretlerini kaldırdım/);
     assert.equal(await liquidityCanvas.getAttribute('data-markup-count'),'0');
+    assert.deepEqual(await pairReceipt(),{native:1,guided:0,fills:1},'native after analysis clears');
   }finally{await liquidityPage.close();}
   assert.equal(await canvas.getAttribute('data-markup-count'),'0','original fixture must retain its clear receipt');
   console.log('Guided EQH/EQL grey zone and price-only copy verified at',width);

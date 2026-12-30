@@ -10,7 +10,7 @@ import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCo
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99958';
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
-import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99964';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99966';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99965';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99965";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99966";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -7039,6 +7039,18 @@ function draw() {
         chartLabel('Price range high') + ' · ' + priceText(rangeHigh)]);
       if (rangeLow < rangeHigh) tracePoints.push([from, priceY(rangeLow), right, colors.liquidity,
         chartLabel('Price range low') + ' · ' + priceText(rangeLow)]);
+    }
+    // visibleMarks is a local per-frame list. Keep the full list for axis
+    // scaling above, and let only the current, verified markup take over.
+    const animatingZones=projection?.frame.phase==='markup';
+    const zoneOverlay=animatingZones?(projection.reference?null:projection.markup):savedAnalysis;
+    if(zoneOverlay&&!chartOffset&&replayEnd===null){
+      const axes={box:marketClip,bars:closedBars,x:position,y:priceY,firstVisible,
+        progress:animatingZones?projection.frame.fraction:1};
+      for(let i=visibleMarks.length-1;i>=0;i--){
+        if(visibleMarks[i][0]==='liquidity'&&overlapsGuidedLiquidity(visibleMarks[i],zoneOverlay,axes))
+          visibleMarks.splice(i,1);
+      }
     }
     visibleMarks.forEach(([kind, value, label, start = 0, bottomValue, end, lineColor,isTrigger,spiderRole]) => {
       const from = position(Math.max(0, start - firstVisible));

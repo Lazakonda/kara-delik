@@ -429,3 +429,68 @@ const overlap=structuredClone(eqFX);
 overlap.context.fx.levels[0].inner=99;
 assert(!buildAnalysisMarkup(overlap,eqRows).items.some(x=>x.id==='eqh'),'do not duplicate existing FX band');
 console.log('Guided EQH: verified closure, immutable geometry, sweep timing, no forged marks, respects FX and four-item cap.');
+
+// A native terminal band and guided highlight can share the very same
+// rectangle. Exercise the production handoff and both painters on one frame.
+{
+ const {liquidityZoneMarks}=await import('../src/liquidity-zones.js');
+ const {paintAnalysisMarkup,overlapsGuidedLiquidity}=await import('../src/adam-scenario-view.js');
+ const begin=app.indexOf('    if (showSpiderRange) {',app.indexOf('function draw() {'));
+ const finish=app.indexOf('    const anchor = analysis?.lab?.anchor;',begin);
+ assert(begin>0&&finish>begin);
+ const nativePaint=new Function('visibleMarks','savedAnalysis','projection','overlapsGuidedLiquidity',
+   'position','priceY','closedBars','firstVisible','marketClip','context','tracePoints',
+   'const showSpiderRange=false,chartOffset=0,replayEnd=null,colors={},chartLabel=x=>x,progress=1,right=marketClip[2],fixed=null,tracked=null;'+app.slice(begin,finish));
+ const marks=liquidityZoneMarks(eqRows,300),before=structuredClone(marks);
+ const high=marks.find(m=>m[2]==='EQH · Sweep');
+ assert(high&&marks.some(m=>m[5]===undefined));
+ function pair({width=390,saved=eq,projection=null,first=0,box=[10,14,width-76,340],scale=20,gap=(width-100)/80,native=marks}={}){
+   const fills=[],labels=[],trace=[],bars=eqRows.slice(first);
+   const c=new Proxy({fillRect(...rect){fills.push([this.fillStyle,...rect]);},fillText(copy){labels.push(copy);}},
+     {get:(o,k)=>o[k]??(()=>{})});
+   const x=i=>15+gap*(i+.5),y=v=>20+(103-v)*scale;
+   const active=projection?.frame.phase==='markup';
+   nativePaint([...native],active?null:saved,projection,overlapsGuidedLiquidity,x,y,bars,first,box,c,trace);
+   const drawn=active?projection.markup:saved;
+   if(drawn)paintAnalysisMarkup(c,drawn,{box,bars,x,y,t:word,price:String,progress:active?projection.frame.fraction:1});
+   return {fills,labels,native:trace.map(t=>t[4])};
+ }
+ for(const width of [320,390,1440]){
+   const result=pair({width});
+   const same=result.fills.filter(f=>f[2]===20+(103-eqh.price)*20);
+   assert.equal(same.length,1,'one terminal EQH fill at '+width);
+   assert.equal(same[0][0],'#a8afb924');
+   assert(!result.native.includes(high[2]));
+   assert(result.labels.some(s=>s.startsWith('EQH · Sweep')));
+   assert(result.native.some(s=>s.startsWith('EQL')),'open band keeps its right-side extension');
+ }
+ const projected=(fraction,reference=false)=>({frame:{phase:'markup',fraction},markup:eq,reference});
+ assert(!pair({projection:projected(1)}).native.includes(high[2]));
+ assert(!pair({first:30}).native.includes(high[2]));
+ for(const q of [{saved:null},{projection:projected(.01)},{projection:projected(1,true)},
+   {first:78},{box:[10,14,115,340]},{box:[10,14,310,75]},{gap:1},{scale:1}]){
+   assert(pair(q).native.includes(high[2]),JSON.stringify(q));
+ }
+ for(const diff of [{at:eqh.at-300},{end:eqh.end-300},{tagAt:eqh.at},{price:eqh.price+.001},
+   {low:eqh.low+.001},{state:'broken'},{id:'eql'},{kind:'pin'}]){
+   assert(pair({saved:{items:[{...eqh,...diff}]}}).native.includes(high[2]),JSON.stringify(diff));
+ }
+ // Check both sides and both terminal states on real mirrored prices.
+ for(const mirror of [true,false])for(const closedBeyond of [true,false]){
+   const rows=structuredClone(eqRows);
+   if(closedBeyond)rows.at(-1)[4]=101;
+   if(mirror)for(const b of rows)b.splice(1,4,200-b[1],200-b[3],200-b[2],200-b[4]);
+   const terminal=liquidityZoneMarks(rows,300).find(m=>m[2]===(mirror?'EQL':'EQH')+(closedBeyond?' · Breakout':' · Sweep'));
+   assert(terminal);
+   const at=rows[terminal[3]][0],end=rows[terminal[5]][0];
+   const item={id:mirror?'eql':'eqh',kind:'zone',state:closedBeyond?'broken':'swept',at,end,tagAt:end,price:terminal[1],low:terminal[4]};
+   const axes={bars:rows,box:[0,0,800,500],x:i=>5*i,y:v=>250-(v-100)*20,firstVisible:0};
+   assert(overlapsGuidedLiquidity(terminal,{items:[item]},axes));
+   assert(!overlapsGuidedLiquidity(terminal,{items:[item]},{...axes,progress:.79}));
+   assert(!overlapsGuidedLiquidity(terminal,{items:[item]},{...axes,box:[0,0,320,500]}));
+   assert(!overlapsGuidedLiquidity(terminal,{items:[item]},{...axes,box:[0,0,800,180]}));
+ }
+ assert.deepEqual(marks,before);
+ assert(pair({saved:null}).native.includes(high[2]),'clearing the guided read restores native ink');
+ console.log('Overlapping EQH: one terminal band, retained/native restoration, exact timing, state and bounds at 320/390/1440.');
+}
