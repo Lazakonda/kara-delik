@@ -31,3 +31,31 @@ assert.equal(low.bottom,200-formed.top);assert.equal(low.top,200-formed.bottom);
 const mark=liquidityZoneMarks([...rows,visit,sweep],60).find(m=>m[2].startsWith('EQH'));
 assert.deepEqual(mark.slice(0,6),['liquidity',formed.top,'EQH · Sweep',9,formed.bottom,11]);
 console.log('Equal pivots: confirmation timing, frozen geometry, distinct retests, sweep vs breakout, both directions and gaps passed.');
+
+// The same two extremes cannot span a confirmed close through their outer
+// edge. A wick alone is not a close; on the boundary is still inside.
+for(const mirror of [false,true]){
+  const side=mirror?'low':'high',tag=mirror?'EQL':'EQH';
+  const candles=[95,96,100,95,94,98,106,105,96,95,100.1,95,94].map((h,i)=>bar(i,h-1,h,h-3,h-1));
+  candles[6]=bar(6,99,106,98,99);
+  candles[7]=bar(7,99,105,96,97); // contains all tested closes, so true range is constant
+  const chart=r=>mirror?r.map(reflect):r;
+  const find=sample=>liquidityZones(sample,60).find(z=>z.side===side);
+  const marked=sample=>liquidityZoneMarks(sample,60).filter(m=>m[2].startsWith(tag));
+  const wick=chart(candles),zone=find(wick);
+  assert.deepEqual([zone.first,zone.second,zone.formed],[2,10,12]);
+  assert.equal(find(wick.slice(0,-1)),undefined,'second pivot is not confirmed yet');
+  const touch=structuredClone(wick);
+  touch[6][4]=mirror?zone.bottom:zone.top;
+  assert.deepEqual(find(touch),zone,'touching the edge does not break a pair');
+  const beyond=structuredClone(touch);
+  beyond[6][4]+=mirror?-1e-6:1e-6;
+  assert.equal(find(beyond),undefined,tag+' must not bridge a closing break');
+  assert.deepEqual(marked(beyond),[]);
+  const later=[...beyond,...chart([95,96,100.1,96,95].map((h,i)=>bar(i+13,h-1,h,h-3,h-1)))];
+  assert.equal(find(later.slice(0,-1)),undefined);
+  const fresh=find(later);
+  assert.deepEqual([fresh.first,fresh.second,fresh.formed],[10,15,17],'reuse the new pivot, not the old one');
+  assert.equal(marked(later).length,1);
+}
+console.log('Equal pivot continuity: strict intervening closes, wick-only, equality and fresh pairs passed.');

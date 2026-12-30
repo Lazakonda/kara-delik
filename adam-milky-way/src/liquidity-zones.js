@@ -43,9 +43,21 @@ export function liquidityZones(rows,cadence){
       if(![left,left2,right,right2].every(b=>high?price(b,side)<p:price(b,side)>p))continue;
       if(zones.some(z=>z.side===side&&z.end!==null&&at<=z.end))continue;
       if(zones.some(z=>z.side===side&&z.end===null&&p>=z.bottom&&p<=z.top))continue;
-      const prior=pending[side].findLast(q=>at-q.index>=3&&Math.abs(q.price-p)<=tolerance&&
-        rows.slice(q.index+1,at).some(b=>high?b[3]<Math.min(q.price,p)-2*tolerance:
-          b[2]>Math.max(q.price,p)+2*tolerance));
+      // Build the same padded boundary used for a formed zone. A close
+      // through it between pivots breaks continuity, even if the second
+      // pivot later matches. A wick or a close exactly at the edge does not.
+      const prior=pending[side].findLast(q=>{
+        if(at-q.index<3||Math.abs(q.price-p)>tolerance)return false;
+        const near=Math.min(q.price,p),far=Math.max(q.price,p);
+        const outer=high?far+tolerance*.25:near-tolerance*.25;
+        let separated=false;
+        for(let j=q.index+1;j<at;j++){
+          const b=rows[j];
+          if(high?b[4]>outer:b[4]<outer)return false;
+          if(high?b[3]<near-2*tolerance:b[2]>far+2*tolerance)separated=true;
+        }
+        return separated;
+      });
       if(!prior){pending[side].push({index:at,price:p});continue;}
       const bottom=Math.min(prior.price,p)-tolerance*.25,top=Math.max(prior.price,p)+tolerance*.25;
       if(bottom<=0||!Number.isFinite(top)||top<=bottom)continue;
