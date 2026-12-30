@@ -10,7 +10,7 @@ import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCo
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scenario-context.js?v=99958';
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
-import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99966';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99969';
 import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99965';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99968";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99969";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -12391,6 +12391,15 @@ function currentStudyAnswer(study){
       z.touches+phrase(' confirmed FX touches',' teyitli FX teması')+' · '+
       (z.distance>0?phrase('distance from close: ','kapanışa mesafe: ')+format(z.distance):
         phrase('the close is in the zone','kapanış bölgenin içinde')));
+    const follow=study.markup.details.find(m=>m.id==='sweep-return-down'||m.id==='sweep-return-up');
+    if(follow){
+      const high=follow.id==='sweep-return-down';
+      proof.push((high?'EQH':'EQL')+' · '+timeLabel(follow.confirmedAt)+' · '+
+        phrase('Next candle closed at ','Sonraki mum ')+priceText(follow.price)+
+        (high?phrase(', below the sweep low: ',' ile süpürme mumunun dibinin altında kapandı. Dip: '):
+          phrase(', above the sweep high: ',' ile süpürme mumunun tepesinin üzerinde kapandı. Tepe: '))+
+        priceText(follow.threshold)+phrase('. Historical move, not a trade signal.','. Geçmiş hareket, işlem sinyali değil.'));
+    }
     answer.details=[answer.details,proof.join('\n'),extras.length?
       phrase('Other observations (not plotted)','Diğer gözlemler (grafiğe çizilmedi)')+'\n'+
       extras.map(item=>analysisMarkupCopy(item,phrase,priceText)).join('\n'):''].filter(Boolean).join('\n');

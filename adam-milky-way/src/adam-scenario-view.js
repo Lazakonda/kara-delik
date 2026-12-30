@@ -1078,7 +1078,25 @@ export function buildAnalysisMarkup(scan,rows,marks=[]){
   // Recalculate the price-based zones from this exact closed-candle proof,
   // not from arbitrary incoming marks. Keep the same formation and terminal
   // timestamps as the native layer, without replacing established FX zones.
-  const zones=liquidityZones(verified,step).filter(z=>
+  const lifecycleZones=liquidityZones(verified,step);
+  // Historical follow-through is a separate observation, not a direction
+  // forecast. An overlapping FX band suppresses duplicate fill, not evidence.
+  // No later search for a favourable close, no gap or two-sided sweep.
+  let follow=null;
+  for(const z of lifecycleZones){
+    if(z.state!=='swept'||!Number.isInteger(z.end)||z.end+1<verified.length-24||
+       z.end+1>=verified.length||lifecycleZones.some(other=>other.state==='swept'&&
+         other.end===z.end&&other.side!==z.side))continue;
+    const swept=verified[z.end],bar=verified[z.end+1],high=z.side==='high';
+    if(bar[1]<swept[3]||bar[1]>swept[2]||(follow&&follow.at>=bar[0]))continue;
+    const threshold=high?swept[3]:swept[2];
+    const accepted=high?bar[2]<z.bottom&&bar[4]<bar[1]&&bar[4]<threshold:
+      bar[3]>z.top&&bar[4]>bar[1]&&bar[4]>threshold;
+    if(!accepted)continue;
+    follow={id:high?'sweep-return-down':'sweep-return-up',kind:'pin',
+      at:bar[0],end:bar[0],tagAt:bar[0],confirmedAt:bar[0]+step,price:bar[4],threshold};
+  }
+  const zones=lifecycleZones.filter(z=>
     (z.end===null||z.end>=verified.length-24)&&
     !Object.values(nearest).some(({z:fx})=>
       z.bottom<=Math.max(fx.inner,fx.price)&&z.top>=Math.min(fx.inner,fx.price)));
@@ -1105,10 +1123,11 @@ export function buildAnalysisMarkup(scan,rows,marks=[]){
     .sort((a,b)=>b.tagAt-a.tagAt)[0];
 
   const highlighted=new Set(['high-100','target-touched','ambiguous-exit']);
-  const pins=out.filter(m=>m.kind==='pin').sort((a,b)=>{
-    const score=m=>highlighted.has(m.id)?3:m.id.endsWith('fail')||m.id==='failed-break'?2:m.id.startsWith('fx-')?1:0;
-    return score(b)-score(a)||b.at-a.at;
-  });
+  const pins=out.filter(m=>m.kind==='pin');
+  if(follow)pins.push(follow);
+  const score=m=>highlighted.has(m.id)?4:m.id.endsWith('fail')||m.id==='failed-break'?3:
+    m.id.startsWith('fx-')?2:m===follow?1:0;
+  pins.sort((a,b)=>score(b)-score(a)||b.at-a.at);
   // For a structure event without an existing event tag, expose its
   // confirmed candle rather than adding a third line.
   for(const item of out.filter(m=>m.kind==='line'&&/^(BOS|CHoCH|break-)/.test(m.id))){
@@ -1120,6 +1139,7 @@ export function buildAnalysisMarkup(scan,rows,marks=[]){
   const extra=lifecycle&&protectedPins.length<2?[lifecycle]:[];
   const items=[...lines,...extra,...distinctPins.slice(0,Math.min(2,4-lines.length-extra.length))];
   const details=[...out.slice(0,10),...Object.values(chosen)];
+  if(follow)details.push(follow);
   return items.length?{items,details,proof:verified.map(b=>b.slice(0,5)),evidence,asOf:current+step}:null;
 }
 
@@ -1127,6 +1147,7 @@ export function analysisMarkupCopy(item,_t,price){
   // Candle-attached event labels remain English. Price levels and zones
   // use Turkish so the chart matches the requested mixed-language layout.
   const eventLabel=({
+    'sweep-return-down':'EQH Return ↓','sweep-return-up':'EQL Return ↑',
     'range-high':'Range High','range-low':'Range Low',
     'break-up':'Breakout ↑','break-down':'Breakout ↓','retest':'Level Tested',
     'fx-roof':'Near Resistance','fx-floor':'Near Support',
@@ -1201,7 +1222,10 @@ export function paintAnalysisMarkup(c,markup,{box,bars,x,y,t,price,progress=1}){
       if(item.kind==='pin'){
         const up=/(?:up|break$|100$|touched$)/.test(item.id)&&item.id!=='failed-break';
         const direction=up?1:-1;
-        c.moveTo(x0,v);c.lineTo(x0-4,v+direction*7);c.lineTo(x0+4,v+direction*7);c.closePath();
+        const returning=item.id.startsWith('sweep-return-');
+        if(returning)c.fillStyle='#c4ccd6';
+        const size=returning?ease:1;
+        c.moveTo(x0,v);c.lineTo(x0-4*size,v+direction*7*size);c.lineTo(x0+4*size,v+direction*7*size);c.closePath();
       }else c.arc(x0,v,2.8,0,Math.PI*2);
       c.fill();
     }

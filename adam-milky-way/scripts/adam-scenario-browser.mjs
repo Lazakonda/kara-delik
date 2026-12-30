@@ -130,15 +130,17 @@ function makeBars(n,period=loadedInterval){
 }
 let bars=makeBars(280);
 let testOpen=null;
-window.loadLiquidityFixture=()=>{
+window.loadLiquidityFixture=(following=null)=>{
  const ps=[95,96,100,96,95,94,96,100.1,96,95,100,102,105];
  const now=Math.floor(Date.now()/300000)*300;
  bars=Array.from({length:80},(_,i)=>[now-(80-i)*300,94,95,93,94]);
  ps.forEach((h,i)=>{const j=bars.length-ps.length+i;bars[j]=[bars[j][0],h-1,h,h-3,h-1];});
  bars.at(-2).splice(1,4,99,102,97,98);
+ if(following)bars.at(-1).splice(1,4,...following);
  marketRevision++;draw();
 };
 
+window.returnDetails=()=>currentStudyAnswer(chartQuestion.comparisonStudy).details;
 // Exercise both real painting passes on an isolated canvas, using only
 // the markup saved by the previous actual "Analiz et" request.
 window.liquidityPair=()=>{
@@ -508,6 +510,19 @@ try{
     await liquiditySend('Analiz işaretlerini kaldır');await liquidityWait(/Analiz işaretlerini kaldırdım/);
     assert.equal(await liquidityCanvas.getAttribute('data-markup-count'),'0');
     assert.deepEqual(await pairReceipt(),{native:1,guided:0,fills:1},'native after analysis clears');
+    await liquidityPage.evaluate(()=>window.loadLiquidityFixture([98,99,94,96]));
+    await liquiditySend('Analiz et');await liquidityWait(/Grafikteki işaretler.*EQH Return ↓/s);
+    const afterReturn=JSON.parse(await liquidityCanvas.getAttribute('data-markup-ids'));
+    assert(afterReturn.includes('fx-roof')&&afterReturn.includes('sweep-return-down')&&afterReturn.length<=4);
+    assert.match(await liquidityPage.evaluate(()=>window.returnDetails()),/süpürme mumunun dibinin altında.*işlem sinyali değil/s);
+    // Correct just the last close to equality. Its previous return must
+    // disappear even though neither the sweep nor the timestamp changed.
+    await liquidityPage.evaluate(()=>window.loadLiquidityFixture([98,99,94,97]));
+    assert.equal(await liquidityCanvas.getAttribute('data-markup-count'),'0');
+    await liquiditySend('Analiz et');await liquidityWait(/Grafikteki işaretler/);
+    assert.doesNotMatch(await liquidityAnswer.innerText(),/EQH Return/);
+    assert(!JSON.parse(await liquidityCanvas.getAttribute('data-markup-ids')).includes('sweep-return-down'));
+
   }finally{await liquidityPage.close();}
   assert.equal(await canvas.getAttribute('data-markup-count'),'0','original fixture must retain its clear receipt');
   console.log('Guided EQH/EQL grey zone and price-only copy verified at',width);

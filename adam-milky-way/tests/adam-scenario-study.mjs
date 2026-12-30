@@ -494,3 +494,71 @@ console.log('Guided EQH: verified closure, immutable geometry, sweep timing, no 
  assert(pair({saved:null}).native.includes(high[2]),'clearing the guided read restores native ink');
  console.log('Overlapping EQH: one terminal band, retained/native restoration, exact timing, state and bounds at 320/390/1440.');
 }
+
+// A sweep is not its own follow-through. The arrow belongs to the next
+// verified candle, and never to the wick, the pivot or the original band.
+{
+ const flip=b=>[b[0],200-b[1],200-b[3],200-b[2],200-b[4]];
+ const inspect=(rows,marks=[])=>buildAnalysisMarkup(eqFrame(rows),rows,marks);
+ const events=m=>m?.details.filter(p=>p.id.startsWith('sweep-return-'))??[];
+ const follow=(rows,ohlc)=>[...rows,[rows.at(-1)[0]+300,...ohlc]];
+ const good=[98,99,94,96];
+ for(const mirror of [false,true]){
+   const side=mirror?'eql':'eqh',id=mirror?'sweep-return-up':'sweep-return-down';
+   const chart=rows=>mirror?rows.map(flip):rows;
+   const rows=chart(follow(eqRows,good));
+   const old=inspect(chart(eqRows)),next=inspect(rows);
+   assert.equal(events(old).length,0,'no return at the sweep itself');
+   const hit=next.items.find(i=>i.id===id);
+   assert(hit,'expected return on a later closed candle: '+side);
+   assert.deepEqual(events(next),[hit]);
+   assert.equal(hit.at,rows.at(-1)[0]);assert.equal(hit.end,hit.at);assert.equal(hit.tagAt,hit.at);
+   assert.equal(hit.confirmedAt,hit.at+300);assert.equal(hit.price,rows.at(-1)[4]);
+   assert.equal(hit.threshold,rows.at(-2)[mirror?2:3]);
+   assert.equal(hit.kind,'pin');assert.equal(next.items.length<=4,true);
+   assert(analysisMarkupCopy(hit,word,String).startsWith(mirror?'EQL Return ↑':'EQH Return ↓'));
+   const swept=old.details.find(m=>m.id===side);
+   assert.deepEqual(next.details.find(m=>m.id===side),swept,'sweep geometry and original timestamp remain frozen');
+   const more=inspect(chart(follow(follow(eqRows,good),[96,104,92,103])));
+   assert.deepEqual(events(more),[hit],'a later candle must not move historical confirmation');
+   const partial=structuredClone(rows);partial.at(-1)[0]+=300;assert.equal(inspect(partial),null);
+   assert.equal(buildAnalysisMarkup(eqFrame(rows.slice(0,-1)),rows),null,'future data never contributes');
+   const broken=structuredClone(eqRows);broken.at(-1)[4]=101;
+   assert.equal(events(inspect(chart(follow(broken,good)))).length,0,'breakout is not a sweep');
+   for(const miss of [[98,99,94,97],[98,99,94,97.01],[96.9,99,94,96],[98,100.05,94,96],[98,102.5,94,96]]){
+     const wrong=chart(follow(eqRows,miss));
+     assert.equal(events(inspect(wrong,[['liquidity',100,'EQH · Sweep',0,99,1]])).length,0,'no forged, gap, wick or zone reentry: '+miss);
+   }
+   const late=chart(follow(follow(eqRows,[98,99,97,98]),good));
+   assert.equal(events(inspect(late)).length,0,'no delayed confirmation');
+   const expired=Array.from({length:24}).reduce(r=>follow(r,[95,96,94,95]),rows);
+   assert.equal(events(inspect(expired)).length,0,'no stale arrow after 24 subsequent closes');
+   const scan=createScenarioScan(rows,{cadence:300,now:rows.at(-1)[0]+301}).advance(1000).result;
+   const native=buildAnalysisMarkup(scan,rows);
+   assert(native.items.some(i=>i.id===id)&&native.items.some(i=>i.id===(mirror?'fx-floor':'fx-roof')));
+   const {paintAnalysisMarkup}=await import('../src/adam-scenario-view.js');
+   for(const width of [320,390,1440]){
+     const labels=[],triangles=[];
+     const c=new Proxy({fillText(label){labels.push(label);},moveTo(x,y){this.xy=[x,y];},closePath(){triangles.push(this.xy);}},
+       {get:(o,k)=>o[k]??(()=>{})});
+     const x=i=>8+i*(width-30)/rows.length,y=v=>150+(100-v)*5;
+     const axes={box:[4,4,width-12,318],bars:rows,x,y,t:word,price:String};
+     paintAnalysisMarkup(c,{items:[hit]},{...axes,progress:0});
+     assert.equal(labels.length+triangles.length,0);
+     paintAnalysisMarkup(c,{items:[hit]},axes);
+     assert.equal(labels.length,1);
+     assert.deepEqual(triangles,[[x(rows.length-1),y(hit.price)]]);
+   }
+ }
+ const mixed=Array.from({length:80},(_,i)=>[1801000000+i*300,95,96,94,95]);
+ for(const i of [61,67])mixed[i][2]=100;
+ for(const i of [64,70])mixed[i][3]=90;
+ mixed[78].splice(1,4,95,102,88,94);
+ mixed[79].splice(1,4,94,95,86,87);
+ const dual=inspect(mixed);
+ assert.equal(dual.details.filter(o=>o.state==='swept').length,2);
+ assert.equal(events(dual).length,0,'no directional event from a two-sided sweep');
+ mixed[64][3]=94;
+ assert.equal(events(inspect(mixed)).length,1,'one-sided positive control');
+ console.log('Sweep returns: separate closed-bar pin, strict rejection, both sides, stale and forged input guards, FX and viewport checks.');
+}
