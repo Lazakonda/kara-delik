@@ -15,7 +15,7 @@ import {readExtraChartBars,combineChartBars,chartPeriodBaseMinutes} from '/src/c
 import {buildDerivedVolumeProfile,refreshDerivedVolume} from '/src/adam-volume-profile-derived.js?v=99935';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes} from '/src/adam-volume-profile.js?v=99904';
 import {paintCandleVolumeProfile} from '/src/adam-volume-profile-paint.js?v=99931';
-import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99913';
+import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99948';
 const loadMinuteVolumeProfile=(rows,pair)=>loadMinute(rows,pair,1700005000);
 const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
 let draftProtected=false,chartQuestion=null;
@@ -40,7 +40,7 @@ function draw(){
  ${paint}
 }
 const fixture=(kind)=>{
- const rows=Array.from({length:17},(_,i)=>[1700000100+i*300,'101','104','100','102','101.42',i===16?'99999':'2',3]);
+ const rows=Array.from({length:17},(_,i)=>[1700000100+i*300,'101','104','100','102',i%2?'101.8':'102.2',i===16?'99999':'2',3]);
  if(kind==='gap')rows.splice(4,1);
  if(kind==='missing')rows[3][6]='';
  if(kind==='none')for(const row of rows)row[6]='0';
@@ -102,7 +102,8 @@ try{
     if(paused){paused.started();await paused.release;}
     if(mode==='bad')return route.fulfill({json:{error:['test']}});
     assert.match(route.request().url(),/pair=XBTUSD&interval=1/);
-    const bars=Array.from({length:80},(_,i)=>[1700000100+i*60,i%5?'102':'101','104','100','102',i%2?'101':'103','0.4',1]);
+    const bars=Array.from({length:80},(_,i)=>[1700000100+i*60,i%5?'102':'101','104','100','102',i%2?'101.0':'103.0','0.4',1]);
+    if(mode==='vwap-mismatch')bars[0][5]='100.0';
     bars.push([1700004900,'101','104','100','102','102','0.4',9]);
     await route.fulfill({json:{error:[],result:{XXBTZUSD:bars,last:'1700004900'}},headers:{'access-control-allow-origin':'*'}});
   });
@@ -134,6 +135,10 @@ try{
   assert.equal(await page.evaluate(()=>window.vpReading().res),undefined);
   mode='bad';
   await ask('VP çiz',/Grafik mumlarından yaklaşık/,true);
+  await page.evaluate(()=>window.resetVp());
+  mode='vwap-mismatch';
+  await ask('VP çiz',/Grafik mumlarından yaklaşık/,true);
+  assert.equal(await page.evaluate(()=>window.vpReading().res),undefined);
   mode='fine';
   await page.evaluate(()=>window.change('two'));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);

@@ -41,7 +41,7 @@ export function buildMinuteVolumeProfile(parent,payload,{pair,now,binCount=24}={
     end-first!==parent.length*300||end>now)return null;
   const forming=all.at(-1)?.[0];
   if(!Number.isSafeInteger(forming)||forming<end)return null;
-  const minute=new Map();
+  const minute=new Map();let quantum=null;
   for(let i=0;i<all.length-1;i++){
     const r=all[i],t=r?.[0];
     if(!(t>=first&&t<end))continue;
@@ -49,6 +49,13 @@ export function buildMinuteVolumeProfile(parent,payload,{pair,now,binCount=24}={
     const [o,h,l,c,w,v]=r.slice(1,7).map((n,j)=>positiveNumber(n,j===4||j===5));
     if(![o,h,l,c,w,v].every(Number.isFinite)||h<Math.max(o,c)||l>Math.min(o,c)||
       (v>0&&(w<l||w>h))||!Number.isSafeInteger(r[7])||r[7]<0||((v===0)!==(r[7]===0)))return null;
+    if(v>0){
+      // Kraken returns fixed-decimal VWAP strings for a pair. Preserve the
+      // published resolution rather than guessing a tick size or rounding.
+      const precision=10**-(r[5].split('.')[1]?.length??0);
+      if(quantum!==null&&precision!==quantum)return null;
+      quantum=precision;
+    }
     const row=[t,o,h,l,c];
     attachCandleVolume(row,w,v);
     if(!candleVolume(row))return null;
@@ -69,6 +76,18 @@ export function buildMinuteVolumeProfile(parent,payload,{pair,now,binCount=24}={
     if(small[0][1]!==large[1]||Math.max(...small.map(x=>x[2]))!==large[2]||
       Math.min(...small.map(x=>x[3]))!==large[3]||small[4][4]!==large[4]||
       !Number.isFinite(volume)||Math.abs(volume-meta.volume)>Math.max(1e-12,Number.EPSILON*8*Math.max(volume,meta.volume)))return null;
+    if(volume>0){
+      // Each published VWAP can be rounded by half a displayed unit.
+      // The weighted child mean and rounded parent may differ by one unit.
+      // Center on the parent and normalize weights to avoid large products.
+      if(!Number.isFinite(meta.vwap)||!Number.isFinite(quantum))return null;
+      const difference=small.reduce((sum,row)=>{
+        const child=candleVolume(row);
+        return child.volume>0?sum+(child.vwap-meta.vwap)*(child.volume/volume):sum;
+      },0);
+      const noise=Math.max(1,Math.abs(meta.vwap))*Number.EPSILON*8;
+      if(!Number.isFinite(difference)||Math.abs(difference)>quantum+noise)return null;
+    }
     rows.push(...small);
   }
   const profile=profileFromMinutes(rows,now,binCount);
