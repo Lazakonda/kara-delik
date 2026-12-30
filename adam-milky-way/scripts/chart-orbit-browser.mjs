@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const range=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)+1));
-const handlers=range("chart.addEventListener('pointerdown', (event) => {\n  if (view === 'image'","function getGestureFrame()");
+const handlers=range("chart.addEventListener('pointerdown', (event) => {\n  if (view === 'image'","function zoomVisibleCandles(");
 assert(handlers.includes('chartOrbit?.open'));
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css>
@@ -24,6 +24,7 @@ const candles=chartFrame.times.map((time,i)=>{const p=48+i*.2+(i%3)*.7;return [t
 const drawingTools=mountMarketDrawingTools({canvas:chart,rail:byId('rail'),phrase,getFrame:()=>chartFrame,state:marketDrawings,redraw:()=>{},
  channelEvidence:scope=>freezeRegressionSelection(cut?candles.filter((_,i)=>i!==8):candles,{...scope,interval:5,cutoff:8000})});
 let view='bars',bars=[1],chartDrag=null,viewportDrag=null,chartOffset=0,hovered=null;
+const studyScope=()=>JSON.stringify([view,lens.value,marketDrawings.get().scope]);
 const candleIndexAt=(frame,x)=>x>=frame.left&&x<frame.right?Math.floor(x/frame.right*23):-1;
 const scheduleChartHover=()=>{};
 let changed=0;

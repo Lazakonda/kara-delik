@@ -23,7 +23,8 @@ const chart=document.querySelector('canvas'),out=document.querySelector('output'
 const bars=Array.from({length:80},(_,i)=>[(i+1)*60]),source='fixture',view='bars',replayEnd=null;
 let chartDrag=null,viewportDrag=null,chartOffset=0,chartRightSlots=0,manualPriceRange=null,
  chartFrame=null,hovered=null,keyboardCandle=null,touchPriceAxis=null,pendingHoverDraw=0,orbit=0,manualChartWindow=null;
-const studyScope=()=>view;
+let owner=0;const studyScope=()=>view+owner;
+window.swapPlotOwner=()=>{owner++;chartOffset=0;chartRightSlots=0;manualPriceRange=null;draw();};
 const marketDrawings={get:()=>({mode:false})},chartOrbit={open:()=>orbit++};
 const chartWindow=()=>30,maximumOffset=()=>50,candleKeyboardStatus={},analysis={},byId=()=>({});
 const noop=()=>{},renderSpiderDecision=noop,renderMarketBrief=noop,renderChartScenarioPlan=noop,
@@ -253,6 +254,17 @@ try{
    await page.keyboard.press('Shift+Home');assert.equal((await page.evaluate(()=>readProbe())).count,30);
    await page.keyboard.press('Escape');await drag(0,50);assert.deepEqual(await readPan(),[0,0,110,160,0]);
   }
+  const stalePlotEvent=(type,x,y,pointerType)=>page.locator('#chart').dispatchEvent(type,{pointerId:57,isPrimary:true,pointerType,button:0,clientX:x,clientY:y});
+  const kind=width===390?'touch':'mouse';
+  await stalePlotEvent('pointerdown',125,130,kind);
+  await page.evaluate(()=>swapPlotOwner());
+  await stalePlotEvent('pointermove',185,180,kind);
+  await stalePlotEvent('pointerup',185,180,kind);
+  assert.deepEqual(await readPan(),[0,0,100,150,0],'old plot gesture cannot pan or scale replacement chart');
+  await stalePlotEvent('pointerdown',125,130,kind);
+  await page.evaluate(()=>swapPlotOwner());
+  await stalePlotEvent('pointerup',125,130,kind);
+  assert.deepEqual(await readPan(),[0,0,100,150,0],'old plot tap cannot open replacement orbit');
   assert.deepEqual(errors,[]);
   await page.close();console.log(width+'px: real canvas gap, anchored zoom, touch intent'+(width<500?', chart-only pinch zoom.':'.'));
  }
