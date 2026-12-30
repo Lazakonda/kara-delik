@@ -23,7 +23,7 @@ import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,h
 import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99891';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99575';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
-import {mountCandleDataView} from './candle-data-view.js?v=99950';
+import {mountCandleDataView} from './candle-data-view.js?v=99951';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99572';
 import {renderWatchListCards} from './watch-list-cards.js?v=99569';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
@@ -170,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99950";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99951";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';

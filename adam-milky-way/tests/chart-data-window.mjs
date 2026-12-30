@@ -33,3 +33,17 @@ for(const [bar,forming,provider] of [[raw,true,'Kraken'],[[...raw],false,'Kraken
 }
 attachCandleVolume(raw,0,0);e.source='Kraken';e.save(raw,false);
 assert.equal(chartDataWindow(e.candleWindowScope(),e.candleWindowReading).volume,0);
+
+// Rendering must distinguish genuinely zero volume from a small positive one.
+const {mountCandleDataView}=await import('../src/candle-data-view.js');
+const document={createElement(tag){return {tag,children:[],textContent:'',append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}}}};
+for(const [lang,expected] of [['tr','0,00001234'],['en','0.00001234']]){
+ const view=mountCandleDataView(document,{phrase:(en,tr)=>lang==='tr'?tr:en,formatPrice:String,formatDate:String,formatTime:String});
+ const scope={symbol:'BTC/USD',source:'Kraken',interval:'5',view:'bars'};
+ const observed={...scope,ohlc:[300,30,35,29,32],cutoff:900,closed:true};
+ const render=volume=>{view.update(scope,{...observed,verifiedVolume:volume});return view.element.children[1].children.at(-1).textContent;};
+ assert.equal(render(0.00001234),expected);
+ assert.equal(render(0),'0');
+ assert.equal(render(null),'—');
+ assert.equal(render(0.1+0.2),lang==='tr'?'0,3':'0.3');
+}

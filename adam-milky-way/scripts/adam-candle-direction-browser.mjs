@@ -14,7 +14,7 @@ import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,ad
 import {describeMarketReadiness} from '/src/market-readiness.js';
 import {scenarioReadDataBlock} from '/src/adam-scenario-study.js';
 import {createLiveMarketView,visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
-import {mountCandleDataView} from '/src/candle-data-view.js?v=99950';
+import {mountCandleDataView} from '/src/candle-data-view.js?v=99951';
 import {attachCandleVolume,candleVolume} from '/src/adam-volume-profile.js?v=99904';
 import {derivedCandleVolume} from '/src/adam-volume-profile-derived.js?v=99950';
 import {combineChartBars} from '/src/chart-periods.js?v=99950';
@@ -106,6 +106,7 @@ window.runDataWindowVolume=()=>{
  function value(bar,forming=false){saveCandleWindowReading(bar,forming);card.update(candleWindowScope(),candleWindowReading);
   return card.element.querySelector('dl dd:last-child')?.textContent;}
  const native=value(sample),unverified=value([...sample]),forming=value(sample,true);
+ attachCandleVolume(sample,11,0.00001234);const tiny=value(sample);
  attachCandleVolume(sample,0,0);const zero=value(sample);
  provider='CSV';const csv=value(sample);provider='biquote';const biquote=value(sample);
  provider='Kraken';period='120';
@@ -113,7 +114,7 @@ window.runDataWindowVolume=()=>{
  child.forEach(b=>attachCandleVolume(b,12,3));
  const derived=combineChartBars(child,60,120,{keepKrakenVolume:true})[0];
  const aggregate=value(derived);
- card.element.remove();return {native,unverified,forming,zero,csv,biquote,aggregate};
+ card.element.remove();return {native,unverified,forming,tiny,zero,csv,biquote,aggregate};
 };
 window.runKrakenBoundary=async()=>{
  const t=1800000000,old=[t,100,104,98,103],next=[t+300,103,106,101,105];
@@ -443,7 +444,7 @@ try{
       assert.doesNotMatch(await answer.textContent(),/Açılış:|Kapanış: 2005/);
     }
   }
-  assert.deepEqual(await page.evaluate(()=>window.runDataWindowVolume()),{native:'2,75',unverified:'—',forming:'—',zero:'0',csv:'—',biquote:'—',aggregate:'6'});
+  assert.deepEqual(await page.evaluate(()=>window.runDataWindowVolume()),{native:'2,75',unverified:'—',forming:'—',tiny:'0,00001234',zero:'0',csv:'—',biquote:'—',aggregate:'6'});
   assert.deepEqual(await page.evaluate(()=>window.runKrakenBoundary()),{rejected:true,visible:true,polled:true,current:true,clean:true});
   assert.deepEqual(errors,[]);await page.close();
  }

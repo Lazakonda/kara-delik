@@ -22,7 +22,7 @@ export function mountCandleDataView(doc,{phrase,formatPrice,formatDate,formatTim
    [phrase('High','En yüksek'),price(reading.high)],
    [phrase('Low','En düşük'),price(reading.low)],
    [phrase('Close','Kapanış'),price(reading.close)],
-   [phrase('Volume','Hacim'),reading.volume===null?'—':new Intl.NumberFormat(phrase('en','tr-TR')).format(reading.volume)]
+   [phrase('Volume','Hacim'),reading.volume===null?'—':new Intl.NumberFormat(phrase('en','tr-TR'),{maximumSignificantDigits:15}).format(reading.volume)]
   ];
   facts.replaceChildren(...rows.flatMap(([label,value])=>{
    const term=doc.createElement('dt'),data=doc.createElement('dd');
