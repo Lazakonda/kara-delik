@@ -11,7 +11,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99964';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99941';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99965';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -55,7 +55,7 @@ import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './ad
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99813';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99762';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
-import {readAdamLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99663';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99965';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99908';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99964";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99965";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -257,7 +257,7 @@ const markets = [
   { name: 'Stocks', tr: 'Hisseler', position: [57, 73], symbols: [['AAPL', '', 'NASDAQ:AAPL'], ['NVDA', '', 'NASDAQ:NVDA'], ['MSFT', '', 'NASDAQ:MSFT']] },
   { name: 'Energy', tr: 'Enerji', position: [54, 49], filter: 'energy', symbols: energySymbols },
 ];
-const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], breaks: ['BOS / CHoCH', 'BOS / CHoCH'], liquidity: ['Liquidity', 'Likidite'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
+const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], breaks: ['BOS / CHoCH', 'BOS / CHoCH'], liquidity: ['Liquidity (EQH/EQL)', 'Likidite (EQH/EQL)'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
 const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8dbf8', breaks: '#95d5ff', liquidity: '#f2ca8e', levels: '#77e5bf' };
 layerNames.smt = ['SMT', 'SMT'];
 colors.smt = '#f8a6d3';
@@ -12482,6 +12482,15 @@ byId('question-form').addEventListener('submit', (event) => {
   }
   const volumeCommand=chartReadingDock?.isOpen()?readAdamChartVolumeProfile(rawMessage):null;
   if(volumeCommand){runAdamVolumeProfile(volumeCommand);return;}
+  // Complete liquidity drawing requests are routed before generic drawing
+  // and indicator dialogue. Apply through the existing scoped native layer.
+  const liquidityRequest=chartReadingDock?.isOpen()?readLiquidityLayerCommand(rawMessage):null;
+  if(liquidityRequest){
+    const control=activeAdamLayerControl(liquidityRequest.id);
+    chartQuestion={layerCommand:{...liquidityRequest,scope:control.scope,before:control.before,
+      name:phrase(...layerNames.liquidity),original:rawMessage.trim()}};
+    renderChartAnswer();return;
+  }
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){
     replyAdam(phrase('To clear the drawings, send “Clear the chart”. Nothing was removed from the chart.',
       'Çizimleri temizlemek için “Temizle grafiği” yaz. Grafikte hiçbir şeyi silmedim.'));return;

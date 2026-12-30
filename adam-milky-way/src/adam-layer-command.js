@@ -19,12 +19,27 @@ function indicatorId(name){
  return [name,...endings.filter(x=>name.endsWith(x)).map(x=>name.slice(0,-x.length))]
   .map(x=>aliases.get(x)).find(Boolean);
 }
+// EQH and EQL are a single native layer, not two independent filters.
+// Accept complete affirmative requests only; do not normalize away quotes,
+// negation, a second action, or an ambiguous question.
+const liquidityName='(?:eqh (?:ve |and )?eql|eql (?:ve |and )?eqh|likidite(?: bolgeleri(?:ni)?)?|esit (?:dip ve tepe|tepe ve dip)(?:leri(?:ni)?|ler)|liquidity(?: zones)?|equal (?:highs and lows|lows and highs))';
+const isLiquidityName=name=>new RegExp('^'+liquidityName+'$').test(name);
+export function readLiquidityLayerCommand(value){
+ const raw=String(value??'').trim();
+ if(!/^[\p{L}\p{M}0-9 /\t]+[.!?]?$/u.test(raw))return null;
+ const text=key(raw.replace(/\t/g,' ')).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+ const tr=new RegExp('^(?:grafikte |grafige |ekrana )?'+liquidityName+' (?:grafikte |grafige |ekrana )?(ciz|goster|ekle|isaretle|yansit|ac|cizer misin|gosterir misin|ekler misin|kapat|gizle|kaldir)$').exec(text);
+ const en=new RegExp('^(draw|show|add|turn on|hide|remove|turn off) (?:the )?'+liquidityName+'(?: layer)?(?: on the chart)?$').exec(text);
+ const action=(tr??en)?.[1];
+ if(!action||raw.endsWith('?')&&!action.endsWith(' misin'))return null;
+ return {id:'liquidity',enabled:!['kapat','gizle','kaldir','hide','remove','turn off'].includes(action)};
+}
 export function readAdamLayerStatus(value){
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
  const tr=/^(?:grafikte )?(.+?)(?: gostergesi| indikatoru)? (?:acik|kapali|aktif) mi$/.exec(text);
  const en=/^is (?:the )?(.+?)(?: indicator| layer)? (?:on|off|enabled|active)$/.exec(text);
  const name=(tr??en)?.[1];
- return name?indicatorId(name)??null:null;
+ return name?(isLiquidityName(name)?'liquidity':indicatorId(name)??null):null;
 }
 export function isAdamLayerStatusFollowup(value){
  const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
@@ -34,6 +49,7 @@ export function readAdamLayerCheckSequence(value){
  const text=key(value);
  const pieces=text.split(/ (?:ve )?(?:sonra|ardindan|then) /);
  if(pieces.length!==2)return null;
+ if(readLiquidityLayerCommand(pieces[0])&&!/^[\p{L}\p{M}0-9 /, \t]+[.!?]?$/u.test(String(value??'').trim()))return null;
  const edit=readAdamLayerCommand(pieces[0]),check=readAdamLayerStatus(pieces[1]);
  return edit&&check===edit.id?edit:null;
 }
@@ -75,6 +91,9 @@ export function readAdamCustomPeriods(value){
  return match?[Number(match[1]),...(match[2]?[Number(match[2])]:[])]:null;
 }
 export function readAdamLayerCommand(value){
+ const liquidity=readLiquidityLayerCommand(value);
+ if(liquidity)return liquidity;
+ if(readLiquidityLayerCommand(key(value)))return null;
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen) )+/,'');
  const channel='kanal gecisleri(?:ni| ni)?';
  const show='(?:ciz|goster|isaretle|cizer misin|gosterir misin)';

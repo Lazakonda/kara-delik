@@ -32,6 +32,22 @@ for(const q of ['Peki şimdi açık mı?', 'Hâlâ açık mı?', 'Şu an kapalı
  assert(isAdamLayerStatusFollowup(q),q);
 for(const q of ['Peki FVG açık mı?', 'FVG aç', 'Şu an açık mı ve kapat', 'Grafik açık mı?', 'Emir açık mı?', 'Onu kapat'])
  assert(!isAdamLayerStatusFollowup(q),q);
+// The native liquidity indicator always contains both sides. Explicit
+// drawing aliases must not silently interpret side-only or quoted requests.
+for(const q of ['EQH/EQL çiz','Likidite çiz','Eşit dip ve tepeleri göster','Grafiğe likidite bölgelerini çiz',
+ 'ADAM lütfen eşit tepe ve dipleri ekle','Likidite bölgelerini grafikte çizer misin?',
+ 'Draw liquidity zones','Show equal highs and lows','Please draw EQH/EQL on the chart'])
+ assert.deepEqual(readAdamLayerCommand(q),{id:'liquidity',enabled:true},q);
+for(const q of ['EQH/EQL kapat','Likidite bölgelerini gizle','Hide liquidity zones','Turn off equal highs and lows'])
+ assert.deepEqual(readAdamLayerCommand(q),{id:'liquidity',enabled:false},q);
+for(const q of ['EQH çiz','EQL çiz','Sadece EQH çiz','Sadece EQL göster','“EQH/EQL çiz”',
+ 'Likidite bölgelerini çizme','EQH/EQL çiz?','“Likidite aç”','Likidite aç?','EQH/EQL çiz ve FVG aç','Draw liquidity zones if possible',
+ 'Draw liquidity zones?','"draw liquidity zones"','EQH/EQL çiz, sonra FVG aç'])
+ assert.equal(readAdamLayerCommand(q),null,q);
+for(const q of ['EQH/EQL açık mı?','Likidite bölgeleri aktif mi?','Eşit dip ve tepeler kapalı mı?','Is the EQH/EQL layer on?','Is the liquidity zones layer enabled?'])
+ assert.equal(readAdamLayerStatus(q),'liquidity',q);
+assert.equal(readAdamLayerCheckSequence('“EQH/EQL çiz”, sonra EQH/EQL açık mı?'),null);
+assert.deepEqual(readAdamLayerCheckSequence('EQH/EQL çiz, sonra EQH/EQL açık mı?'),{id:'liquidity',enabled:true});
 const plan={id:'fvg',scope:'xau-biquote-60',before:false,enabled:true};
 const current={scope:plan.scope,ready:true,spotlight:'',before:false,actual:false};
 assert(canApplyAdamLayer(plan,current));

@@ -7,7 +7,7 @@ const source=await readFile('src/observatory.js','utf8');
 const take=(from,to)=>{const i=source.indexOf(from),j=source.indexOf(to,i+1);assert(i>=0&&j>i);return source.slice(i,j);};
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><input id="lens" value="5" type="hidden"><div id="layers"></div></main>
 <script type="module">
-import {readAdamLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readSmaChoice,unspecifiedSmaDirection,readLayerState,canApplyAdamLayer,adamCatalogIndicatorAliases} from '/src/adam-layer-command.js';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readSmaChoice,unspecifiedSmaDirection,readLayerState,canApplyAdamLayer,adamCatalogIndicatorAliases} from '/src/adam-layer-command.js';
 const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'],phrase=(_,t)=>t,loadedInterval='5',view='bars',state='ready',replayEnd=null,chartOffset=0,bars=[[1,2,3,4,5]];
 let spotlight=false,paired=false,masked=false,clicks=0,owner=0,refuseApply=false;
 const chartTabOwner=()=>loadedInterval+'|'+owner, pairWorkspace={isOpen:()=>paired};
@@ -15,6 +15,7 @@ const objectTreeScope=()=>source,objectTreeLayers={has:(key,id)=>masked&&id==='f
 const enabled=new Set();
 let source='Kraken',chartBroker='',chartQuestion=null;
 const layerNames=Object.fromEntries(Object.keys(adamCatalogIndicatorAliases).map(id=>[id,[id,id]]));
+layerNames.liquidity=['Liquidity (EQH/EQL)','Likidite (EQH/EQL)'];
 function present(text){byId('answer').textContent=[chartQuestion?.actionReceipt,text].filter(Boolean).join('\\n');}
 const chartReadingDock={isOpen:()=>true,showResearchAction(fn){
  const b=byId('apply');b.hidden=!fn;b.onclick=fn;
@@ -32,7 +33,8 @@ function renderChartAnswer(){
 }
 function ask(input){
  chartReadingDock.showResearchAction(null);
- const submitted=input;
+ const submitted=input,rawMessage=input;
+ ${take('  const liquidityRequest=chartReadingDock?.isOpen()?readLiquidityLayerCommand(rawMessage):null;', '  if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){')}
  ${take('  const checkedLayerEdit=chartReadingDock?.isOpen()?readAdamLayerCheckSequence(submitted):null;', '  if(chartReadingDock?.isOpen()&&isAdamCustomSetupQuestion(submitted)){')}
  ${take("  if(chartReadingDock?.isOpen()&&isAdamLayerStatusFollowup(submitted)){","  if(chartReadingDock?.isOpen()&&isAdamCandleStateQuestion(submitted)){")}
  ${take('  const smaDirection=chartReadingDock?.isOpen()?unspecifiedSmaDirection(input):null;','  if(chartReadingDock?.isOpen()&&isAdamLayerInventory(input)){')}
@@ -85,7 +87,24 @@ try{
     assert.match(await answer.textContent(),new RegExp(word));
    }
   }
+  const eq=page.locator('[data-layer=liquidity]'),unrelated=page.locator('[data-layer=fvg]');
   await ask('FVG aç');await apply.click();
+  for(const [on,off] of [['EQH/EQL çiz','Likidite bölgelerini gizle'],['Eşit dip ve tepeleri göster','Hide liquidity zones'],['Draw liquidity zones','EQH/EQL kapat']]){
+   await ask(on);assert.match(await answer.textContent(),/Likidite \(EQH\/EQL\)/);
+   assert.equal(await eq.getAttribute('aria-pressed'),'false');
+   await apply.click();assert.equal(await eq.getAttribute('aria-pressed'),'true');
+   const before=await page.evaluate(()=>window.fixture.clicks());
+   await ask('EQH/EQL açık mı?');assert.match(await answer.textContent(),/açık.*sinyal/);
+   assert.equal(await apply.isHidden(),true);
+   await ask(on);assert.match(await answer.textContent(),/zaten açık/);assert.equal(await apply.isHidden(),true);
+   assert.equal(await page.evaluate(()=>window.fixture.clicks()),before);
+   for(const invalid of ['“EQH/EQL çiz”','EQH/EQL çizme','Sadece EQL göster','EQH/EQL çiz?']){
+    await ask(invalid);assert.equal(await apply.isHidden(),true);
+    assert.equal(await page.evaluate(()=>window.fixture.clicks()),before);
+   }
+   await ask(off);await apply.click();assert.equal(await eq.getAttribute('aria-pressed'),'false');
+   assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
+  }
   const configuration=q=>page.evaluate(q=>window.fixture.configure(q),q);
   await ask('FVG açık mı?');
   await configuration({masked:true});await page.evaluate(()=>window.fixture.redraw());
