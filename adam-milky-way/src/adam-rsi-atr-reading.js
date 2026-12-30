@@ -1,4 +1,4 @@
-import {closedTail,studyValues} from './adam-technical.js?v=99973';
+import {closedTail,studyValues} from './adam-technical.js?v=99975';
 import {readAdamClosedCandle} from './adam-closed-candle-reading.js?v=99762';
 
 const normalize=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')

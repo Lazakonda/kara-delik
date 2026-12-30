@@ -136,3 +136,61 @@ assert.match(st(data.slice(0,18)).text,/kesişim.*belirlenemedi/);
 assert.deepEqual(read('Stochastic crossover'),[stochastic]);
 assert.equal(readFive('StochRSI çiz')?.issue,'stochRsi');
 assert.equal(readFive('Stokastik RSI çiz')?.issue,'stochRsi');
+
+// DMI: three aligned measurements, never a direction inferred from ADX alone.
+const dm={kind:'technical',keys:['dmi'],periods:{}};
+for(const text of ['ADX kaç?', 'DMI oku','ADX/DMI çiz','ADX ve DMI göster','DMI ve ADX oku',
+  'Trend gücü ne?', 'Trendin gücünü göster','Trend ne kadar güçlü?', 'Show ADX', 'Draw DMI',
+  'Yönlü hareket endeksi çiz','ADX grafiğini göster','ADAM ADX çizer misin?','ADX yükseliyor mu?'])
+  assert.deepEqual(read(text),[dm],text);
+for(const text of ['ADX 14','ADX14 çiz', 'DMI 14 oku','14 periyotluk ADX çiz','Draw ADX 14','DMI/ADX 14 göster'])
+  assert.deepEqual(read(text),[{...dm,periods:{dmi:14}}],text);
+assert.deepEqual(read('ADX 5 ve RSI 9 oku')[0],{kind:'technical',keys:['dmi','rsi'],periods:{dmi:5,rsi:9}});
+assert.deepEqual(read('Stokastik ve DMI oku')[0].keys,['stoch','dmi']);
+assert.deepEqual(readFive('tekrar hesapla',{previous:dm})?.steps,[dm]);
+for(const text of ['ADX 1', 'DMI 201 çiz', 'ADX 0 oku'])assert.equal(readFive(text)?.issue,'period',text);
+for(const text of ['ADX çizme','DMI çiz me','“ADX çiz”','ADX 3.5','DMI -4','ADX 5/8 çiz','ADX 2.4 çiz','DMI +2',
+ 'ADX 14 ve ADX 7 oku','DMI 4 ve ADX 18','DMI 14 çiz sonra pozisyon aç','FVG aç ve ADX çiz','ADX alarm kur',
+ 'ADX nedir?', 'ADXR oku', 'ADX RSI çizme','ADX 14 hesapla ve emir aç','Trend gücünü gösterme','ADX 2 ve 9',
+ 'DMI ve Stokastik RSI','ADX 14:3:3','ADX yerine EMA aç','ADX > 25 ise al']){
+ const req=readFive(text);
+ assert(!req?.steps&&!req?.action,text);
+}
+const dmi=(bars,q=dm,opts=options)=>technicalReport(bars,q,opts);
+assert(!dmi(data.slice(0,27)).verified);
+assert.match(dmi(data.slice(0,27)).text,/28.*27/);
+assert.deepEqual(dmi(data.slice(0,28)).studies,[],'only one ADX point');
+assert.equal(dmi(data.slice(0,29)).studies[0].points.length,2);
+assert(!dmi(flat).verified);
+assert(!dmi(dense.slice(0,90)).verified,'no directional movement even when close varies');
+assert(!dmi(invalid).verified);
+assert(!dmi([...data.slice(0,61),...data.slice(68)]).verified,'cannot bridge missing closes');
+assert.deepEqual(dmi(sample),dmi(data),'ignore malformed still-open candle');
+assert.deepEqual(dmi(data,tech),report,'do not alter the default five');
+const ascent=dmi(data),descent=dmi(data.map(([t,o,h,l,c])=>[t,300-o,300-l,300-h,300-c]));
+const upD=ascent.studies[0],dnD=descent.studies[0];
+assert.equal(upD.until,5460);
+assert.deepEqual(upD.points,dnD.points);
+assert.deepEqual(upD.plusDI,dnD.minusDI);
+assert.deepEqual(upD.minusDI,dnD.plusDI);
+assert(upD.points.length===60&&upD.points.every(x=>Math.abs(x-100)<1e-9));
+assert(upD.plusDI.every(x=>Math.abs(x-100/3)<1e-9)&&upD.minusDI.every(x=>x===0));
+assert.match(ascent.text,/\+DI 33.33.*-DI 0.00/);
+assert.match(descent.text,/\+DI 0.00.*-DI 33.33/);
+assert.match(ascent.details,/Wilder/);
+const movement=[[100,102,98,100],[106,108,105,107],[104,105,102,103],[100,101,99,100],[100,103,97,99]]
+  .map((r,i)=>[(i+1)*60,...r]);
+const small=read('DMI 2')[0],measured=dmi(movement,small);
+const almost=(x,y)=>assert(Math.abs(x-y)<1e-9,x+' != '+y);
+// TR: 8,5,4,6 (gaps included); final outside bar has equal high and low moves.
+const lines=measured.studies[0];
+almost(lines.points[0],80/3);almost(lines.plusDI[0],200/7);almost(lines.minusDI[0],300/7);
+almost(lines.points[1],70/3);almost(lines.plusDI[1],40/3);almost(lines.minusDI[1],20);
+assert.match(measured.text,/azaldı/);
+assert.match(dmi(movement,small,{...options,phrase:en=>en}).text,/weakened/);
+assert.equal(dmi(data.slice(0,50)).studies[0].points.at(-1),upD.points[19]);
+const longInput=Array.from({length:420},(_,i)=>[60*(i+1),100+i,102+i,99+i,101+i]);
+assert.equal(dmi(longInput,read('DMI 200')[0],{...options,now:421*60}).studies[0].points.length,21);
+const noDm=dmi(dense.slice(0,90),read('RSI ve ADX oku')[0]);
+assert.equal(noDm.studies.length,1);assert.match(noDm.text,/Eksik veri.*ADX/);
+console.log('Wilder DMI: true range gaps, outside ties, warm-up, strict intent, immutable 3-line history and chart ownership.');

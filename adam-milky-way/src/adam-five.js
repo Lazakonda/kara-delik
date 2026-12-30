@@ -5,7 +5,7 @@ const reserved=/\b(?:emir(?! blogu)|emri|hesap|satin|al|sat|pozisyon\w*|alarm\w*
 const clean=t=>t.replace(/^(?:(?:adam|lutfen|bana|simdi|benim icin|grafige|grafikten|grafikte|grafikteki) )+/,'')
   .replace(/ (?:lutfen|rica etsem)$/,'')
   .replace(/ (kur|ciz|ekle|goster|ac|kapat|sil|kaldir|ver|yap|hesapla|yorumla|incele)(?:ar|er|ir|ur|r) (?:misin|musun)$/,' $1');
-const names={rsi:'rsi',atr:'atr',macd:'macd',bollinger:'bb',bb:'bb',trend:'trend',stoch:'stoch'};
+const names={rsi:'rsi',atr:'atr',macd:'macd',bollinger:'bb',bb:'bb',trend:'trend',stoch:'stoch',dmi:'dmi'};
 const valid=n=>Number.isInteger(n)&&n>=2&&n<=200;
 const invalid={issue:'period'};
 const decline={issue:'mix'};
@@ -19,7 +19,17 @@ function stochasticText(t){
     .replace(/ (?:degeri|degerini|gostergesini)\b/,'')
     .replace(/^(stoch(?: ?\d+)?) (?:kesisim(?:i)?(?: var mi)?|kesisim oldu mu|crossover)$/,'$1');
 }
+const hasDmi=/\b(?:adx|dmi|trend(?:in)? gucu(?:nu)?|trend ne kadar guclu|yonlu hareket endeksi|trend strength|average directional index)(?=\d|\b)/;
+function directionalText(t){
+  return t.replace(/\b(?:adx (?:(?:ve|and) )?dmi|dmi (?:(?:ve|and) )?adx|adx|trend(?:in)? gucu(?:nu)?|trend ne kadar guclu|yonlu hareket endeksi|trend strength|average directional index)(?=\d|\b)/g,'dmi')
+    .replace(/^(?:show|draw|read|plot) (?:the )?(?=dmi)/,'')
+    .replace(/^(\d+) (?:periyotluk|donemlik) dmi\b/,'dmi $1')
+    .replace(/ (?:grafikte |grafigini |grafige )?(?:ac|ekle|ciz|goster|yansit|soyle|bakalim)$/,'')
+    .replace(/ (?:degeri|degerini|gostergesini)\b/,'')
+    .replace(/^(dmi(?: ?\d+)?) (?:ne|yukseliyor mu|artiyor mu|azaliyor mu|dusuyor mu)$/,'$1');
+}
 function readStudy(t){
+  if(hasDmi.test(t))t=directionalText(t);
   if(hasStoch.test(t)){
     t=stochasticText(t);
     // Stochastic RSI is not the price oscillator. Don't answer with two unrelated studies.
@@ -39,9 +49,9 @@ function readStudy(t){
     .replace(/ (?:degerleri|degerlerini|gostergelerini|gostergeleri|durumu|ozeti)\b/,'')
     .replace(/ (?:ne soyluyor|ne diyor|ne durumda|yorumla|oku|incele|analiz et|hesapla|kac|nedir|nasil|goster|ciz|grafiklerini ciz|grafiklerini goster|ver|show|chart|read)$/,'')
     .replace(/\b(?:ve|ile|and)\b/g,' ').replace(/\s+/g,' ').trim();
-  if(!/^(?:(?:rsi|macd|atr|bollinger|bb|trend|stoch)(?: ?\d+)?(?: |$))+$/.test(list))return null;
+  if(!/^(?:(?:rsi|macd|atr|bollinger|bb|trend|stoch|dmi)(?: ?\d+)?(?: |$))+$/.test(list))return null;
   const keys=[],periods={};
-  for(const m of list.matchAll(/(rsi|macd|atr|bollinger|bb|trend|stoch)(?: ?(\d+))?/g)){
+  for(const m of list.matchAll(/(rsi|macd|atr|bollinger|bb|trend|stoch|dmi)(?: ?(\d+))?/g)){
     const key=names[m[1]];
     if(keys.includes(key))return decline;
     keys.push(key);
@@ -85,12 +95,12 @@ export function readFive(raw,{resolveMarket,previous,canUndo=false}={}){
   if(typeof raw!=='string'||raw.length>560)return null;
   const normalized=normalizeAdam(raw);
   if(/^(?:stokastik|stoch(?:astic)?)rsi(?: ?\d+)?(?: ciz| goster| oku| kac)?$/.test(normalized))return {issue:'stochRsi'};
-  const stoch=hasStoch.test(normalized);
-  if(stoch&&/["'“”‘’«»\x60:;=+%<>−]|\d\s*[./,]\s*\d|-\s*\d|[\n\r]/.test(raw))return decline;
+  const isolatedStudy=hasStoch.test(normalized)||hasDmi.test(normalized);
+  if(isolatedStudy&&/["'“”‘’«»\x60:;=+%<>−]|\d\s*[./,]\s*\d|-\s*\d|[\n\r]/.test(raw))return decline;
   const mixed=/\b(?:kur|ac|ciz|kaldir|goster|sil|ekle|kapat|gizle|kurup|ekleyip|kapatip|acip)\b.+\b(?:kur|ac|ciz|kaldir|goster|sil|ekle|kapat|gizle|test et|teknik ozet|analiz et)\b/.test(normalized);
   if(canUndo&&/^(?:bunu|bunlari|onlari|son yaptiklarini|son grubu|hepsini) geri al$/.test(clean(normalized)))return {action:{kind:'undo'}};
   if(reserved.test(normalized)||/[=<>%−]|\d[.,]\d|-\s*\d/.test(raw)){
-    return mixed&&(stoch||/\b(?:fvg|fib|fibonacci|ema|sma|bollinger|bb|macd|atr|rsi|likidite|bos)\b/.test(normalized))?decline:null;
+    return mixed&&(isolatedStudy||/\b(?:fvg|fib|fibonacci|ema|sma|bollinger|bb|macd|atr|rsi|likidite|bos)\b/.test(normalized))?decline:null;
   }
   const t=clean(normalizeAdam(correctChartText(raw)
     .replace(/[,;+&]\s*(?!(?:ve|sonra|ardından|ardindan|daha sonra)\s)/giu,' ve ')))
@@ -115,7 +125,7 @@ export function readFive(raw,{resolveMarket,previous,canUndo=false}={}){
   if(/^(?:adam 5 0|adam 5|yeni komutlar|komut ornekleri|adam neler yapabilirsin|new commands)$/.test(t))
     return {action:{kind:'fiveHelp'}};
   const chunks=t.split(/(?<=\b(?:ac|gec|kur|ekle|ciz|goster|olustur|kaldir|gizle|kapat|sil|add|hide|show)) (?:ve sonra|ve ardindan|ve|ardindan|sonra|daha sonra|then|and) /).map(clean);
-  const special=stoch||/\b(?:bb|bollinger|teknik|atr|rsi|macd|mumdan|mumun|technical|gostergeleri?|indikatorleri?|candles?)\b/.test(t);
+  const special=isolatedStudy||/\b(?:bb|bollinger|teknik|atr|rsi|macd|mumdan|mumun|technical|gostergeleri?|indikatorleri?|candles?)\b/.test(t);
   if(chunks.length===1&&!special&&!/\b(?:ema|sma)\b/.test(t))return null;
   if(chunks.length>8)return decline;
   let target=null,final=null;
@@ -124,7 +134,7 @@ export function readFive(raw,{resolveMarket,previous,canUndo=false}={}){
     const s=chunks[i],last=i===chunks.length-1;
     if(i===0&&chunks.length===2&&/^(?:tum|butun) (?:gostergeleri|indikatorleri|katmanlari) (?:ac|ekle|ciz|kur|goster|kapat|gizle)$/.test(s)){
       const next=readStudy(chunks[1]);
-      if(stoch)return decline;
+      if(isolatedStudy)return decline;
       if(next&&!next.issue)return {steps:[{kind:/ (kapat|gizle)$/.test(s)?'none':'all'},next]};
       return null;
     }
@@ -144,7 +154,7 @@ export function readFive(raw,{resolveMarket,previous,canUndo=false}={}){
       }
       if(/^(?:bunu )?(?:test et|backtest yap|backtest)$/.test(s)){final={kind:'testAverage',bps:null};continue;}
     }
-    if(i===0&&!last&&/ (ac|gec)$/.test(s)&&!hasStoch.test(s)&&!/\b(?:ema|sma|fvg|bb|bollinger|macd|rsi|atr|indikator|gosterge)\b/.test(s)){
+    if(i===0&&!last&&/ (ac|gec)$/.test(s)&&!hasStoch.test(s)&&!hasDmi.test(s)&&!/\b(?:ema|sma|fvg|bb|bollinger|macd|rsi|atr|indikator|gosterge)\b/.test(s)){
       target=resolveMarket?.(s);
       if(!['period','resolved'].includes(target?.kind))return {issue:'market'};
       continue;
@@ -154,7 +164,7 @@ export function readFive(raw,{resolveMarket,previous,canUndo=false}={}){
       edits.length&&mixed&&!/^(?:ict|smc|order block|orderblock|ob|emir blogu) /.test(s)&&!/\b(?:test|backtest)\b/.test(s))return decline;
     return null;
   }
-  if(stoch&&edits.length)return decline;
+  if(isolatedStudy&&edits.length)return decline;
   if(!edits.length)return final&&['technical','streak'].includes(final.kind)?{target,steps:[final]}:null;
   const byId=new Map(),custom=edits.filter(e=>e.type);
   if(custom.length>1)return decline;

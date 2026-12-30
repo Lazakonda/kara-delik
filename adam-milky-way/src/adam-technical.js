@@ -95,6 +95,35 @@ function stochasticPairs(data,period){
   return {points:k.slice(2),companion:d};
 }
 
+// Wilder's DMI uses changes between consecutive highs/lows, not the
+// colour of the current candle. The first DM/TR seed needs N differences,
+// and the first ADX needs N defined DX values. Do not reuse the simple ATR.
+function directionalSeries(data,period){
+  let plus=0,minus=0,range=0,adx=0,valid=0;
+  const points=[],plusDI=[],minusDI=[];
+  for(let i=1;i<data.length;i++){
+    const prev=data[i-1],bar=data[i];
+    const up=bar[2]-prev[2],down=prev[3]-bar[3];
+    const tr=Math.max(bar[2],prev[4])-Math.min(bar[3],prev[4]);
+    const n=Math.min(i,period);
+    plus+=((up>0&&up>down?up:0)-plus)/n;
+    minus+=((down>0&&down>up?down:0)-minus)/n;
+    range+=(tr-range)/n;
+    if(i<period)continue;
+    const p=100*(plus/range),m=100*(minus/range);
+    if(!(range>0&&p+m>0&&Number.isFinite(p+m))){
+      // No direction or no range: DX is undefined, not a zero reading.
+      adx=0;valid=0;points.length=plusDI.length=minusDI.length=0;
+      continue;
+    }
+    const dx=100*(Math.abs(p-m)/(p+m));
+    adx+=(dx-adx)/Math.min(++valid,period);
+    if(valid<period)continue;
+    points.push(adx);plusDI.push(p);minusDI.push(m);
+  }
+  return {points:points.slice(-60),plusDI:plusDI.slice(-60),minusDI:minusDI.slice(-60)};
+}
+
 function stochasticCross(k,d,phrase){
   if(k.length<2)return phrase('One close only; cross unknown.','Tek kapanış var, kesişim belirlenemedi.');
   // A tie, including a difference not visible at display precision, is not
@@ -156,6 +185,35 @@ export function technicalReport(bars,request,{now,cadence,scope,phrase,priceText
   const {rsi,atr,macd,signal,hist,ema20,ema50,prices}=values;
   const direction=v=>v>0?phrase('above','üstünde'):v<0?phrase('below','altında'):phrase('equal','eşit');
   for(const key of request.keys){
+    if(key==='dmi'){
+      const period=periods.dmi??14;
+      if(!isPeriod(period))return unavailable;
+      const label='ADX / DMI '+period;
+      const {points,plusDI,minusDI}=directionalSeries(data,period);
+      if(!points.length){
+        const reason=count<2*period?
+          phrase('Consecutive closes needed: ','Gereken ardışık kapanış: ')+(2*period)+' · '+phrase('available: ','mevcut: ')+count:
+          phrase('Not enough directional movement for a valid ADX.','ADX için yeterli yönlü hareket yok.');
+        if(request.keys.length===1)return {text:label+' · '+reason};
+        missing.push(label+' · '+reason);continue;
+      }
+      const show=line=>line.at(-1).toFixed(2);
+      const strength=show(points),p=show(plusDI),m=show(minusDI);
+      const delta=points.length<2?null:Number(strength)-Number(points.at(-2).toFixed(2));
+      const change=delta===null?phrase('First reading','İlk ölçüm'):
+        delta>0?phrase('Trend strength increased','Trend gücü arttı'):
+        delta<0?phrase('Trend weakened','Trend gücü azaldı'):phrase('Trend strength unchanged','Trend gücü değişmedi');
+      const balance=p===m?phrase('No clear directional lead','Yönler dengede'):
+        Number(p)>Number(m)?phrase('Upward movement dominates','Yukarı hareket baskın'):
+        phrase('Downward movement dominates','Aşağı hareket baskın');
+      const row='ADX '+period+': '+strength+'\n+DI '+p+'  ·  -DI '+m;
+      const until=last[0]+cadence;
+      rows.push(row+'\n'+change+'. '+balance+'.\n'+phrase('Close: ','Kapanış: ')+timeLabel(until));
+      if(points.length>=2)studies.push({label,points,plusDI,minusDI,row,cadence,until});
+      notes.push(phrase('Wilder smoothing. ADX (solid) measures strength, not direction. Compare +DI (dashed) and -DI (dotted). This is not a forecast.',
+        'Wilder yöntemi. ADX (düz çizgi) yönü değil gücü ölçer. Yönü karşılaştırmak için +DI (kesikli) ve -DI (noktalı) çizgilerine bak. Bu bir tahmin değil.'));
+      if(points.length===1)notes.push(phrase('The plot needs a second reading.','Çizim için ikinci ölçüm gerekiyor.'));
+    }
     if(key==='stoch'){
       const period=periods.stoch??14;
       if(!isPeriod(period))return unavailable;

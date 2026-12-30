@@ -115,6 +115,11 @@ document.querySelector('form').onsubmit=e=>{
  runAdamDialogue(dialogue);
 };
 window.otherTab=()=>{tab++;renderChartAnswer();};
+window.enableDmi=()=>{
+ bars.forEach((b,i)=>b.splice(1,4,100+i,102+i,99+i,101+i));
+ renderChartAnswer();
+};
+window.correctDmi=()=>{bars.at(-1)[2]+=.25;renderChartAnswer();};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -187,6 +192,41 @@ try{
   assert.match(await slider.getAttribute('aria-label'),/Stoch 9 /);
   await ask('Teknik özet ver');
   assert.equal(await panel.getByRole('button').count(),5);assert.equal(await curves.count(),1);
+  // A changing close with unchanged highs/lows cannot provide a DX seed.
+  const answerText=()=>page.locator('#question-answer').textContent();
+  await ask('ADX kaç?');
+  assert.match(await answerText(),/yeterli yönlü hareket yok/);
+  assert.equal(await panel.isHidden(),true);
+  await page.evaluate(()=>window.enableDmi());
+  await ask('Trend gücü ne?');
+  assert.match(await answerText(),/ADX 14: 100\.00\s+\+DI 33\.33.*-DI 0\.00/);
+  assert.equal(await curves.count(),3);
+  assert.deepEqual(await curves.evaluateAll(lines=>lines.map(line=>line.points.length)),[60,60,60]);
+  assert.deepEqual(await panel.locator('svg text').allTextContents(),['0','50','100']);
+  assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  assert.match(await slider.getAttribute('aria-valuetext'),/ADX 100\.00.*\+DI 33\.33.*-DI 0\.00.*10:05 UTC/);
+  await slider.press('ArrowLeft');
+  assert.match(await slider.getAttribute('aria-valuetext'),/10:00 UTC/);
+  await ask('DMI 7 ve Stokastik oku');
+  assert.match(await slider.getAttribute('aria-label'),/ADX \/ DMI 7/);
+  await panel.getByRole('button',{name:/Stoch 14/}).click();
+  assert.equal(await curves.count(),2);
+  assert.deepEqual(await panel.locator('svg text').allTextContents(),['20','80']);
+  assert.doesNotMatch(await slider.getAttribute('aria-valuetext'),/ADX|DI/);
+  await panel.getByRole('button',{name:/ADX/}).click();
+  assert.equal(await curves.count(),3);
+  await page.evaluate(()=>window.correctDmi());
+  assert.equal(await panel.isHidden(),true);assert.match(await answerText(),/Grafik değişti/);
+  await ask('ADX/DMI çiz');
+  assert.equal(await curves.count(),3);assert.match(await answerText(),/ADX 14:/);
+  await page.evaluate(()=>window.otherTab());
+  assert.equal(await panel.isHidden(),true);
+  await ask('Show ADX 11');
+  assert.match(await slider.getAttribute('aria-label'),/ADX \/ DMI 11/);
+  await ask('Teknik özet ver');
+  assert.equal(await panel.getByRole('button').count(),5);
+  assert.equal(await curves.count(),1);
+  assert.doesNotMatch(await slider.getAttribute('aria-valuetext'),/ADX|DI/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Forward drawing: real legacy/ADAM 5 submit routing, guided callbacks, and progressive canvas pixels at 320/390/1440.');
