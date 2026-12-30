@@ -23,10 +23,13 @@ export function mountChartAppearancePanel(doc,{phrase,read,change}){
  function select(id){active=id;message='';refresh();}
  function apply(row,value){
   let result;
-  try{result=change(row.id,value);}catch{}
+  try{result=change(row.id,value);}catch{result={kind:'invalid'};}
   message=result?.kind==='invalid'?phrase('This setting is unavailable for this chart.','Bu ayar bu grafikte kullanılamıyor.'):
    result?.kind==='changed'&&result?.saved===false?phrase('Applied for this session only.','Yalnızca bu oturumda uygulandı.'):
    result?.kind==='changed'?phrase('Applied.','Uygulandı.'):'';
+  // An unchanged model can still leave a rejected/clamped value in the input.
+  // Re-render from the authoritative preference and preserve keyboard focus.
+  if(row.type!=='action'&&result?.kind!=='changed')signature='';
   refresh();
  }
  function refresh(){

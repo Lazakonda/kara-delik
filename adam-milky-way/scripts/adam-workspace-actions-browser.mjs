@@ -41,6 +41,7 @@ import {chartObjects} from '/src/chart-object-catalog.js';
 import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 import {mountChartPresentations,chartPresentations} from '/src/chart-presentation.js';
 import {createAppearancePrefs,normalizeAppearance} from '/src/chart-appearance-prefs.js';
+import {mountChartAppearancePanel} from '/src/chart-appearance-panel.js?v=99952';
 import {practiceStart} from '/src/research-practice.js';
 import {alignedCandles,pairCoverage,pairedPriceKey} from '/src/pair-chart.js';
 import {chartHistoryPrefix,chartDiscontinuities} from '/src/chart-viewport.js';
@@ -420,6 +421,17 @@ window.fixture={
  appearanceDrift(on){chartAppearance=on?{...appearancePrefs.read(),priceLine:false,gridColor:'#010203'}:appearancePrefs.read();},
  axisSizeDrift(on){chartAppearance=on?{...appearancePrefs.read(),axisLabelSize:11}:appearancePrefs.read();},
  appearanceReadState(){return {chartShows,prefs:chartAppearance,saved:localStorage.getItem('fixtureAppearance')};}};
+window.appearanceFieldCheck=()=>{
+ const prefs=createAppearancePrefs(null),panel=mountChartAppearancePanel(document,{phrase,read:()=>({canvas:[{
+  id:'axisLabelSize',type:'number',label:'Axis size',value:prefs.read().axisLabelSize,min:9,max:15
+ }]}),change:(id,value)=>prefs.set(id,value)});
+ document.body.append(panel.element);panel.open();
+ panel.element.querySelector('#mw-appearance-tab-canvas').click();
+ const field=()=>panel.element.querySelector('[data-preference=axisLabelSize]');
+ const edit=v=>{const el=field();el.focus();el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}));return {value:field().value,focus:document.activeElement===field(),pref:prefs.read().axisLabelSize};};
+ const high=edit('15'),clamped=edit('99'),invalid=edit(''),low=edit('9'),clampedLow=edit('-25');
+ panel.element.remove();return {high,clamped,invalid,low,clampedLow};
+};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -437,6 +449,8 @@ try{
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('body[data-ready=yes]').waitFor({timeout:5000});
+  const high={value:'15',focus:true,pref:15},low={value:'9',focus:true,pref:9};
+  assert.deepEqual(await page.evaluate(()=>window.appearanceFieldCheck()),{high,clamped:high,invalid:high,low,clampedLow:low});
   const ask=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByRole('button',{name:'Sor',exact:true}).click();};
   const answer=()=>page.locator('#answer').textContent();
   const submitPanel=input=>page.evaluate(text=>{
