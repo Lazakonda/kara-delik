@@ -170,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99956";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99957";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -14253,7 +14253,7 @@ chart.addEventListener('pointerdown', (event) => {
   if (view !== 'bars' || !bars.length || !event.isPrimary || event.button !== 0 || marketDrawings.get().mode) return;
   const rect=chart.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
   if(!chartFrame||x<chartFrame.left||x>=(chartFrame.plotRight??chartFrame.right)||y<chartFrame.top||y>=chartFrame.bottom)return;
-  chartDrag={x:event.clientX,y:event.clientY,offset:chartOffset,id:event.pointerId,frame:chartFrame,
+  chartDrag={x:event.clientX,y:event.clientY,offset:chartOffset,id:event.pointerId,frame:chartFrame,scope:studyScope(),
     touch:event.pointerType==='touch',free:event.pointerType!=='touch'||getComputedStyle(chart).touchAction==='none',moved:false};
 });
 
@@ -14270,7 +14270,7 @@ function endChartDrag(event) {
 chart.addEventListener('pointerup',event=>{
   const gesture=chartDrag?.id===event.pointerId?chartDrag:null;
   endChartDrag(event);
-  if(gesture&&!gesture.moved&&view==='bars'&&bars.length&&chartFrame&&
+  if(gesture&&!gesture.moved&&getGestureFrame()&&gesture.scope===studyScope()&&
       Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<8){
     const rect=chart.getBoundingClientRect();
     const x=event.clientX-rect.left,y=event.clientY-rect.top;
@@ -14377,6 +14377,7 @@ chart.addEventListener('pointermove', (event) => {
   if (view !== 'bars' || !bars.length) return;
   if(!event.isPrimary)return;
   if (chartDrag?.id===event.pointerId) {
+    if(!getGestureFrame()||chartDrag.scope!==studyScope()){endChartDrag(event);return;}
     const dx=event.clientX-chartDrag.x,dy=event.clientY-chartDrag.y;
     const intent=chartDrag.moved?'pan':chartDrag.free?
       (Math.hypot(dx,dy)>(chartDrag.touch?7:4)?'pan':'wait'):panIntent(dx,dy,true);
