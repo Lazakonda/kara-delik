@@ -170,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99954";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99955";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8726,14 +8726,16 @@ function applyAdamLayerCommand(expected){
 }
 function currentAdamIndicatorReading(request,kind) {
   const end=visibleCandleEnd(),interval=String(loadedInterval),symbol=currentSymbol()[0];
-  const display=chartReadinessEvidence({last:bars[end-1]?.[0],minutes:Number(interval),showSource:true});
-  const scope=JSON.stringify([symbol,interval,source,chartBroker,view,replayEnd,chartOffset,display.kind]);
+  const paired=Boolean(pairWorkspace?.isOpen()||byId('pair-compare')?.open),selected=String(byId('lens')?.value);
+  const ready=Boolean(source&&view==='bars'&&state==='ready'&&!paired&&selected===interval);
+  const display=ready?chartReadinessEvidence({last:bars[end-1]?.[0],minutes:Number(interval),showSource:true}):null;
+  const scope=JSON.stringify([chartTabOwner(),symbol,interval,selected,source,chartBroker,view,state,paired,replayEnd,chartOffset,display?.kind]);
   const build=kind==='sma'?adamSmaEvidence:kind==='cross'?adamSmaCrossEvidence:adamRsiAtrEvidence;
   const report=kind==='sma'?formatAdamSmaReading:kind==='cross'?formatAdamSmaCross:formatAdamRsiAtrReading;
-  const result=source&&view==='bars'&&state==='ready'?build(bars,request,
+  const result=ready?build(bars,request,
     {end,interval,verifiedClosedAt:display.lastClosed,now:Date.now()/1000}):null;
   const feedName=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
-  return {request,scope,symbol,interval,headline:[feedName,chartBroker||null,display.headline].filter(Boolean).join(' · '),
+  return {request,scope,symbol,interval,headline:[feedName,chartBroker||null,display?.headline].filter(Boolean).join(' · '),
     signature:result?.signature??null,rows:report(result,{phrase,price:priceText,time:timeLabel,number:format})};
 }
 function adamPriceAlarmScope(){

@@ -157,6 +157,7 @@ ${source('function currentAdamIndicatorReading(', 'function adamPriceAlarmScope(
 window.getFixtureStudy=()=>({close:lastCompletedAdamStudy?.closeTime,paused:lastCompletedAdamStudy?.stopTouched===true,
  running:chartQuestion?.studyJob===true});
 window.setAtrFixtureGap=()=>{bars.splice(bars.length-5,1);draw();};
+window.setIndicatorComparison=enabled=>{byId('pair-compare').toggleAttribute('open',enabled);renderChartAnswer();};
 function renderChartAnswer(){
  if(chartQuestion){
   ${source('  if(chartQuestion.smaReading||chartQuestion.rsiAtrReading||chartQuestion.smaCrossReading){', '  if(chartQuestion.workshopRun){')}
@@ -1068,6 +1069,20 @@ try{
     assert.equal(await canvas.evaluate(el=>el.toDataURL()),before);
     assert.equal(await canvas.getAttribute('data-draws'),draws);
     assert.equal(await trace.textContent(),events);
+    await page.evaluate(()=>window.setIndicatorComparison(true));
+    await wait(tr?/RSI\/ATR örneği değişti/:/RSI\/ATR sample changed/);
+    await send(askValue);
+    await wait(tr?/Bu görünümde RSI\/ATR için doğrulanmış kapanmış mum yok/:/no verified closed candles to read RSI\/ATR in this view/);
+    assert.doesNotMatch(await answer.innerText(),/ATR14:/);
+    await page.evaluate(()=>window.setIndicatorComparison(false));
+    await send(askValue);await wait(/ATR14: [1-9][0-9]*\.[0-9]{3}/);
+    // Select a different lens without installing its bars yet.
+    await page.evaluate(()=>{document.getElementById('lens').value='60';});
+    await send(askValue);
+    await wait(tr?/Bu görünümde RSI\/ATR için doğrulanmış kapanmış mum yok/:/no verified closed candles to read RSI\/ATR in this view/);
+    assert.doesNotMatch(await answer.innerText(),/ATR14:/);
+    await page.evaluate(()=>document.getElementById('lens').value='5');
+    await send(askValue);await wait(/ATR14: [1-9][0-9]*\.[0-9]{3}/);
     await page.locator('#other').evaluate(el=>el.dataset.symbol='XAU/USD');
     await page.locator('#other').click();
     await wait(tr?/RSI\/ATR örneği değişti/:/RSI\/ATR sample changed/);
