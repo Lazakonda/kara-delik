@@ -81,9 +81,15 @@ export function inspectRange(frame,selection,cadence){
 export function rulerCaption(range,t){
   const locale=t('en-US','tr-TR');
   const delta=new Intl.NumberFormat(locale,{maximumSignificantDigits:6,signDisplay:'exceptZero'}).format(range.delta);
-  const pct=Number.isFinite(range.percent)?new Intl.NumberFormat(locale,{
+  const percentFormat=new Intl.NumberFormat(locale,{
     style:'percent',signDisplay:'exceptZero',maximumFractionDigits:3
-  }).format(range.percent):'—';
+  });
+  // A sub-resolution movement is not a flat market: preserve direction without
+  // inventing display precision. The measurement itself remains unchanged.
+  const pct=Number.isFinite(range.percent)?
+    range.percent!==0&&Math.abs(range.percent)<.00001?
+      (range.percent>0?'+':'−')+'<'+new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:3}).format(.00001):
+      percentFormat.format(range.percent):'—';
   const m=range.seconds/60;
   const span=[m>=1440?Math.floor(m/1440)+t('d','g'):'',m%1440>=60?Math.floor(m%1440/60)+t('h','sa'):'',
     m%60?m%60+t('m','dk'):''].filter(Boolean).join(' ');

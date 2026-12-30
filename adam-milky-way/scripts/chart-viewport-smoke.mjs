@@ -61,7 +61,7 @@ const server=createServer(async(req,res)=>{
  body{margin:0;background:#09111c;color:#fff;font:14px system-ui}#chart.market-chart{display:block;width:100vw;height:300px}
  </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
- import {chartCandleBodyWidth,chartMarketTabTitle,marketCandleStyle,paintLiveCandlePreview} from '/inspection.js';
+ import {chartCandleBodyWidth,chartMarketTabTitle,marketCandleStyle,paintLiveCandlePreview,inspectRange,paintRuler} from '/inspection.js';
  const byId=id=>document.getElementById(id),pairWorkspace=null;
  let activeSymbol='BTC/USD',view='bars',source='Kraken',state='ready',replayEnd=null,chartOffset=0,feedWarning=false,loadedInterval=5;
  const currentSymbol=()=>[activeSymbol],currentLiveQuote=()=>null,priceText=n=>n.toLocaleString('tr-TR');
@@ -83,6 +83,16 @@ const server=createServer(async(req,res)=>{
    let pixels=0;
    for(let i=0;i<image.length;i+=4)if(image[i]===rgb[0]&&image[i+1]===rgb[1]&&image[i+2]===rgb[2]&&image[i+3]===255)pixels++;
    return {accepted,style,pixels};
+ };
+ window.rulerTinyFixture=(end,trLocale)=>{
+   const c=document.createElement('canvas');c.width=innerWidth;c.height=220;
+   const ctx=c.getContext('2d'),labels=[];
+   const fill=ctx.fillText.bind(ctx);
+   ctx.fillText=(text,x,y,maxWidth)=>{labels.push({text,x,y,maxWidth});fill(text,x,y,maxWidth)};
+   const geometry={left:12,right:c.width-12,top:10,bottom:210,min:49999.998,max:50000.002,count:2,closedCount:2,times:[1200,1500]};
+   const selection={start:{time:1200,price:50000},end:{time:1500,price:end}};
+   paintRuler(ctx,geometry,selection,inspectRange(geometry,selection,300),trLocale?(_,tr)=>tr:en=>en);
+   return labels;
  };
  window.bodyFixture=step=>{
    const c=document.createElement('canvas');c.width=120;c.height=20;
@@ -151,6 +161,12 @@ try{
   for(const slot of [8,20,36]){
    const body=await page.evaluate(x=>window.bodyFixture(x),slot);
    assert(body.w>=slot*.75&&body.w<slot);assert.equal(body.center,255);assert(body.blank<50);
+  }
+  for(const [end,expected] of [[50000.001,width<500?'+<%0,001':'+<0.001%'],[49999.999,width<500?'−<%0,001':'−<0.001%'],[50000,width<500?'%0':'0%']]){
+   const labels=await page.evaluate(([end,isTR])=>window.rulerTinyFixture(end,isTR),[end,width<500]);
+   assert.equal(labels.length,2);
+   assert.equal(labels[0].text.split('  ·  ')[1],expected);
+   assert(labels.every(label=>label.maxWidth>0&&label.x-label.maxWidth/2>=0&&label.x+label.maxWidth/2<=width));
   }
   const up=await page.evaluate(()=>window.liveCandleFixture(96,104));
   const down=await page.evaluate(()=>window.liveCandleFixture(104,96));
