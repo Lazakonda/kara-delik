@@ -46,9 +46,21 @@ export function readScenarioRequest(raw,resolve,context=false){
   // Complete positive analysis requests share the same guided chart-only path.
   // Explicit text/no-drawing limits still take precedence.
   const directAnalysis=/^(?:(?:(?:bu |su )?grafigi )?(?:bi |bir )?anali[zs] (?:et|eder misin)|(?:teknik |grafik )?anali[zs](?:i)? yap)$/;
+  // Explicit chart-focused everyday language: looking is read-only;
+  // asking for an analysis uses the existing guided path. Do not infer
+  // a chart target from a bare "look" or an unspecified object.
+  const naturalGuided=/^(?:(?:bu |su |mevcut )?grafigin analizi(?:ni)? yap|mevcut grafigi anali[zs] et|(?:bu |su |mevcut )?grafigi anali[zs] etmeni istiyorum|chart analysis)$/;
+  const naturalDraw=/^(?:(?:bu |su |mevcut )?grafigi inceleyip (?:grafige |grafikte )?ciz)$/;
+  const naturalRead=/^(?:(?:(?:bu|su|mevcut) )?(?:grafige (?:bi|bir) bak|grafigi (?:bi|bir) incele)|take a look at the chart|look at the chart without drawing)$/;
+  function naturalText(command){
+    if(naturalRead.test(command))return true;
+    const constrained=command.match(/^(.+?) (?:(?:ama|ve) )?(?:cizme|sadece yaz|islem onerme)$/);
+    return Boolean(constrained&&(directAnalysis.test(constrained[1])||naturalGuided.test(constrained[1])||naturalRead.test(constrained[1])));
+  }
+  if(naturalText(brief))return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
   if(new RegExp('^(?:cizmeden '+conversational+'|'+conversational+' ama cizme)$').test(brief))
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
-  if(directAnalysis.test(brief)||new RegExp('^'+conversational+'$').test(brief)||
+  if(directAnalysis.test(brief)||naturalGuided.test(brief)||naturalDraw.test(brief)||new RegExp('^'+conversational+'$').test(brief)||
      /^grafi(?:ge|kte) (?:bi |bir )?bakip anali[zs] et$/.test(brief)||
      /^(?:anali[zs] et(?: (?:ve )?grafikte goster)?|analy[sz]e(?: (?:it|this))?)$/.test(brief)||
      /^anali[zs] et (?:ve )?(?:(?:grafikte|grafige) )?animasyonlu ciz$/.test(brief)||
@@ -67,14 +79,26 @@ export function readScenarioRequest(raw,resolve,context=false){
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
   // Lift exact scoped phrases into the existing chart-reading grammar.
   // Keep the regular symbol resolver, period checks and chart readiness path.
-  const scopedBrief=brief.match(/^([a-z][a-z0-9]{1,11}(?:\/[a-z0-9]{2,8})?) (\d{1,4} *(?:dakikalik|dakika|dk|saatlik|saat|sa|gunluk|gun|m|h|d)|[mhd]\d{1,4}) (.+)$/);
-  if(scopedBrief){
-    const [,symbol,period,command]=scopedBrief;
-    const textOnly=briefTextOnly.test(command)||/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|cizmeden (?:(?:bi|bir) )?anali[zs] etsene|grafigi (?:(?:bi|bir) )?yorumla ama cizme|grafigi incele ve cizme)$/.test(command);
-    const guided=directAnalysis.test(command)||/^(?:anali[zs] et|(?:(?:bi|bir) )?anali[zs] et de grafige ciz|grafigi incele ve ciz)$/.test(command);
-    if(textOnly||guided){
+  const periodPrefix='(\\d{1,4} *(?:dakikalik|dakika|dk|saatlik|saat|sa|gunluk|gun|m|h|d)|[mhd]\\d{1,4})';
+  const symbolPrefix='([a-z][a-z0-9]{1,11}(?:/[a-z0-9]{2,8})?)';
+  let scopeParts=null;
+  const both=brief.match(new RegExp('^'+symbolPrefix+' '+periodPrefix+' (.+)$'));
+  if(both)scopeParts={prefix:both[1]+' '+both[2],command:both[3]};
+  else {
+    const timed=brief.match(new RegExp('^'+periodPrefix+' (.+)$'));
+    const named=brief.match(new RegExp('^'+symbolPrefix+' (.+)$'));
+    if(timed)scopeParts={prefix:timed[1],command:timed[2]};
+    // Unknown explicit pairs deserve a clarification; unknown ordinary
+    // words do not become a market switch even if followed by "analyze".
+    else if(named)scopeParts={prefix:named[1],command:named[2],named:true};
+  }
+  if(scopeParts){
+    const {prefix,command,named}=scopeParts;
+    const textOnly=briefTextOnly.test(command)||naturalText(command)||/^(?:cizmeden anali[zs] et|anali[zs] et ama cizme|cizmeden (?:(?:bi|bir) )?anali[zs] etsene|grafigi (?:(?:bi|bir) )?yorumla ama cizme|grafigi incele ve cizme)$/.test(command);
+    const guided=directAnalysis.test(command)||naturalGuided.test(command)||naturalDraw.test(command)||/^(?:anali[zs] et|(?:(?:bi|bir) )?anali[zs] et de grafige ciz|grafigi incele ve ciz)$/.test(command);
+    if((textOnly||guided)&&(!named||prefix.includes('/')||resolve(aliases[prefix]??(prefix==='xau'?'xauusd':prefix)))){
       if(/['’]/.test(raw))return null;
-      t=symbol+' '+period+(textOnly?' grafigi oku':' grafigi oku ve grafikte goster');
+      t=prefix+(textOnly?' grafigi oku':' grafigi oku ve grafikte goster');
     }
   }
   // Map specific questions to a chart-only read. The remaining symbol,

@@ -442,13 +442,13 @@ try{
   await wait(/Analiz işaretlerini kaldırdım/);
   assert.equal(await canvas.getAttribute('data-markup-count'),'0');
   console.log('Compact FX analysis labels stay after animation and clear separately at',width);
-  for(const prompt of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme']){
+  for(const prompt of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme','Grafiğe bir bak','Grafiğin analizini yap ama çizme']){
     const draws=await canvas.getAttribute('data-draws');
     await send(prompt);await wait(/BTC\/USD · 5 dk · Kapanmış mumlar/);
     assert.equal(await canvas.getAttribute('data-markup-count'),'0',prompt);
     assert.equal(await canvas.getAttribute('data-draws'),draws,prompt);
   }
-  for(const prompt of ['Bi analiz et de grafiğe çiz','Grafigi incele ve ciz']){
+  for(const prompt of ['Bi analiz et de grafiğe çiz','Grafigi incele ve ciz','Grafiğin analizini yap','Mevcut grafiği analiz et']){
     await send(prompt);await wait(/Grafikteki işaretler/i);
     assert.match(await answer.innerText(),/BTC\/USD · 5 dk/);
     assert(Number(await canvas.getAttribute('data-markup-count'))>0,prompt);
@@ -456,7 +456,7 @@ try{
   }
   const colloquialDraws=await canvas.getAttribute('data-draws');
   for(const prompt of ['Bi analiz et de grafiğe çizme','Analiz etme ama çiz',
-    'Çizmeden bi analiz etsene ve emir aç','Bi analiz et de grafiğe çiz ve emir aç']){
+    'Çizmeden bi analiz etsene ve emir aç','Bi analiz et de grafiğe çiz ve emir aç','Grafiğin analizini yap ve alarm kur','Grafiğe bir bak ve FX çiz']){
     await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
   }
   assert.equal(await canvas.getAttribute('data-draws'),colloquialDraws);
@@ -479,6 +479,17 @@ try{
       await wait(kind==='tour'?/Grafikteki işaretler/:/BTC\/USD · 15 dk · Kapanmış mumlar/);
       assert.match(await answer.innerText(),/BTC\/USD · 15 dk/,prompt);
     }
+    assert.equal(Number(await canvas.getAttribute('data-markup-count'))>0,kind==='tour',prompt);
+  }
+  for(const [prompt,initial,period,kind] of [
+    ['BTC/USD sadece analiz et','XAU/USD','5','text'],
+    ['BTC/USD analiz et','XAU/USD','5','tour'],
+    ['15 dk grafiğe bir bak','BTC/USD','15','text'],
+    ['15 dk grafiğin analizini yap','BTC/USD','15','tour'],
+  ]){
+    await page.goto(scopedUrl);await scopeChart(initial);
+    await send(prompt);await wait(kind==='tour'?/Grafikteki işaretler/:/Kapanmış mumlar/);
+    assert((await answer.innerText()).includes('BTC/USD · '+period+' dk'),prompt);
     assert.equal(Number(await canvas.getAttribute('data-markup-count'))>0,kind==='tour',prompt);
   }
   await page.goto(scopedUrl);await scopeChart('XAU/USD');
