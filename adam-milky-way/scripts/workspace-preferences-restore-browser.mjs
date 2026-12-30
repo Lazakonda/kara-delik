@@ -95,11 +95,18 @@ try{
         await status.filter({hasText:tr?/günlük kaydı/:/journal entries/}).waitFor({timeout:6000});
       };
       assert.deepEqual(await saved(),['EUR/USD','BTC/USD','XAU/USD']);
+      const malformed=Buffer.concat([file.buffer.subarray(0,-1),Buffer.from(',"fixture":"'),Buffer.from([255]),Buffer.from('"}')]);
+      await picker.setInputFiles({...file,buffer:malformed});
+      await status.filter({hasText:/UTF-8/}).waitFor({timeout:6000});
+      assert(!await dialog.isVisible(),'invalid UTF-8 must never reach the restore preview');
+      assert.deepEqual(await saved(),['EUR/USD','BTC/USD','XAU/USD'],'damaged file changes no favorites');
+      assert(!await page.getByRole('button',{name:'Import',exact:true}).isDisabled());
+
       // Cancel the ordinary native read once, then exercise the same picker again.
       await page.evaluate(()=>{
-        const native=FileReader.prototype.readAsText;
-        FileReader.prototype.readAsText=function(...args){
-          FileReader.prototype.readAsText=native;
+        const native=FileReader.prototype.readAsArrayBuffer;
+        FileReader.prototype.readAsArrayBuffer=function(...args){
+          FileReader.prototype.readAsArrayBuffer=native;
           this.addEventListener('abort',()=>document.body.dataset.fileReadAborted='yes',{once:true});
           native.apply(this,args);
           document.getElementById('drawer').dispatchEvent(new Event('journal-preview-leave'));

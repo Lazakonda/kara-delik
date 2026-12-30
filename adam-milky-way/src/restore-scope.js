@@ -26,7 +26,13 @@ export function readRestorePreview(restore,operation,timeoutMs=15000){
 
 // A preview deadline must stop the browser's read, not just ignore its result.
 export function readRestoreBackupFile(restore,file,timeoutMs=15000){
-  return readRestorePreview(restore,signal=>readLocalUtf8File(file,signal),timeoutMs);
+  return readRestorePreview(restore,async signal=>{
+    const bytes=await readLocalFileBytes(file,signal);
+    signal.throwIfAborted();
+    // Unlike readAsText, a fatal decoder cannot silently change a saved note.
+    try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+    catch{throw new Error('backup-utf8');}
+  },timeoutMs);
 }
 
 export function readLocalUtf8File(file,signal){

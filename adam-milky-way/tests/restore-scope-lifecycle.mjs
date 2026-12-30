@@ -116,7 +116,7 @@ for(const fail of [false,true]){
   let pending,abortCalls=0;
   class LocalReader {
     readyState=0;
-    readAsText(){this.readyState=1;pending=this;}
+    readAsArrayBuffer(){this.readyState=1;pending=this;}
     abort(){this.readyState=2;abortCalls++;this.onabort?.();}
     finish(result){this.readyState=2;this.result=result;this.onload?.();}
   }
@@ -138,7 +138,7 @@ for(const fail of [false,true]){
     const retry=beginJournalRestore(owner,()=>true);
     const retryRead=read(retry,file,300);
     const expected='{"note":"Türkçe ✓"}';
-    pending.finish(expected);
+    pending.finish(new TextEncoder().encode(expected).buffer);
     assert.equal(await retryRead,expected);
     assert.equal(pending.onload,null);
     retry.dispose();
@@ -148,3 +148,39 @@ for(const fail of [false,true]){
   }
 }
 console.log('Leaving or timing out a backup preview aborts the local file read; retry preserves UTF-8.');
+
+// FileReader.readAsText silently replaces invalid UTF-8; backup restoration
+// must instead refuse the raw bytes rather than change user-provided notes.
+{
+  const original=globalThis.FileReader;
+  class ByteReader {
+    readyState=0;
+    readAsText(file){this.read(file,true);}
+    readAsArrayBuffer(file){this.read(file,false);}
+    read(file,text){
+      this.readyState=1;
+      queueMicrotask(()=>{
+        this.readyState=2;
+        this.result=text?new TextDecoder().decode(file.bytes):file.bytes.buffer.slice(file.bytes.byteOffset,file.bytes.byteOffset+file.bytes.byteLength);
+        this.onload?.();
+      });
+    }
+    abort(){this.readyState=2;this.onabort?.();}
+  }
+  globalThis.FileReader=ByteReader;
+  const makeFile=bytes=>({bytes,size:bytes.byteLength});
+  const encode=new TextEncoder();
+  const restore=()=>({signal:new AbortController().signal});
+  try{
+    const corrupted=Uint8Array.from([123,34,110,111,116,101,34,58,34,255,34,125]);
+    await assert.rejects(restoreModule.readRestoreBackupFile(restore(),makeFile(corrupted)),/backup-utf8/);
+    const text='{"note":"Türkçe ✓ �"}';
+    assert.equal(await restoreModule.readRestoreBackupFile(restore(),makeFile(encode.encode(text))),text,'valid replacement character is not rejected');
+    const bom=Uint8Array.from([239,187,191,...encode.encode(text)]);
+    assert.equal(await restoreModule.readRestoreBackupFile(restore(),makeFile(bom)),text);
+  }finally{
+    if(original===undefined)delete globalThis.FileReader;
+    else globalThis.FileReader=original;
+  }
+}
+console.log('Malformed UTF-8 backup bytes are rejected; valid Turkish, BOM and literal replacement-character notes round-trip.');

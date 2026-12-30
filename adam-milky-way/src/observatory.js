@@ -121,7 +121,7 @@ import {mountScenarioTriggerMarker,mountScenarioTriggerStrip,scenarioTriggerDisp
 import {autoProfileForChart} from './auto-scan-clock.js?v=99430';
 import {mountExperiencePanel} from './experience-design.js?v=99580';
 import {runScreenshotMatch} from './screenshot-match-runner.js?v=99345';
-import {beginJournalRestore,chooseRestoreScope,createBackupImportGate,readLocalUtf8File,readRestoreBackupFile,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99876';
+import {beginJournalRestore,chooseRestoreScope,createBackupImportGate,readLocalUtf8File,readRestoreBackupFile,readRestorePreview,returnRestoreFocus} from './restore-scope.js?v=99944';
 import {pairFetchPolicy} from './pair-refresh.js?v=99337';
 import {readMotionPreference,saveMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
 import {makePortableResearch,readPortableResearch,maxPortableBytes} from './research-portable.js?v=99896';
@@ -170,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99943";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99944";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -186,7 +186,7 @@ import { readTradingStyle } from './style-study.js?v=50';
 import { compareRanges, fetchBars as fetchPublicBars, fetchOpenMarketCandle, supportsOpenMarketDisplay, validBar as validMarketBar, followScenario, reviewHorizon, reviewScenarios, scenarioFor, screenshotScenarios, structureBreaks, reviewCosts, resolveReviewHorizon, reviewHorizons, scenarioRuleVersion, legacyScenarioRuleVersion } from './market.js?v=99904';
 import { aggregateClosed } from './history.js?v=99896';
 import {readAdamArchiveCsv,checkAdamArchivePlan} from './adam-archive-csv.js?v=99878';
-import { parseCsvFile } from './csv-import.js?v=99896';
+import { parseCsvFile } from './csv-import.js?v=99944';
 import { educationFor, nyWindow } from './education.js?v=99896';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
@@ -16135,6 +16135,8 @@ const restoreTimeoutMessage=['Reading the backup took too long. Nothing was rest
   'Yedek zamanında okunamadı. Hiçbir kayıt geri yüklenmedi. Dosyayı yeniden açmayı dene.'];
 function journalRestoreError(error) {
   if(error==='journal-changed')return journalChangedMessage;
+  if(error==='backup-utf8')return ['This backup contains invalid UTF-8. Nothing was restored. Use the original JSON export.',
+    'Yedek geçersiz UTF-8 içeriyor. Hiçbir kayıt geri yüklenmedi. Orijinal JSON yedeğini kullan.'];
   if (error === 'size') return ['Choose a JSON backup under 2 MB.', '2 MB altında bir JSON yedeği seç.'];
   if (error === 'capacity') return ['The restored journal would be too large. Nothing was changed.',
     'Geri yüklenen günlük sınırı aşacaktı. Hiçbir kayıt değiştirilmedi.'];
@@ -16437,7 +16439,10 @@ function installWorkspaceBackup(controls,imports) {
       renderJournal();
     } catch(error) {
       if(!confirmed&&!restore.current())return;
-      setJournalBackupStatus(!confirmed&&error?.name==='TimeoutError'?restoreTimeoutMessage:error.message==='archive-row'&&error.reason==='full-second' ?
+      setJournalBackupStatus(!confirmed&&error?.name==='TimeoutError'?restoreTimeoutMessage:error.message==='backup-utf8'?
+        ['This backup contains invalid UTF-8. Nothing was restored. Use the original JSON export.',
+          'Yedek geçersiz UTF-8 içeriyor. Hiçbir kayıt geri yüklenmedi. Orijinal JSON yedeğini kullan.']:
+        error.message==='archive-row'&&error.reason==='full-second' ?
         ['Archive '+error.archiveNumber+', candle '+error.rowNumber+' has a fractional timestamp. Use whole Unix seconds. Nothing was restored.',
           'Arşiv '+error.archiveNumber+', mum '+error.rowNumber+' zamanı kesirli saniye içeriyor. Tam Unix saniyesi kullan. Hiçbir kayıt geri yüklenmedi.'] :
         error.message==='archive-row'&&error.reason==='interval-grid'?

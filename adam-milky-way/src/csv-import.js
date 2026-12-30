@@ -1,4 +1,4 @@
-import {readLocalFileBytes} from './restore-scope.js?v=99876';
+import {readLocalFileBytes} from './restore-scope.js?v=99944';
 import {readAdamCsvIdentity} from './adam-csv-identity.js?v=99646';
 import {withinRequestBudget} from './request-budget.js?v=99188';
 import { csvHasBrokerDates, readCsvBytes } from './csv-input.js?v=50';
@@ -29,7 +29,7 @@ export async function parseCsvFile(file, interval, inputs, archive, signal, expe
   });
   signal?.throwIfAborted();
   let worker;
-  try { worker = new Worker(new URL('./csv-worker.js?v=99896', import.meta.url), { type:'module' }); }
+  try { worker = new Worker(new URL('./csv-worker.js?v=99944', import.meta.url), { type:'module' }); }
   catch { return parseImportedCsv(buffer, interval, inputs, archive, expectedSymbol); }
   return new Promise((resolve,reject) => {
     let settled=false;
