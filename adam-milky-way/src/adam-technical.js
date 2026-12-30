@@ -236,6 +236,23 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
     notes.push(note(value));
   };
   const {rsi,atr,macd,signal,hist,ema20,ema50}=values;
+  // A single indicator question should not require opening Details. Preserve
+  // narrow differences if the normal market tick formatting merges levels.
+  const single=request.keys.length===1;
+  const closeStamp=()=>phrase('Candle closed: ','Mum kapanışı: ')+timeLabel(last[0]+cadence);
+  const distinctValues=(xs,format)=>{
+    const labels=xs.map(v=>format(v));
+    if(new Set(labels).size===new Set(xs).size)return labels;
+    const precise=new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumSignificantDigits:17});
+    return xs.map(v=>precise.format(v));
+  };
+  const bandsText=(lower,mid,upper)=>{
+    const levels=[lower.at(-1),mid.at(-1),upper.at(-1)];
+    if(!levels.every(Number.isFinite))return '';
+    const [lo,avg,hi]=distinctValues(levels,priceText);
+    return '\n'+phrase('Lower: ','Alt: ')+lo+phrase(' · Middle: ',' · Orta: ')+avg+
+      phrase(' · Upper: ',' · Üst: ')+hi+'\n'+closeStamp();
+  };
   const macdRelation=v=>v>0?phrase('line above signal','çizgi sinyalin üstünde'):
     v<0?phrase('line below signal','çizgi sinyalin altında'):phrase('line equals signal','çizgi sinyale eşit');
   for(const key of request.keys){
@@ -300,6 +317,16 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
     if(key==='macd'){
       add('MACD',hist,x=>concise(x)+' · '+macdRelation(x),
         ()=>phrase('Histogram (12, 26, 9). Line / signal ','Histogram (12, 26, 9). Çizgi / sinyal ')+concise(macd.at(-1))+' / '+concise(signal.at(-1)),hist,0);
+      if(single){
+        if(![macd.at(-1),signal.at(-1),hist.at(-1)].every(Number.isFinite)){
+          const reason=count<34?phrase('Consecutive closes needed: 34 · available: ','Gereken ardışık kapanış: 34 · mevcut: ')+count:
+            phrase('I could not verify all three values.','Üç değeri de doğrulayamadım.');
+          return {text:'MACD · '+reason,details:span};
+        }
+        const [line,sig]=distinctValues([macd.at(-1),signal.at(-1)],concise);
+        rows[rows.length-1]='MACD (12, 26, 9)\n'+phrase('Line: ','Çizgi: ')+line+phrase(' · Signal: ',' · Sinyal: ')+sig+
+          '\nHistogram: '+concise(hist.at(-1))+' · '+macdRelation(hist.at(-1))+'\n'+closeStamp();
+      }
     }
     if(key==='trend'){
       const diff=ema50.map((y,i)=>y===null?null:ema20[i]-y);
@@ -318,7 +345,7 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
           Number.isFinite(upper.at(-1))&&upper.at(-1)===lower.at(-1)?
             phrase('The bands coincide. %B is undefined.','Bantlar çakışıyor. %B tanımsız.'):
             phrase('The band width could not be verified.','Bant genişliği doğrulanamadı.');
-        if(request.keys.length===1)return {text:label+' · '+reason,details:span};
+        if(single)return {text:label+' · '+reason+bandsText(lower,mid,upper),details:span};
         (count<period?missing:notices).push(label+' · '+reason);continue;
       }
       const paired=Number.isFinite(percent.at(-2));
@@ -327,6 +354,7 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
         ()=>phrase('Lower / middle / upper, ±2σ ','Alt / orta / üst, ±2σ ')+[lower,mid,upper].map(s=>priceText(s.at(-1))).join(' / ')+
           (paired?phrase('. The plot uses consecutive %B × 100 readings.','. Grafik ardışık %B × 100 değerlerini gösterir.'):
             phrase('. A line needs two consecutive readings.','. Çizgi için iki ardışık ölçüm gerekir.')),percent,50);
+      if(single)rows[rows.length-1]+=bandsText(lower,mid,upper);
     }
   }
   if(!rows.length)return notices.length?{text:notices.join('\n'),details:span}:unavailable;

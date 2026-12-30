@@ -116,9 +116,13 @@ document.querySelector('form').onsubmit=e=>{
  const input=adamChatPhrase(byId('message').value);
  if(readIndicatorDialogue(input,true)||readWorkspaceAction(correctChartText(input)))throw Error('preempted: '+input);
  const dialogue=readAdamDialogue(input);
- if(dialogue.steps?.at(-1)?.kind!=='technical')throw Error('wrong route: '+input);
+ if(dialogue.issue==='preserve'&&!dialogue.steps&&!dialogue.action){
+   runAdamDialogue(dialogue);return;
+ }
+ if(dialogue.steps?.length!==1||dialogue.target||dialogue.steps[0]?.kind!=='technical')throw Error('wrong route: '+input);
  runAdamDialogue(dialogue);
 };
+function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
 window.otherTab=()=>{tab++;renderChartAnswer();};
 window.enableDmi=()=>{
  bars.forEach((b,i)=>b.splice(1,4,100+i,102+i,99+i,101+i));
@@ -319,6 +323,30 @@ try{
   await page.evaluate(()=>window.otherTab());
   assert.match(await answerText(),/Grafik değişti/);
   assert.equal(await panel.isHidden(),true);
+  await page.evaluate(()=>window.averageSample(120,.02));
+  for(const q of ['Bollinger 20 değerini göster','BB 20 değeri kaç?','Bollinger bantlarının değeri ne?',
+    'BB üst bant kaç?','Bollinger alt bandı kaç?','Read Bollinger Bands 20','tekrar hesapla']){
+    await ask(q);
+    assert.match(await answerText(),/Alt: .+Orta: .+Üst: .+/);
+    assert.match(await answerText(),/Mum kapanışı: 208800/);
+    assert.equal(await panel.isHidden(),true); // One valid %B after a flat interval.
+  }
+  for(const q of ['MACD değerini göster','MACD değerlerini söyle','MACD sinyal çizgisi kaç?',
+    'MACD histogramı kaç?','Read MACD','Show MACD','What is the MACD value?','tekrar hesapla']){
+    await ask(q);
+    assert.match(await answerText(),/Çizgi: .+Sinyal: .+/);
+    assert.match(await answerText(),/Histogram: .+/);
+    assert.match(await answerText(),/Mum kapanışı: 208800/);
+    assert.equal(await panel.isVisible(),true);
+    assert.match(await slider.getAttribute('aria-valuetext'),/MACD Δ.*10:00 UTC/);
+  }
+  await page.evaluate(()=>window.otherTab());
+  assert.match(await answerText(),/Grafik değişti/);assert.equal(await panel.isHidden(),true);
+  for(const q of ['“Bollinger 20 çiz”',"'Bollinger çiz'",'“BB 20 kapat”','Bollinger 20 çiz?','BB 20 kapat?']){
+    await ask(q);
+    assert.match(await answerText(),/Grafiği değiştirmedim/);
+    assert.equal(await panel.isHidden(),true);
+  }
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Forward drawing: real legacy/ADAM 5 submit routing, guided callbacks, and progressive canvas pixels at 320/390/1440.');

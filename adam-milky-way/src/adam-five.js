@@ -90,10 +90,39 @@ function parseEdit(t){
   return edits;
 }
 
+// Value questions are complete, read-only requests. Never reinterpret an
+// unrecognised instrument, clause or parameter as a partial layer edit.
+function readStudyNumbers(raw,normalized){
+  if(!/^[\p{L}\p{M}0-9 \t]+[.!?]?$/u.test(raw.trim()))return null;
+  const q=clean(normalized).replace(/^(?:(?:peki|guncel|son|please) )+/,'');
+  if(/^what (?:is|are) (?:the )?(?:macd|bollinger bands?|bb)$/.test(q))return null;
+  const macd=/^macd (?:deger(?:i|ini|leri|lerini)|sinyal(?: cizgisi)?|histogram(?:i)?|cizgisi)(?: (?:kac|ne|nedir|oku|soyle|goster|ver|hesapla))?$/.test(q)||
+    /^(?:show|read|what is|what are) (?:the )?(?:current )?macd(?: values?| signal(?: line)?| histogram| line)?$/.test(q);
+  if(macd)return {kind:'technical',keys:['macd'],periods:{}};
+  const bb=/^(?:bollinger|bb)(?: (?:bantlari(?:nin)?|bandi(?:nin)?))?(?: ?(\d+))? (?:(?:(?:ust|orta|alt) (?:bant|bandi(?:nin)?)(?: degeri)?)|deger(?:i|ini|leri|lerini))(?: (?:kac|ne|nedir|oku|soyle|goster|ver|hesapla))?$/.exec(q)||
+    /^(?:show|read|what is|what are) (?:the )?(?:(?:upper|middle|lower) )?(?:bollinger(?: bands?)?|bb)(?: ?(\d+))?(?: values?)?$/.exec(q);
+  if(!bb)return null;
+  if(bb[1]&&!valid(Number(bb[1])))return invalid;
+  return {kind:'technical',keys:['bb'],periods:bb[1]?{bb:Number(bb[1])}:{}};
+}
+
 // This extension accepts a closed grammar. Unknown clauses never become partial edits.
 export function readFive(raw,{resolveMarket,previous,canUndo=false}={}){
   if(typeof raw!=='string'||raw.length>560)return null;
   const normalized=normalizeAdam(raw);
+  const namesBand=/\b(?:bb|bollinger|bolinger|macd)(?=\d|\b)/.test(normalized);
+  const previousBand=previous?.kind==='technical'&&previous.keys?.length===1&&previous.keys[0]==='bb'&&
+    /^(?:bunu|onu)(?: grafikte| grafige)? (?:ciz|ekle|kur)$/.test(clean(normalized));
+  if(namesBand||previousBand){
+    // Preserve grammatical suffixes such as 20’yi but never a quoted command.
+    const literal=raw.replace(/(\d)['’](?=(?:yi|i|ni|u|yu|nu)\s)/giu,'$1 ');
+    if(/["'“”‘’«»\x60\n\r]/.test(literal))return {issue:'preserve'};
+    const numbers=namesBand?readStudyNumbers(raw,normalized):null;
+    if(numbers)return numbers.issue?numbers:{steps:[numbers]};
+    if(raw.includes('?')&&!/ (?:misin|musun|misiniz|musunuz)$/.test(normalized)&&
+      (previousBand||/\b(?:ciz|ac|kapat|ekle|kur|sil|goster|kaldir|gizle|yansit|add|draw|remove|hide)\b/.test(normalized)))
+      return {issue:'preserve'};
+  }
   // This is a session reading, not a configurable moving average or VP.
   // Reject compounds before any layer edits, never strip an anchor or period.
   if(/\bvwap\b|\bhacim agirlikli ortalama fiyat\b|\bvolume weighted average price\b/.test(normalized)){

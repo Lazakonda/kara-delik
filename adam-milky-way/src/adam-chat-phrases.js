@@ -42,6 +42,8 @@ const suffix=/^(\d{1,4}) *(dk|dakika|sa|saat|gun)(?:lik|luk|ya|ye|e)?$/;
 
 export function adamChatPhrase(raw){
   if(typeof raw!=='string'||raw.length>165||/["“”‘«»™;\n\r:+=<>%\x60]|[\-−]\s*\d|\d[,.]\d/.test(raw))return raw;
+  // Do not discard the outer apostrophes of a quoted study command.
+  if(/['’]/.test(raw)&&/\b(?:bol{1,2}inger|bb|macd)(?=\d|\b)/.test(fold(raw)))return raw;
   let t=fold(raw.trim()).replace(/[’']/g,' ').replace(/[.?!]+$/,'').replace(/\s+/g,' ').trim()
     .replace(/^(?:(?:hey adam|adam|lutfen|benim icin|rica etsem|bir zahmet|simdi|bana) *,? +)+/,'')
     .replace(/ (?:lutfen|rica etsem|bakalim)$/,'').replace(/^(?:grafkte|gafikte|grafigte) /,'grafikte ');
