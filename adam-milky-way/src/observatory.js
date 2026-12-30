@@ -170,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99953";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99954";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -16270,10 +16270,20 @@ function restoreWorkspacePreferences(preferences,favoritePreview) {
       const list=JSON.parse(raw.favorites);
       if(Array.isArray(list)&&list.every(knownWorkspaceSymbol))favorites=list;
     } catch {}
-    let selected=preferences;
-    if(preferences.favorites&&favoritePreview!==undefined&&favoritePreview?.raw!==raw.favorites){
+    let selected={...preferences};
+    // A failed local save can leave an explicit choice in this tab only.
+    // Restore must not replace it just because the persisted key is absent.
+    for(const name of Object.keys(keys)){
+      const key=keys[name];
+      if(!Object.hasOwn(selected,name))continue;
+      if(!workspacePreferenceWriteFailures?.has(key)&&
+        !(name==='chartDisplay'&&['height','wide'].some(field=>workspacePreferenceWriteFailures?.has(key+':'+field))))continue;
+      delete selected[name];
+      summary.sessionKept=(summary.sessionKept??0)+1;
+    }
+    if(selected.favorites&&favoritePreview!==undefined&&favoritePreview?.raw!==raw.favorites){
       // A stale additive restore would silently undo a newer removal in another tab.
-      selected={...preferences};delete selected.favorites;
+      delete selected.favorites;
       summary.favoritesChanged=true;
       if(favorites!==null&&localStorage.getItem(watchKey)===raw.favorites){
         watchlist=favorites;
@@ -16283,7 +16293,7 @@ function restoreWorkspacePreferences(preferences,favoritePreview) {
     const {patch,skipped}=planWorkspacePreferencesRestore(selected,{
       favorites,hasFavorites:raw.favorites!==null,hasLanguage:raw.language!==null,hasChartDisplay:raw.chartDisplay!==null,hasReviewSettings:raw.reviewSettings!==null,
     },knownWorkspaceSymbol);
-    summary.kept=skipped.length;
+    summary.kept=skipped.length+(summary.sessionKept??0);
     for(const [name,value] of Object.entries(patch)){
       try {
         if(localStorage.getItem(keys[name])!==raw[name]){
@@ -16432,6 +16442,8 @@ function installWorkspaceBackup(controls,imports) {
       const settings=restoreWorkspacePreferences(preferences,favoritePreview);
       const enSettings=preferences?' Preferences: '+settings.applied+' applied, '+settings.kept+' kept, '+settings.failed+' failed.':'';
       const trSettings=preferences?' Ayarlar: '+settings.applied+' uygulandı, '+settings.kept+' korundu, '+settings.failed+' kaydedilemedi.':'';
+      const enSession=settings.sessionKept?' Unsaved local preferences kept ('+settings.sessionKept+'). Save them before trying to restore those sections.':'';
+      const trSession=settings.sessionKept?' Kaydedilmemiş yerel tercihler korundu ('+settings.sessionKept+'). Bu bölümleri yüklemeden önce tercihleri kaydet.':'';
       const enFavorite=settings.favoritesChanged?' Favorites changed after preview. No favorites were restored; reopen the backup to review.':'';
       const trFavorite=settings.favoritesChanged?' Favoriler önizlemeden sonra değişti; favoriler geri yüklenmedi. Yeniden incelemek için yedeği tekrar aç.':'';
       const watch=tradeWatch?tradeDesk.restoreWatch(tradeWatch.filter(row=>instrumentsByName.has(row.plan.symbol)),watchPreview):null;
@@ -16439,8 +16451,8 @@ function installWorkspaceBackup(controls,imports) {
       const enWatch=watch?.changed?' Watch list changed after preview or could not be verified. No scenarios were restored; reopen the backup to review.':watch?' Watching: '+watch.added+' added, '+watch.kept+' kept, '+watch.full+' skipped (list full), '+missing+' unknown markets, '+watch.session+' session only.':'';
       const trWatch=watch?.changed?' Takip listesi önizlemeden sonra değişti ya da doğrulanamadı. Senaryolar geri yüklenmedi; yeniden incelemek için yedeği tekrar aç.':watch?' Takiptekiler: '+watch.added+' eklendi, '+watch.kept+' korundu, '+watch.full+' atlandı (liste dolu), '+missing+' bilinmeyen piyasa, '+watch.session+' yalnız bu oturumda.':'';
       setJournalBackupStatus([
-        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.' + enSettings + enFavorite + enWatch,
-        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.' + trSettings + trFavorite + trWatch,
+        archive.added + ' candles, ' + plan.merged.added + ' journal entries and ' + plan.paper.added + ' paper decisions added; ' + conflicts + ' conflicts kept as-is.' + enSettings + enSession + enFavorite + enWatch,
+        archive.added + ' mum, ' + plan.merged.added + ' günlük kaydı ve ' + plan.paper.added + ' deneme kararı eklendi; ' + conflicts + ' çakışmada mevcut kayıt korundu.' + trSettings + trSession + trFavorite + trWatch,
       ]);
       renderJournal();
     } catch(error) {

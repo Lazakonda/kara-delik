@@ -14,7 +14,7 @@ function code(start,end){
 const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <details id="drawer" open><summary>Journal</summary><div id="controls"></div></details>
 <button id="pin-symbol">Toggle gold favorite</button><button id="language">Toggle language</button>
-<output id="status"></output><output id="favorites"></output>
+<output id="status"></output><output id="favorites"></output><output id="current-language"></output>
 <script type="module">
 import {makeWorkspaceBackup, parseWorkspaceBackup, maxWorkspaceBackupBytes, planWorkspacePreferencesRestore} from '/src/workspace-backup.js';
 import {beginJournalRestore, readRestoreBackupFile, readRestorePreview, chooseRestoreScope, returnRestoreFocus, createBackupImportGate} from '/src/restore-scope.js';
@@ -26,7 +26,7 @@ const watchKey='adam-milky-way-watchlist-v1',chartDisplayKey='adam-chart-display
 let language=tr?1:0,chartHeight=null,wideChart=false;
 let watchlist=JSON.parse(localStorage.getItem(watchKey)??'["XAU/USD","EUR/USD","BTC/USD"]');
 const renderSymbols=()=>byId('favorites').textContent=watchlist.join(', ');
-const refreshLabels=renderSymbols,renderChartDisplay=()=>{},applyReviewPreferences=()=>{};
+const refreshLabels=()=>{renderSymbols();byId('current-language').textContent=language?'tr':'en';},renderChartDisplay=()=>{},applyReviewPreferences=()=>{};
 const defaultWorkspaceFavorites=['XAU/USD','EUR/USD','BTC/USD'],updateWorkspaceShortcuts={};
 const currentSymbol=()=>['XAU/USD'],knownWorkspaceSymbol=name=>['XAU/USD','EUR/USD','BTC/USD','ETH/USD'].includes(name);
 const drawer=byId('drawer'),activeDrawer='journal',archives=new Map(),journal=[],journalPaperOutcomes={},backedUpPaperDecisions=[];
@@ -129,6 +129,26 @@ try{
       assert.deepEqual(await saved(),['EUR/USD','BTC/USD','XAU/USD','ETH/USD']);
       assert.doesNotMatch(await status.textContent(),tr?/Favoriler önizlemeden sonra değişti/:/Favorites changed after preview/);
       assert.equal(await page.evaluate(()=>localStorage.getItem('adam-language')),tr?'en':'tr');
+      // A failed native language toggle leaves a current-session preference.
+      // Import can still apply a different setting without overwriting it.
+      await page.evaluate(()=>{
+        localStorage.removeItem('adam-language');
+        const original=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(key,value){
+          if(key==='adam-language'){Storage.prototype.setItem=original;throw new DOMException('fixture blocked','QuotaExceededError');}
+          return original.call(this,key,value);
+        };
+      });
+      await page.getByRole('button',{name:'Toggle language'}).click();
+      assert.equal(await page.locator('#current-language').textContent(),tr?'en':'tr');
+      await picker.setInputFiles({...file,buffer:Buffer.from(JSON.stringify(
+        makeWorkspaceBackup(makeJournalBackup([],{}),[],undefined,{language:tr?'tr':'en',chartDisplay:{height:430,wide:true}})))});
+      await dialog.waitFor({timeout:6000});
+      await restore();
+      assert.equal(await page.locator('#current-language').textContent(),tr?'en':'tr');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('adam-language')),null);
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('adam-chart-display-v1'))),{height:430,wide:true});
+      assert.match(await status.textContent(),tr?/Kaydedilmemiş yerel tercihler korundu/:/Unsaved local preferences kept/);
       await page.goto('http://127.0.0.1:'+server.address().port+'/resume?lang='+(tr?'tr':'en'));
       await page.locator('body[data-ready=yes]').waitFor();
       for(const [interval,label] of [['480',tr?'8 sa':'8 h'],['1440',tr?'1 gün':'1 day']]){
