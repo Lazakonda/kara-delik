@@ -74,6 +74,38 @@ export function studyValues(data,period=14){
   return {rsi,atr,macd,signal,hist,prices,ema20:ema(prices,20),ema50:ema(prices,50)};
 }
 
+// Input is the consecutive, closed OHLC tail only. Work back from the last
+// candle: 60 paired plot points require 64 raw values, regardless of history.
+function stochasticPairs(data,period){
+  const raw=[],k=[],d=[];
+  for(let i=data.length-1;i>=period-1&&raw.length<64;i--){
+    let high=-Infinity,low=Infinity;
+    for(let j=i-period+1;j<=i;j++){
+      high=Math.max(high,data[j][2]);low=Math.min(low,data[j][3]);
+    }
+    // Undefined range resets both smoothing windows. Never collapse time
+    // by joining points across an invalid observation.
+    if(!(high>low))break;
+    raw.push((data[i][4]-low)/(high-low)*100);
+  }
+  raw.reverse();
+  const mean3=(a,i)=>(a[i]+a[i-1]+a[i-2])/3;
+  for(let i=2;i<raw.length;i++)k.push(mean3(raw,i));
+  for(let i=2;i<k.length;i++)d.push(mean3(k,i));
+  return {points:k.slice(2),companion:d};
+}
+
+function stochasticCross(k,d,phrase){
+  if(k.length<2)return phrase('One close only; cross unknown.','Tek kapanış var, kesişim belirlenemedi.');
+  // A tie, including a difference not visible at display precision, is not
+  // enough evidence for a switch from one side to the other.
+  const side=i=>Math.sign(Number(k.at(i).toFixed(2))-Number(d.at(i).toFixed(2)));
+  const before=side(-2),after=side(-1);
+  if(before*after!==-1)return phrase('No clear cross at the last close.','Son kapanışta net kesişim yok.');
+  return after>0?phrase('%K crossed above %D at the last close.','Son kapanışta %K, %D’nin üstüne geçti.'):
+    phrase('%K crossed below %D at the last close.','Son kapanışta %K, %D’nin altına geçti.');
+}
+
 export function streakEvidence(data,{length,side,after}){
   if(!Number.isInteger(length)||length<1||length>10||![1,-1].includes(side)||![1,-1].includes(after))return null;
   let matches=0,hits=0,flat=0,run=0;
@@ -124,6 +156,26 @@ export function technicalReport(bars,request,{now,cadence,scope,phrase,priceText
   const {rsi,atr,macd,signal,hist,ema20,ema50,prices}=values;
   const direction=v=>v>0?phrase('above','üstünde'):v<0?phrase('below','altında'):phrase('equal','eşit');
   for(const key of request.keys){
+    if(key==='stoch'){
+      const period=periods.stoch??14;
+      if(!isPeriod(period))return unavailable;
+      const label='Stoch '+period+' / 3 / 3';
+      const {points,companion}=stochasticPairs(data,period);
+      if(!points.length){
+        const reason=count<period+4?
+          phrase('Consecutive closes needed: ','Gereken ardışık kapanış: ')+(period+4)+' · '+phrase('available: ','mevcut: ')+count:
+          phrase('No high-low range in a required window.','Gerekli pencerelerden birinde fiyat aralığı sıfır.');
+        if(request.keys.length===1)return {text:label+' · '+reason};
+        missing.push(label+' · '+reason);continue;
+      }
+      const k=points.at(-1),d=companion.at(-1);
+      const row=label+'\n%K '+k.toFixed(2)+'  ·  %D '+d.toFixed(2);
+      rows.push(row+'\n'+stochasticCross(points,companion,phrase));
+      if(points.length>=2)studies.push({label,points,companion,row,cadence,until:last[0]+cadence});
+      notes.push(phrase('Close within the '+period+'-candle high-low range. %K averages 3 readings, %D averages 3 %K values. %K solid, %D dashed. 20 and 80 are guides, not signals.',
+        'Kapanışın son '+period+' mumun fiyat aralığındaki yeri. %K son 3 ölçümün, %D son 3 %K değerinin ortalaması. %K düz, %D kesikli. 20 ve 80 referans çizgileridir, sinyal değildir.'));
+      if(points.length===1)notes.push(phrase('One pair only. The plot needs two.','Tek değer çifti var. Çizim için ikinci çift gerekiyor.'));
+    }
     if(key==='rsi'){
       add('RSI '+(periods.rsi??14),rsi,x=>x.toFixed(1)+' · '+(x>=70?phrase('upper zone','üst bölge'):
         x<=30?phrase('lower zone','alt bölge'):phrase('middle zone','orta bölge')),

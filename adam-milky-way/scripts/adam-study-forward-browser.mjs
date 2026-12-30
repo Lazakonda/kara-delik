@@ -66,8 +66,60 @@ window.fixture={
 };
 document.body.dataset.ready='yes';
 </script>`;
+
+// Real command interpreter and snapshot rendering with deterministic closed bars.
+// Keep the fixture independent of the previous guided-drawing scene.
+const css=await readFile('src/observatory.css','utf8');
+const studyStyle=css.slice(css.indexOf(':root.mw-focus #terminal #chart-reading-dock .adam-five-plot[hidden]'),css.indexOf('@keyframes adam-five-in'));
+assert(studyStyle.includes('.adam-five-tabs'));
+const technicalHtml=`<!doctype html><html class=mw-focus><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<style>body{background:#161719;color:#eef1f5}${studyStyle}</style>
+<body id=terminal><main class=workbench-shell><section id=chart-reading-dock>
+<form><label>ADAM <input id=message></label><button>Sor</button></form>
+<p id=question-answer role=status></p>
+</section></main>
+<script type=module>
+import {readFive} from '/src/adam-five.js';
+import {adamChatPhrase} from '/src/adam-chat-phrases.js';
+import {readIndicatorDialogue} from '/src/adam-indicator-dialogue.js';
+import {readWorkspaceAction} from '/src/adam-local.js';
+import {normalizeAdam} from '/src/adam-conversation.js';
+import {interpretDialogue,correctChartText} from '/src/adam-dialogue.js';
+import {technicalReport,closedTail} from '/src/adam-technical.js';
+import {mountStudyView} from '/src/adam-study-view.js';
+const phrase=(en,tr)=>tr,priceText=String,timeLabel=String;
+const byId=id=>id==='lens'?{value:'5'}:document.getElementById(id);
+const studyView=mountStudyView({doc:document,phrase});
+byId('chart-reading-dock').append(studyView.panel);
+const chartReadingDock={showStudies:studyView.show,isOpen:()=>true},currentSymbol=()=>['BTC/USD'];
+const layerSnapshot=()=>({key:'BTC'}),guided={get:()=>null},guidedIdentity=()=>"test",layerMostRecent=false;
+const readAdamPeriodSwitch=()=>null,readAdamMarketSwitch=()=>null;
+const loadedInterval='5',view='bars',state='ready',marketRevision=1,chartBroker='',feedWarning='';
+const source='Kraken',replayEnd=null,chartOffset=0,pairWorkspace={isOpen:()=>false};
+let chartQuestion=null,tab=1;
+const chartTabOwner=()=>'BTC/USD',chartTabs={list:()=>[{id:tab,active:true}]};
+const bars=Array.from({length:120},(_,i)=>[(i+1)*300,50,100,10,55+40*Math.sin(i*.3)]);
+const visibleCandleEnd=()=>bars.length;
+${take('function adamLayerOwner(){','function activeAdamLayerControl(')}
+${take('function adamStudyScope(){','function runAdamReadOnlyStudy(')}
+${take('function adamAverageKey(){','function drawAdamAverage(')}
+${take('function adamChainProof(){','function adamDataTimingScope(')}
+${take('function runAdamDialogue(','// The study owns one transient canvas layer.')}
+${take('function renderChartAnswer(', '  if(chartQuestion.removeDrawing){')}}
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault();
+ const input=adamChatPhrase(byId('message').value);
+ if(readIndicatorDialogue(input,true)||readWorkspaceAction(correctChartText(input)))throw Error('preempted: '+input);
+ const dialogue=readAdamDialogue(input);
+ if(dialogue.steps?.at(-1)?.kind!=='technical')throw Error('wrong route: '+input);
+ runAdamDialogue(dialogue);
+};
+window.otherTab=()=>{tab++;renderChartAnswer();};
+document.body.dataset.ready='yes';
+</script>`;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://fixture').pathname;
+ if(path==='/technical')return res.setHeader('content-type','text/html; charset=utf8').end(technicalHtml);
  if(path==='/')return res.setHeader('content-type','text/html; charset=utf8').end(html);
  if(!/^\/src\/[a-z0-9.-]+\.js$/.test(path))return res.writeHead(404).end();
  try{return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));}
@@ -112,6 +164,29 @@ try{
   await ask('grafikte çiz');
   assert.match(await page.locator('#answer').textContent(),/İşareti teyit edemedim/);
   assert.equal((await page.evaluate(()=>window.fixture.state())).frames,false);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/technical');
+  await page.locator('body[data-ready=yes]').waitFor();
+  const panel=page.locator('.adam-five-plot'),slider=page.getByRole('slider');
+  const curves=panel.locator('polyline[points]');
+  await ask('Stokastik çiz');
+  assert.match(await page.locator('#question-answer').textContent(),/Stoch 14.*\n%K [0-9.]+ +· +%D [0-9.]+/);
+  assert.equal(await curves.count(),2);
+  assert.deepEqual(await panel.locator('svg text').allTextContents(),['20','80']);
+  assert.deepEqual(await curves.evaluateAll(lines=>lines.map(line=>line.points.length)),[60,60]);
+  assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  assert.match(await slider.getAttribute('aria-valuetext'),/%K .+%D .+10:05 UTC/);
+  await slider.press('ArrowLeft');
+  assert.match(await slider.getAttribute('aria-valuetext'),/%K .+%D .+10:00 UTC/);
+  await ask('RSI ve Stokastik oku');
+  assert.equal(await curves.count(),1);assert.equal(await panel.locator('svg text').count(),0);
+  await panel.getByRole('button',{name:/Stoch 14/}).click();
+  assert.equal(await curves.count(),2);
+  await page.evaluate(()=>window.otherTab());
+  assert.equal(await panel.isHidden(),true);assert.match(await page.locator('#question-answer').textContent(),/Grafik değişti/);
+  await ask('Show stochastic 9');
+  assert.match(await slider.getAttribute('aria-label'),/Stoch 9 /);
+  await ask('Teknik özet ver');
+  assert.equal(await panel.getByRole('button').count(),5);assert.equal(await curves.count(),1);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Forward drawing: real legacy/ADAM 5 submit routing, guided callbacks, and progressive canvas pixels at 320/390/1440.');

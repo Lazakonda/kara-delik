@@ -52,7 +52,7 @@ import {isAdamAlertConfirmation,isAdamAlertRemoval,confirmAdamAlert} from './ada
 import {readScopedAdamAlertDraft,readAdamAlertModeReply,finishAdamAlertMode,evaluateAdamAlertDraft,formatAdamAlertDraft} from './adam-alert-preview.js?v=99519';
 import {isAdamAlertStatus,formatAdamAlertStatus} from './adam-alert-status.js?v=99512';
 import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './adam-sma-cross-reading.js?v=99907';
-import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99970';
+import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99973';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99762';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
 import {readAdamLayerCommand,readLiquidityLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99965';
@@ -100,7 +100,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99947';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99973';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99972";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99973";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -193,8 +193,8 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
 import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99898';
-import {readFive} from './adam-five.js?v=99895';
-import {technicalReport,bandSeries,closedTail} from './adam-technical.js?v=99895';
+import {readFive} from './adam-five.js?v=99973';
+import {technicalReport,bandSeries,closedTail} from './adam-technical.js?v=99973';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99895';
 import {mountImageRoute} from './adam-image-route.js?v=99861';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99840';
@@ -6232,8 +6232,8 @@ function applyAdamRequest(action,actionReceipt=''){
   }
   if(kind==='fiveHelp'){
     replyAdam(phrase('ADAM 5.0 · Try one of these requests','Şunları yazabilirsin')+'\n'+
-      phrase('Technical snapshot\nDraw Bollinger 20\nFVG add then Fibonacci hide\nList active indicators',
-        'FX çiz · FX ara kanal çiz · FX geri test · FX mesafe · FX nasıl hesaplandı? · FX sil\nTeknik özet ver\nBollinger 20 çiz\nFVG aç, Fibonacci kapat\nHangi göstergeler açık?'),
+      phrase('Technical snapshot\nShow Stochastic\nDraw Bollinger 20\nFVG add then Fibonacci hide\nList active indicators',
+        'FX çiz · FX ara kanal çiz · FX geri test · FX mesafe · FX nasıl hesaplandı? · FX sil\nTeknik özet ver\nStokastik çiz\nBollinger 20 çiz\nFVG aç, Fibonacci kapat\nHangi göstergeler açık?'),
       phrase('Add an EMA or SMA and ask to backtest it. No orders are sent.',
         '“EMA 9 ve 21 kur, FVG aç ve bunu test et” ile ortalama kesişimlerini sına.\n“3 kırmızı mumdan sonra ne sıklıkla yeşil kapanır?” ile geçmişi sorgula.\n“Geri al” son gösterge grubunu geri yükler.'));
     return;
@@ -10424,6 +10424,8 @@ function runAdamDialogue(dialogue){
       mix:phrase('I could not combine those changes. Try one custom study plus named layers.',
         'Değişiklikleri birleştiremedim. Bir özel gösterge ve istediğin hazır katmanları seç.'),
       streak:phrase('Use a run of 1–10 candles.','1 ile 10 arasında bir mum sayısı seç.'),
+      stochRsi:phrase('Stoch RSI differs from the price oscillator. To compare the two separate indicators, ask “RSI and Stoch”.',
+        'Stokastik RSI ayrı bir göstergedir. Fiyat stokastiği ve RSI değerlerini ayrı ayrı görmek için “RSI ve Stokastik oku” yaz.'),
       studyPlot:phrase('Select the study below the answer. For a price overlay ask “Draw Bollinger 20”.',
         'Gösterge grafikleri yanıtın altında. Fiyat grafiğine eklemek için “Bollinger 20 çiz” yaz.'),
       preserve:phrase('I kept the chart unchanged.','Grafiği değiştirmedim.'),

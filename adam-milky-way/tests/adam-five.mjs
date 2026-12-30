@@ -67,3 +67,72 @@ assert.deepEqual(animated?.steps,[{kind:'custom',type:'BB',periods:[20]},{kind:'
 const animatedShow=readFive('Bollinger 20 kur ve giriş TP SL göster ve grafiğe işaretle');
 assert.deepEqual(animatedShow?.steps.at(-1),{kind:'levels',plot:true});
 assert.notEqual(readFive('Bollinger 20 kur ve giriş TP SL göster ve grafiğe çizme')?.steps?.at(-1)?.plot,true);
+
+const stochastic={kind:'technical',keys:['stoch'],periods:{}};
+for(const s of ['Stokastik kaç?', 'Stokastik çiz','Stochastic Oscillator','Stokastik osilatörü aç',
+ 'Stokastiği göster', 'Show stochastic','Stoch grafiğini göster','Stokastik değerini söyle',
+ 'ADAM stokastik çizer misin?','Stokastik ne diyor?','Stokastik grafikte göster']){
+  assert.deepEqual(read(s),[stochastic],s);
+}
+for(const s of ['Stoch 14 göster','Stokastik14 oku','14 periyotluk stokastik çiz','Draw stochastic 14'])
+  assert.deepEqual(read(s),[{...stochastic,periods:{stoch:14}}],s);
+assert.deepEqual(read('RSI ve Stokastik oku')[0].keys,['rsi','stoch']);
+assert.deepEqual(read('Stochastic 10 and RSI 14')[0].periods,{stoch:10,rsi:14});
+assert.deepEqual(read('Stoch 8 ve Bollinger 20 oku')[0].keys,['stoch','bb']);
+for(const s of ['Stokastik 1','Stoch 201 çiz','Stochastic 0'])assert.equal(readFive(s)?.issue,'period',s);
+for(const s of ['Stokastik RSI','Stochastic RSI 14','StochRSI çiz','Stokastik 14 3 3','Stoch 3.5','Stoch -4',
+ 'FVG aç ve Stokastik RSI çiz','Stokastik 14 çizme','Stokastik çiz me','Stokastik 10 ve Stokastik 8 çiz',
+ 'Stoch ekle sonra pozisyon aç','Stokastik 14/7','Stoch 14.5 hesapla','“Stokastik çiz”','Stokastik nedir?',
+ 'Stoch 14 ve 21 çiz','Stokastik aç ve alarm kur','Stokastik değil RSI çiz','Stokastik RSI ve ATR oku',
+ 'FVG aç ve Stokastik 1 çiz','Stokastik 14:3:3 çiz','Stoch 14+7','Stoch 14 ve EMA 20 kur']){
+  assert.ok(!read(s)&&!readFive(s)?.action,s);
+}
+assert.deepEqual(readFive('tekrar hesapla',{previous:stochastic})?.steps,[stochastic]);
+const st=(rows,q=stochastic)=>technicalReport(rows,q,options);
+const rise=st(sample);
+assert.equal(rise.studies.length,1);
+assert.match(rise.text,/%K 93\.75.*%D 93\.75/);
+assert.match(rise.details,/20.*80/);
+assert.doesNotMatch(rise.text,/BUY|SELL|LONG|SHORT|\bTP\b|\bSL\b/);
+const [curve]=rise.studies;
+assert.equal(curve.until,5460);
+assert.equal(curve.points.length,60);assert.equal(curve.companion.length,60);
+assert.ok([...curve.points,...curve.companion].every(x=>x===93.75));
+assert.deepEqual(st(data),rise,'forming candle excluded');
+assert.equal(st(data.slice(0,17)).verified,undefined);
+assert.match(st(data.slice(0,17)).text,/18/);
+assert.deepEqual(st(data.slice(0,18)).studies,[],'one valid pair, not a line');
+assert.equal(st(data.slice(0,19)).studies[0].points.length,2);
+assert.ok(!st([...data.slice(0,71),...data.slice(73)]).verified);
+assert.ok(!st(invalid).verified);
+const flat=data.map(b=>[b[0],10,10,10,10]);
+assert.ok(!st(flat).verified);assert.match(st(flat).text,/aralığ/);
+const reset=[...data.slice(0,45),...flat.slice(45,75),...data.slice(75)];
+const afterFlat=st(reset).studies[0];
+assert.equal(afterFlat.points.length,11);assert.equal(afterFlat.companion.length,11);
+assert.equal(afterFlat.until,5460);
+assert.ok(!st(reset.slice(0,79)).verified,'no interpolation across a flat window');
+const askPair=read('RSI ve Stokastik oku')[0];
+assert.match(st(flat,askPair).text,/RSI 14.*\n.*Stoch/);
+assert.equal(st(data,askPair).studies.length,2);
+const known=[10,25,15,20,0,20,40,100].map((c,i)=>[(i+1)*60,55,105,5,c+5]);
+const knownLine=st(known,read('Stoch 2')[0]).studies[0];
+// Final three raw values 20,40,100. %D uses the last 3 *smoothed* %K values.
+assert.ok(Math.abs(knownLine.points.at(-1)-160/3)<1e-9);
+assert.ok(Math.abs(knownLine.companion.at(-1)-260/9)<1e-9);
+const dense=Array.from({length:225},(_,i)=>[(i+1)*60,15,25,5,i%2?25:5]);
+const longStudy=technicalReport(dense,read('Stoch 200')[0],{...options,now:230*60,phrase:en=>en});
+assert.equal(longStudy.studies[0].points.length,22);
+assert.match(longStudy.text,/200/);
+assert.match(longStudy.details,/closed candles/);
+console.log('Stochastic · paired and time-aligned %K/%D, warm-up, flat ranges, gaps and chat guards passed.');
+
+// Strict side switch between consecutive closed pairs; a tie isn't a cross.
+const cross=values=>st(values.map((v,i)=>[(i+1)*60,55,105,5,v+5]),read('Stokastik 2 kesişim var mı?')[0]);
+assert.match(cross([50,90,90,90,10,10,100,100]).text,/üstüne geçti/);
+assert.match(cross([50,10,10,10,90,90,0,0]).text,/altına geçti/);
+assert.match(cross([50,50,50,50,50,50,50,50]).text,/kesişim yok/);
+assert.match(st(data.slice(0,18)).text,/kesişim.*belirlenemedi/);
+assert.deepEqual(read('Stochastic crossover'),[stochastic]);
+assert.equal(readFive('StochRSI çiz')?.issue,'stochRsi');
+assert.equal(readFive('Stokastik RSI çiz')?.issue,'stochRsi');
