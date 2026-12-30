@@ -9,6 +9,20 @@ const normalize = input => {
     .replace(/\b(?:goseter|gostr)\b/g,'goster').replace(/\b(?:yansiit|yansitr)\b/g,'yansit')
     .replace(/\bgrfaik(tek[i]?|te|e)?\b/g,(_,suffix)=>suffix?('grafik'+suffix).replace(/ke$/,'ge'):'grafik').trim();
 };
+// An explicit average and period is a complete overlay request even outside
+// the indicator-choice conversation. Only consume grammatical suffixes on
+// digits; a quoted command or another clause still fails the exact grammar.
+function namedAverageDisplay(input){
+  const raw=String(input??'').trim();
+  const text=normalize(raw.replace(/(\d)['’](yi|i|ni|u|yu|nu)(?=\s)/giu,'$1 $2'));
+  const match=/^(?:grafikte |grafige |ekrana )?(ema|sma|bb|bollinger) ?(\d{1,3})(?: ve (\d{1,3}))?(?: (?:yi|i|ni|u|yu|nu))? (?:grafikte |grafige |ekrana )?(goster|ciz|yansit|ekle|ver|gosterir misin|cizer misin|yansitir misin|ekler misin|verir misin)$/.exec(text);
+  if(!match||raw.endsWith('?')&&!match[4].endsWith(' misin'))return null;
+  const periods=[Number(match[2]),...(match[3]?[Number(match[3])]:[])].sort((a,b)=>a-b);
+  const type=match[1]==='bollinger'?'BB':match[1].toUpperCase();
+  if(!periods.every(n=>n>=2&&n<=200)||new Set(periods).size!==periods.length||type==='BB'&&periods.length!==1)return null;
+  if(type==='SMA'&&periods.length===1&&[20,50].includes(periods[0]))return {kind:'select',id:'sma'+periods[0]};
+  return {kind:'select',spec:{type,periods}};
+}
 export function readIndicatorDialogue(input,context=false){
   // A comma is accepted only for this exact two-part, read-only question.
   const query=normalize(String(input??'').replace(/, *(?=(?:and is |ve )?ema\b)/iu,' '));
@@ -24,6 +38,8 @@ export function readIndicatorDialogue(input,context=false){
   if(/^(?:ne var|neler var|su\s?an (?:ne var|neler var|olanlar)|su\s?an acik olanlar|acik olanlari goster|neler acik|hangileri acik|aktif olanlar|su an hangileri var)$/.test(text)||
      new RegExp('^(?:grafikte )?(?:su ?an )?(?:hangi '+item+' (?:acik|var)|acik '+item+'(?: (?:goster|listele))?)$').test(text))return {kind:'current'};
   if(new RegExp('^(?:hangi '+item+' (?:mevcut|ekleyebilirim|acabilirim)|(?:mevcut|tum) '+item+'(?: (?:neler|var|listele|goster))?|'+item+' neler(?: var)?)$').test(text))return {kind:'catalog'};
+  const averageDisplay=namedAverageDisplay(input);
+  if(averageDisplay)return averageDisplay;
   const action='(?:goster|ekle|ac|ver|yansit|ciz|cizsin|bakalim|gosterir misin|gosterebilir misin|ekler misin|ekleyebilir misin|cizer misin|yansitir misin)';
   if(new RegExp('^(?:grafikte |grafige |ekrana )?'+item+' (?:grafikte |grafige |ekrana )?'+action+'$').test(text)||
      context&&new RegExp('^(?:(?:grafikte|grafige|ekrana) )?'+action+'$').test(text))return {kind:'choose'};

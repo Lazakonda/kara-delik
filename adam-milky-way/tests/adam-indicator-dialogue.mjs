@@ -30,6 +30,16 @@ for(const text of ['göster','grafikte çiz','çizsin','grafiğe yansıt','bakal
 for(const text of ['FVG','FVG göster','FVG grafiğe yansıt','FVG bakalım'])
   assert.deepEqual(read(text,true),{kind:'select',id:'fvg'},text);
 assert.deepEqual(read('EMA 20',true),{kind:'select',spec:{type:'EMA',periods:[20]}});
+for(const text of ['SMA 20’yi grafikte göster','Grafikte SMA20 çiz','SMA 20 gösterir misin?'])
+  assert.deepEqual(read(text),{kind:'select',id:'sma20'},text);
+for(const text of ['EMA 20’yi grafiğe yansıt','Grafiğe EMA 20 çiz','EMA 20 gösterir misin?'])
+  assert.deepEqual(read(text),{kind:'select',spec:{type:'EMA',periods:[20]}},text);
+assert.deepEqual(read('SMA 50’yi ekrana ver'),{kind:'select',id:'sma50'});
+assert.deepEqual(read('Bollinger 20’yi grafikte göster'),{kind:'select',spec:{type:'BB',periods:[20]}});
+for(const text of ['“SMA 20’yi grafikte göster”','SMA 20’yi gösterme','SMA 20’yi grafikte göster ve emir ver',
+ 'EMA 20’yi grafikte göster?','EMA 1’yi çiz','EMA 201 göster','EMA 20 ve 20 çiz','BTC EMA 20’yi çiz'])
+  assert.equal(read(text),null,text);
+
 assert.deepEqual(read('EMA',true),{kind:'period',name:'EMA'});
 for(const text of ['FVG?','FX çiz','grafikte çizme','FVG gösterme','“FVG göster”','ne var ve emri aç','FVG çiz ve alarm kur'])
   assert.equal(read(text,true),null,text);

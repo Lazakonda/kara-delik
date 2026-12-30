@@ -36,7 +36,7 @@ const activeAdamLayerControl=id=>{
 ${source('function currentFvgList(request) {','function focusedBreakProofScope(')}
 ${source('function pinAdamListedFvgContact(list,index){','function adamFvgContactCandle(')}
 ${source('function currentAdamNamedLayerStatus(id){','function applyAdamLayerCommand(')}
-const changeIndicators=action=>{edits++;control(action.id).setAttribute('aria-pressed','true');return {changed:true,text:'FVG açıldı.'};};
+const changeIndicators=action=>{edits++;control(action.id).setAttribute('aria-pressed','true');return {changed:true,text:layerNames[action.id][1]+' açıldı.'};};
 const replyAdam=text=>{chartQuestion=null;byId('answer').textContent=text;};
 const renderChartAnswer=()=>{
  const present=text=>{byId('answer').textContent=text;};
@@ -171,6 +171,13 @@ try{
   await send(contact);await send(rowTwo);
   assert.match(await answer(),/görülen ilk temas mumunun kapanışı: 172000.*kaç mum sonra olduğu kesin değil/s);
   assert.equal(await page.evaluate(()=>window.emaFixture.edits()),1);
+  await configure({});
+  const sma=page.locator('[data-layer=sma20]');
+  await sma.evaluate(el=>el.setAttribute('aria-pressed','false'));
+  await send('SMA 20’yi grafikte göster');assert.match(await answer(),/SMA20 açıldı/);
+  assert.equal(await sma.getAttribute('aria-pressed'),'true');assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2);
+  await send('“SMA 20’yi grafikte göster”');assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2);
+  await send('SMA 20’yi grafikte göster ve emir ver');assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');
