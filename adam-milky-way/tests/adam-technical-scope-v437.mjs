@@ -74,3 +74,35 @@ env.final=readFive('3 red candles then green').steps[0];render('ask()');
 assert(!answer.textContent.includes('Refresh this snapshot'));
 env.bars.at(-1)[4]=109;stale();
 console.log('Technical answers and streaks: chart owner, closed-tail corrections, new close and open candle boundaries.');
+
+// Revised feed metadata can change a session VWAP without changing OHLC.
+// Test the same production unchanged-price branch with no VP drawing.
+{
+ const {attachCandleVolume,refreshCandleVolumes}=await import('../src/adam-volume-profile.js?v=99904');
+ const start=86400;
+ now=start+1200;
+ env.bars=[100,102,104,106].map((p,i)=>{
+   const row=[start+i*300,p,120,90,p];attachCandleVolume(row,p,1);return row;
+ });
+ env.volumeDataEpoch=0;env.volumeProfiles=new Map();
+ env.refreshVolumeMetadata=next=>refreshCandleVolumes(env.bars,next);
+ env.final=readFive('VWAP kaç?').steps[0];
+ let paints=0;
+ env.draw=()=>{paints++;render('afterDraw()');};
+ render('ask()');
+ assert.match(answer.textContent,/VWAP · UTC  103/);assert.equal(plots.length,1);
+ const branch=part('      if(refreshVolumeMetadata(result.series)){','      repaintClosedFeedState(wasWarning,previousIssue);');
+ const corrected=env.bars[0].slice();
+ attachCandleVolume(corrected,104,1);env.result={series:[corrected]};
+ render(branch);
+ assert.equal(paints,1);stale();assert.equal(previous('bunu çiz'),null);
+ assert.equal(previous('tekrar hesapla'),env.final);
+ render('ask()');assert.match(answer.textContent,/VWAP · UTC  104/);
+ render(branch);assert.equal(paints,1);
+ env.chartOffset=1;stale();render('ask()');assert.equal(plots[0].until,start+900);
+ env.chartOffset=0;stale();render('ask()');
+ env.marketRevision++;render('afterDraw()');stale();
+ render('ask()');env.feedWarning='stale';stale();env.feedWarning='';
+ env.source='biquote';render('ask()');assert.match(answer.textContent,/Kraken/);assert(!plots);
+ console.log('VWAP invalidation: corrected metadata without VP, repeat, changed owner, pan and unavailable feed.');
+}

@@ -1,5 +1,5 @@
 import {liquidityZoneMarks} from './liquidity-zones.js?v=99974';
-import {buildDerivedVolumeProfile,refreshDerivedVolume,derivedCandleVolume} from './adam-volume-profile-derived.js?v=99950';
+import {buildDerivedVolumeProfile,refreshDerivedVolume,derivedCandleVolume} from './adam-volume-profile-derived.js?v=99978';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes,candleVolume} from './adam-volume-profile.js?v=99904';
 import {paintCandleVolumeProfile} from './adam-volume-profile-paint.js?v=99931';
 import {loadMinuteVolumeProfile,readMinuteVolumeSubview} from './adam-volume-profile-minute.js?v=99948';
@@ -52,7 +52,7 @@ import {isAdamAlertConfirmation,isAdamAlertRemoval,confirmAdamAlert} from './ada
 import {readScopedAdamAlertDraft,readAdamAlertModeReply,finishAdamAlertMode,evaluateAdamAlertDraft,formatAdamAlertDraft} from './adam-alert-preview.js?v=99519';
 import {isAdamAlertStatus,formatAdamAlertStatus} from './adam-alert-status.js?v=99512';
 import {readSmaCrossQuestion,adamSmaCrossEvidence,formatAdamSmaCross} from './adam-sma-cross-reading.js?v=99907';
-import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99975';
+import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from './adam-rsi-atr-reading.js?v=99978';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99762';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99503';
 import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99976';
@@ -84,9 +84,9 @@ import {paintPriceView,priceViewGeometry} from './chart-price-views.js?v=99568';
 import {symbolBadge} from './symbol-badges.js?v=99455';
 import {mountChartGestures,mountTouchPriceAxis,chartGestureZone,scaleChartPrices,chartPan} from './chart-gestures.js?v=99942';
 import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth,marketCandleStyle,paintLiveCandlePreview,chartPriceAt,chartAxisText,paddedZoom,mountChartRuler} from './chart-inspection.js?v=99962';
-import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99958';
+import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99978';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
-import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99958';
+import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99978';
 import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99940';
 import {adamLayerTransaction} from './adam-layer-transaction.js?v=99644';
 import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99644';
@@ -100,7 +100,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99975';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99978';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -171,7 +171,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99977";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99978";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -193,8 +193,8 @@ import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSym
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
 import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99898';
-import {readFive} from './adam-five.js?v=99975';
-import {technicalReport,bandSeries,closedTail} from './adam-technical.js?v=99975';
+import {readFive} from './adam-five.js?v=99978';
+import {technicalReport,bandSeries,closedTail} from './adam-technical.js?v=99978';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99895';
 import {mountImageRoute} from './adam-image-route.js?v=99861';
 import { alignedCandles, createPairCharts, pairCoverage, pairedPriceKey } from './pair-chart.js?v=99840';
@@ -6159,6 +6159,8 @@ function adamSnapshotTail(now){
 }
 function currentAdamSnapshot(q){
   if(!q?.studyOwner||q.studyOwner!==adamSnapshotOwner())return false;
+  // The same OHLC tuple can be republished with corrected volumes.
+  if(q.studyVolumeVersion!==undefined&&q.studyVolumeVersion!==marketRevision+':'+volumeDataEpoch)return false;
   const rows=adamSnapshotTail(Date.now()/1000),proof=q.studyProof;
   if(!proof||proof.length!==rows.length)return false;
   for(let i=0;i<rows.length;i++){
@@ -8167,7 +8169,10 @@ async function followCandles() {
     refreshDue = Date.now() + 60000;
     marketFetchedAt=Date.now()/1000;
     if(revision==='unchanged'){
-      if(refreshVolumeMetadata(result.series)){volumeDataEpoch++;if(volumeProfiles.size)draw();}
+      if(refreshVolumeMetadata(result.series)){
+        volumeDataEpoch++;
+        if(volumeProfiles.size||chartQuestion?.studyVolumeVersion!==undefined)draw();
+      }
       repaintClosedFeedState(wasWarning,previousIssue);
       // The peer can catch up independently of an unchanged main feed.
       const peerTime=comparisonBars.at(-1)?.[0];
@@ -10603,10 +10608,11 @@ function runAdamDialogue(dialogue){
       const scope=currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source;
       const sample=adamSnapshotTail(now),studyProof=sample.map(bar=>bar.slice(0,5));
       const result=technicalReport(sample,final,
-        {scope,now,cadence:Number(loadedInterval)*60,phrase,priceText,timeLabel});
+        {source,scope,now,cadence:Number(loadedInterval)*60,phrase,priceText,timeLabel});
       if(result.verified)chartReadingDock.recordVerified?.(phrase('Closed candles checked.','Kapanmış mumlar kontrol edildi.'));
       chartQuestion={actionReceipt:receipt,workspaceReply:result.text,workspaceDetails:result.details,
         studies:result.studies,rangeVerified:result.verified,averageScope:adamAverageKey(),studyRequest:final,studyOwner,studyProof};
+      if(final.keys?.includes('vwap'))chartQuestion.studyVolumeVersion=marketRevision+':'+volumeDataEpoch;
       renderChartAnswer();
       return;
     }

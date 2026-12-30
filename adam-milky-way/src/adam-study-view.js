@@ -69,7 +69,7 @@ export function mountStudyView({doc,phrase}){
           legend[1].textContent='+DI '+plusDI[j].toFixed(2);
           legend[2].textContent='-DI '+minusDI[j].toFixed(2);
         }else output.textContent='%K '+v.toFixed(2)+'  ·  %D '+companion[j].toFixed(2);
-      }else output.textContent=name+'  '+Number(v.toPrecision(5));
+      }else output.textContent=name+'  '+(active[i].priceLabels?.[j]??Number(v.toPrecision(5)));
       stamp.textContent=time.slice(5,10)+' '+time.slice(11,16)+' UTC';
       slider.setAttribute('aria-valuetext',output.textContent+' · '+stamp.textContent);
     };

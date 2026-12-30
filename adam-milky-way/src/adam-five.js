@@ -94,6 +94,15 @@ function parseEdit(t){
 export function readFive(raw,{resolveMarket,previous,canUndo=false}={}){
   if(typeof raw!=='string'||raw.length>560)return null;
   const normalized=normalizeAdam(raw);
+  // This is a session reading, not a configurable moving average or VP.
+  // Reject compounds before any layer edits, never strip an anchor or period.
+  if(/\bvwap\b|\bhacim agirlikli ortalama fiyat\b|\bvolume weighted average price\b/.test(normalized)){
+    if(!/^[\p{L}\p{M} \t]+[.!?]?$/u.test(raw.trim()))return decline;
+    const q=clean(normalized);
+    const tr=/^(?:(?:utc |seans |gunluk )?(?:vwap|hacim agirlikli ortalama fiyat)(?: degeri| degerini)?)(?: (?:grafikte |grafige )?(?:kac|ne|oku|goster|ciz|hesapla|ac|ver|soyle|yansit))?$/;
+    const en=/^(?:(?:draw|read|show|plot|what is) (?:the )?)?(?:utc |session )?(?:vwap|volume weighted average price)$/;
+    return tr.test(q)||en.test(q)?{steps:[{kind:'technical',keys:['vwap'],periods:{}}]}:decline;
+  }
   if(/^(?:stokastik|stoch(?:astic)?)rsi(?: ?\d+)?(?: ciz| goster| oku| kac)?$/.test(normalized))return {issue:'stochRsi'};
   const isolatedStudy=hasStoch.test(normalized)||hasDmi.test(normalized);
   if(isolatedStudy&&/["'“”‘’«»\x60:;=+%<>−]|\d\s*[./,]\s*\d|-\s*\d|[\n\r]/.test(raw))return decline;

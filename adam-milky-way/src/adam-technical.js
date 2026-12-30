@@ -1,4 +1,5 @@
 // Technical studies run entirely on the selected market's candle snapshot.
+import {sessionVwap} from './adam-volume-profile-derived.js?v=99978';
 import {averageSeries} from './adam-conversation.js?v=99895';
 
 const isPeriod=n=>Number.isInteger(n)&&n>=2&&n<=200;
@@ -150,9 +151,37 @@ export function streakEvidence(data,{length,side,after}){
   return {matches,hits,flat};
 }
 
-export function technicalReport(bars,request,{now,cadence,scope,phrase,priceText,timeLabel}){
+function vwapReport(rows,{source,cadence,now,scope,priceText,phrase,timeLabel}){
+  const result=sessionVwap(rows,{source,cadence,now});
+  if(result.kind!=='ready')return {text:'VWAP · '+({
+    source:phrase('Use a Kraken intraday chart with verified volume.','Doğrulanmış hacimli bir Kraken gün içi grafiği aç.'),
+    period:phrase('Use an intraday interval, not a daily candle.','Günlük mum yerine gün içi bir süre seç.'),
+    gap:phrase('I need every closed candle from 00:00 UTC.','00:00 UTC’den itibaren tüm kapanmış mumlar gerekli.'),
+    missing:phrase('Candle volume or VWAP is missing or inconsistent.','Mum hacmi veya VWAP verisi eksik ya da tutarsız.'),
+    empty:phrase('No traded volume yet in this UTC session.','Bu UTC seansında henüz işlem hacmi yok.')
+  })[result.kind]};
+  const {points,start,until,count,base}=result,label='VWAP · UTC';
+  const fmt=new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumSignificantDigits:9}).format;
+  const last=points.at(-1),close=rows.at(-1)[4];
+  const row=label+'  '+fmt(last)+' · '+new Date(start*1000).toISOString().slice(0,10);
+  const note=phrase('Base volume weights each Kraken candle VWAP. Values use rounded feed data, not individual trades.',
+    'Her Kraken mumunun VWAP değeri kendi hacmiyle ağırlıklandırıldı. Hesap tek tek işlemlere değil, sağlayıcının yuvarlanmış verisine dayanır.');
+  const details=[scope+' · '+count+phrase(' closed candles',' kapanmış mum'),
+    timeLabel(start)+' – '+timeLabel(until),phrase('Source interval: ','Kaynak aralığı: ')+base/60+phrase('m',' dk'),note];
+  const shown=points.slice(-60);
+  if(shown.length===1)details.push(phrase('Another reading is needed for a line.','Çizgi için bir ölçüm daha gerekli.'));
+  if(shown.length<points.length)details.push(phrase('Line: last 60 readings.','Çizgi: son 60 ölçüm.'));
+  return {verified:true,text:row+'\n'+phrase('Close: ','Kapanış: ')+priceText(close)+' · '+timeLabel(until),
+    details:details.join('\n'),studies:shown.length<2?[]:[{label,row,points:shown,cadence,until,priceLabels:shown.map(fmt)}]};
+}
+
+export function technicalReport(bars,request,{source,now,cadence,scope,phrase,priceText,timeLabel}){
   const data=closedTail(bars,cadence,now),last=data.at(-1);
   const unavailable={text:phrase('Not enough consecutive closed candles.','Yeterli sayıda ardışık kapanmış mum yok.')};
+  if(request.keys?.includes('vwap')){
+    if(request.kind!=='technical'||request.keys.length!==1)return unavailable;
+    return vwapReport(data,{source,now,cadence,scope,priceText,phrase,timeLabel});
+  }
   if(!last||data.length<2)return unavailable;
   const concise=v=>Number(v.toPrecision(5)).toString();
   const count=data.length;

@@ -1,4 +1,4 @@
-import {attachDerivedVolume} from './adam-volume-profile-derived.js?v=99950';
+import {attachDerivedVolume} from './adam-volume-profile-derived.js?v=99978';
 import {fetchBars,parseOhlcTime,parseOhlcNumber,validBar,readKrakenOhlcReply} from './market.js?v=99958';
 import {attachCandleVolume,clearCandleVolume,sameCandleVolume} from './adam-volume-profile.js?v=99904';
 import {matchesMarketResponse,requestBiquoteJson} from './quote-integrity.js?v=99896';

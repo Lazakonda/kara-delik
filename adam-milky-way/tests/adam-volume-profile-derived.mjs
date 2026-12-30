@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {combineChartBars,fetchExtraChartBars} from '../src/chart-periods.js';
 import {parseMarketCandles} from '../src/market.js?v=99958';
 import {buildCandleVolumeProfile,candleVolume} from '../src/adam-volume-profile.js?v=99904';
-import {buildDerivedVolumeProfile,refreshDerivedVolume,derivedCandleVolume} from '../src/adam-volume-profile-derived.js?v=99950';
+import {buildDerivedVolumeProfile,refreshDerivedVolume,derivedCandleVolume} from '../src/adam-volume-profile-derived.js?v=99978';
 
 const stamp=Math.floor(1800000000/86400)*86400;
 function payload(base,target,kind='good'){

@@ -86,6 +86,7 @@ import {readWorkspaceAction} from '/src/adam-local.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {interpretDialogue,correctChartText} from '/src/adam-dialogue.js';
 import {technicalReport,closedTail} from '/src/adam-technical.js';
+import {attachCandleVolume,refreshCandleVolumes} from '/src/adam-volume-profile.js?v=99904';
 import {mountStudyView} from '/src/adam-study-view.js';
 const phrase=(en,tr)=>tr,priceText=String,timeLabel=String;
 const byId=id=>id==='lens'?{value:'5'}:document.getElementById(id);
@@ -96,7 +97,11 @@ const layerSnapshot=()=>({key:'BTC'}),guided={get:()=>null},guidedIdentity=()=>"
 const readAdamPeriodSwitch=()=>null,readAdamMarketSwitch=()=>null;
 const loadedInterval='5',view='bars',state='ready',marketRevision=1,chartBroker='',feedWarning='';
 const source='Kraken',replayEnd=null,chartOffset=0,pairWorkspace={isOpen:()=>false};
-let chartQuestion=null,tab=1;
+let chartQuestion=null,tab=1,volumeDataEpoch=0;
+const volumeProfiles=new Map(),refreshVolumeMetadata=next=>refreshCandleVolumes(bars,next);
+function draw(){
+  ${take('  // A draw may switch native tabs','\n}\n\nfunction trace(')}
+}
 const chartTabOwner=()=>'BTC/USD',chartTabs={list:()=>[{id:tab,active:true}]};
 const bars=Array.from({length:120},(_,i)=>[(i+1)*300,50,100,10,55+40*Math.sin(i*.3)]);
 const visibleCandleEnd=()=>bars.length;
@@ -120,6 +125,16 @@ window.enableDmi=()=>{
  renderChartAnswer();
 };
 window.correctDmi=()=>{bars.at(-1)[2]+=.25;renderChartAnswer();};
+window.vwapSample=()=>{
+  bars.splice(0,bars.length,...[100,102,104,106].map((p,i)=>{
+    const b=[86400+i*300,p,120,90,p];attachCandleVolume(b,p,1);return b;
+  }));draw();
+};
+window.vwapRevision=()=>{
+  const corrected=bars[0].slice();attachCandleVolume(corrected,104,1);
+  const result={series:[corrected]};
+  ${take('      if(refreshVolumeMetadata(result.series)){','      repaintClosedFeedState(wasWarning,previousIssue);')}
+};
 document.body.dataset.ready='yes';
 </script>`;
 const server=createServer(async(req,res)=>{
@@ -227,6 +242,23 @@ try{
   assert.equal(await panel.getByRole('button').count(),5);
   assert.equal(await curves.count(),1);
   assert.doesNotMatch(await slider.getAttribute('aria-valuetext'),/ADX|DI/);
+  await ask('VWAP çiz');
+  assert.match(await answerText(),/00:00 UTC/);
+  assert.equal(await panel.isHidden(),true);
+  await page.evaluate(()=>window.vwapSample());
+  await ask('Seans VWAP göster');
+  assert.match(await answerText(),/VWAP · UTC  103/);
+  assert.equal(await curves.count(),1);
+  assert.equal(await curves.first().evaluate(line=>line.points.length),4);
+  assert.match(await slider.getAttribute('aria-valuetext'),/103.*00:20 UTC/);
+  assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await slider.press('ArrowLeft');
+  assert.match(await slider.getAttribute('aria-valuetext'),/102.*00:15 UTC/);
+  await page.evaluate(()=>window.vwapRevision());
+  assert.match(await answerText(),/Grafik değişti/);assert.equal(await panel.isHidden(),true);
+  await ask('VWAP kaç?');assert.match(await answerText(),/VWAP · UTC  104/);
+  await page.evaluate(()=>window.otherTab());assert.equal(await panel.isHidden(),true);
+  await ask('Show VWAP');assert.match(await slider.getAttribute('aria-valuetext'),/104.*00:20 UTC/);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Forward drawing: real legacy/ADAM 5 submit routing, guided callbacks, and progressive canvas pixels at 320/390/1440.');
