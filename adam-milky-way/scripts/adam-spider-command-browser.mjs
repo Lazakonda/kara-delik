@@ -1013,6 +1013,12 @@ try{
   await ask('Son 3 mumun yön dağılımı');
   assert.match(await page.locator('#question-answer').textContent(),/Sayılan kapanmış mum: 3 \/ 3/);
   assert.match(await page.locator('#question-answer').textContent(),/Yükseliş 3 · Düşüş 0 · Yatay 0/);
+  await ask('Son 3 kapanmış mumun kaçı yeşil?');
+  assert.match(await page.locator('#question-answer').textContent(),/Sayılan kapanmış mum: 3 \/ 3/);
+  assert.match(await page.locator('#question-answer').textContent(),/Yükseliş: 3 \/ 3/);
+  await ask('Altın: Son 3 kapanan mumdan kaç tanesi kırmızı?');
+  assert.match(await page.locator('#question-answer').textContent(),/Düşüş: 0 \/ 3/);
+  assert.equal(await page.evaluate(()=>window.selected()),'XAU/USD');
   await page.evaluate(()=>{
     window.copied=[];
     window.copyMode='ok';

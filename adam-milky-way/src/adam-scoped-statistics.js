@@ -1,4 +1,4 @@
-import {readCandleDirectionQuestion} from './adam-candle-statistics.js?v=99492';
+import {readCandleDirectionQuestion} from './adam-candle-statistics.js?v=99945';
 import {readAdamStreakQuestion} from './adam-streak-study.js?v=99906';
 import {marketSearchKey} from './market-search.js?v=99631';
 function command(text){

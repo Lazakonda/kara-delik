@@ -1,10 +1,14 @@
 const key=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
   .replace(/\p{M}/gu,'').replace(/[^a-z0-9 ]+/g,' ').trim().replace(/\s+/g,' ');
 export function readCandleDirectionQuestion(value){
+  if(typeof value!=='string'||value.length>140||/["'“”‘’«»`]/u.test(value))return null;
   const text=key(value);
-  const tr=text.match(/^son (\d{1,3}) mum(?:un)? (?:(?:kaci|kac tanesi) (yesil|kirmizi|yatay)|yon dagilimi)$/);
-  const en=text.match(/^(?:direction of the )?last (\d{1,3}) (?:closed )?candles(?: (green|red|flat))?$/);
-  const match=tr??en;if(!match)return null;
+  const tr=text.match(/^son (\d{1,3}) (?:(?:kapanmis|kapanan) )?mum(?:un|dan|larin|lardan)? (?:(?:kaci|kac tanesi) (yesil|kirmizi|yatay)(?: kapandi)?|yon dagilimi(?: nedir| ne)?)$/) ??
+    text.match(/^son (\d{1,3}) (?:(?:kapanmis|kapanan) )?mumda kac (yesil|kirmizi|yatay)(?: mum)? var$/);
+  const en=text.match(/^(?:direction of the )?last (\d{1,3}) (?:closed )?candles(?: (green|red|flat))?$/) ??
+    text.match(/^how many of the last (\d{1,3}) (?:closed )?candles (?:are|were) (green|red|flat)$/);
+  const enReversed=text.match(/^how many (green|red|flat) (?:closed )?candles in the last (\d{1,3})$/);
+  const match=tr??en??(enReversed?[enReversed[0],enReversed[2],enReversed[1]]:null);if(!match)return null;
   const limit=Number(match[1]);
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)return null;
   return {limit,focus:({yesil:'up',green:'up',kirmizi:'down',red:'down',yatay:'flat',flat:'flat'})[match[2]]??null};

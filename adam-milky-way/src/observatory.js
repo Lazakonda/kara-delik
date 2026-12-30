@@ -58,9 +58,9 @@ import {readAdamLayerCommand,readAdamLayerStatus,isAdamLayerStatusFollowup,readA
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99908';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
-import {readScopedAdamStatistic} from './adam-scoped-statistics.js?v=99906';
+import {readScopedAdamStatistic} from './adam-scoped-statistics.js?v=99945';
 import {studyClosedStreak,formatClosedStreak} from './adam-streak-study.js?v=99906';
-import {candleDirectionStats,formatCandleDirectionStats} from './adam-candle-statistics.js?v=99492';
+import {candleDirectionStats,formatCandleDirectionStats} from './adam-candle-statistics.js?v=99945';
 import {isAdamClosedCandleReading,readAdamClosedCandleIntent,readAdamCloseCorrection,isAdamScopedCandleField,readAdamClosedCandle,formatAdamClosedCandle,isAdamCandleComparisonQuery,readAdamCandleComparisonChoice,compareAdamClosedCandles,formatAdamClosedCandleComparison,isAdamCandleStateQuestion,formatAdamCandleState} from './adam-closed-candle-reading.js?v=99762';
 import {isAdamEntryDiagnosis,explainAdamEntryStatus} from './adam-entry-diagnosis.js?v=99488';
 import {readAdamChannelAttempts,adamChannelAttempts} from './adam-channel-attempts.js?v=99487';
@@ -170,7 +170,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99944";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99945";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
