@@ -12,7 +12,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <p id=answer role=status></p><canvas width=200 height=120 tabindex=0 aria-label=Grafik></canvas><aside></aside>
 <select id=lens><option value=5>5 dk</option><option value=60>1 sa</option></select>
 <script type=module>
-import {chartObjects,readAdamChartObject} from '/src/chart-object-catalog.js';
+import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval} from '/src/chart-object-catalog.js';
 import {readWorkspaceAction} from '/src/adam-local.js';
 import {correctChartText} from '/src/adam-dialogue.js';
 import {createMarketDrawingState,mountMarketDrawingTools,marketDrawingScope} from '/src/manual-market-drawings.js';
@@ -36,6 +36,7 @@ const present=(s,k)=>{const answer=byId('answer');answer.textContent=s;answer.da
 ${excerpt('function adamVerifiedDrawingSelection(', 'function adamExamples(')}
 function renderChartAnswer(){
  if(chartQuestion.workspaceReply){present(chartQuestion.workspaceReply,'status');return;}
+ ${excerpt('  if(chartQuestion.removeDrawing){','  if(chartQuestion.chartClarification){')}
  ${excerpt('  if(chartQuestion.drawingObject){','  if(chartQuestion.smaChoice){')}
 }
 document.querySelector('form').addEventListener('submit',event=>{
@@ -46,6 +47,8 @@ document.querySelector('form').addEventListener('submit',event=>{
  if(moveBeforeCheck){tab++;moveBeforeCheck=false;}
  ${excerpt('  const direct=chartReadingDock?.isOpen()?readWorkspaceAction(correctChartText(submitted)):null;',
  '  const dialogue=chartReadingDock?.isOpen()?chartReadingDock.workspace?.interpret?.(submitted):null;')}
+ const input=submitted;
+ ${excerpt('    const remove=readAdamChartObjectRemoval(input);','    const clarification=readAdamChartClarification(input);')}
  unmatched++;present('Başka bir komut.','unmatched');
 });
 window.fixture={data:()=>marketDrawings.get(),unmatched:()=>unmatched,shiftOnDraw(){shift=true;},moveBeforeCheck(){moveBeforeCheck=true;},frame(on){chartFrame=on?frame:null;},loading(on){state=on?'loading':'ready';},hide(){marketDrawings.toggle();drawingTools.refresh();},
@@ -336,6 +339,17 @@ try{
   await ask('Gann fanı aç','unmatched');
   await ask('çizgileri sil','unmatched');
   assert.equal((await read()).items.length,2);
+  const marks=await read();
+  for(const blocker of ['stale','pair','replay','loading']){
+   await page.evaluate(key=>window.fixture[key](true),blocker);
+   await ask('Yatay çizgi kaldır','notice');
+   assert.match(await page.locator('#answer').textContent(),/ait olduğu grafiği aç/);
+   assert.deepEqual(await read(),marks);
+   await page.evaluate(key=>window.fixture[key](false),blocker);
+  }
+  await ask('Yatay çizgi kaldır');
+  assert.match(await page.locator('#answer').textContent(),/son çizimi kaldırıldı/);
+  assert.deepEqual((await read()).items,marks.items.filter(item=>item.kind!=='horizontal'));
   assert.deepEqual(errors,[]);
   await page.close();
  }
