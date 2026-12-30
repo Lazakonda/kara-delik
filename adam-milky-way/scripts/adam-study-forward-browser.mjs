@@ -125,6 +125,13 @@ window.enableDmi=()=>{
  renderChartAnswer();
 };
 window.correctDmi=()=>{bars.at(-1)[2]+=.25;renderChartAnswer();};
+window.averageSample=(price,move=0)=>{
+  const series=Array.from({length:120},(_,i)=>{
+    const px=i===119?price*(1+move):price;
+    return [172800+i*300,px,px*1.01,px*.99,px];
+  });
+  bars.splice(0,bars.length,...series);draw();
+};
 window.bbSample=n=>{
   const prices=[...Array.from({length:40},(_,i)=>100+i%3),...Array(24).fill(.1),...[.11,.12].slice(0,n)];
   bars.splice(0,bars.length,...prices.map((p,i)=>[172800+i*300,p,p*1.01,p*.99,p]));
@@ -288,6 +295,29 @@ try{
   await page.evaluate(()=>window.bbSample(0));
   assert.match(await answerText(),/Grafik değişti/);assert.equal(await panel.isHidden(),true);
   await ask('BB 20 oku');assert.match(await answerText(),/%B tanımsız/);
+  assert.equal(await panel.isHidden(),true);
+  for(const price of [.1,140.55,3350.01]){
+    await page.evaluate(p=>window.averageSample(p),price);
+    await ask('Teknik özet ver');
+    const flat=await answerText();
+    assert.match(flat,/EMA 20 \/ 50  yatay/);assert.doesNotMatch(flat,/↑|↓/);
+    assert.match(flat,/MACD  0 · çizgi sinyale eşit/);
+    assert.equal(await panel.getByRole('button').count(),4);
+    assert.match(await slider.getAttribute('aria-valuetext'),/EMA Δ  0 · .*10:00 UTC/);
+    await panel.getByRole('button',{name:'MACD'}).click();
+    await slider.press('ArrowLeft');
+    assert.match(await slider.getAttribute('aria-valuetext'),/MACD Δ  0 · .*09:55 UTC/);
+    assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  }
+  for(const [move,arrow] of [[1e-10,'↑'],[-1e-10,'↓']]){
+    await page.evaluate(m=>window.averageSample(3350.01,m),move);
+    assert.equal(await panel.isHidden(),true);
+    await ask('Teknik özet ver');
+    assert((await answerText()).includes(arrow));
+    assert.equal(await panel.isVisible(),true);
+  }
+  await page.evaluate(()=>window.otherTab());
+  assert.match(await answerText(),/Grafik değişti/);
   assert.equal(await panel.isHidden(),true);
   assert.deepEqual(errors,[]);await page.close();
  }

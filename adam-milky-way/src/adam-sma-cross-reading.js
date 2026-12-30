@@ -1,4 +1,4 @@
-import {closedSmaSeries} from "./closed-sma-series.js?v=99503";
+import {closedSmaSeries} from "./closed-sma-series.js?v=99981";
 import {readAdamClosedCandle} from "./adam-closed-candle-reading.js?v=99762";
 
 const normal=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')

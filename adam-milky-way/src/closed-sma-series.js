@@ -2,16 +2,17 @@ export function closedSmaSeries(bars,{period,cadence,now}={}){
  if(!Array.isArray(bars)||![20,50].includes(period)||!Number.isSafeInteger(cadence)||cadence<=0||
    !Number.isFinite(now))return [];
  const out=new Array(bars.length).fill(null),queue=[];
- let sum=0,last=null;
+ let sum=0,last=null,same=0;
  for(let i=0;i<bars.length;i++){
   const [at,o,h,l,c]=Array.isArray(bars[i])?bars[i]:[];
   const valid=Number.isSafeInteger(at)&&at>0&&at+cadence<=now&&[o,h,l,c].every(Number.isFinite)&&
     l<=Math.min(o,c)&&h>=Math.max(o,c);
   if(!valid||last!==null&&at-last!==cadence){queue.length=0;sum=0;last=null;}
   if(!valid)continue;
+  same=queue.length&&queue[queue.length-1]===c?same+1:1;
   last=at;queue.push(c);sum+=c;
   if(queue.length>period)sum-=queue.shift();
-  if(queue.length===period&&Number.isFinite(sum))out[i]=sum/period;
+  if(queue.length===period&&Number.isFinite(sum))out[i]=same>=period?c:sum/period;
  }
  return out;
 }

@@ -1,6 +1,6 @@
 // Technical studies run entirely on the selected market's candle snapshot.
 import {sessionVwap} from './adam-volume-profile-derived.js?v=99978';
-import {averageSeries} from './adam-conversation.js?v=99895';
+import {averageSeries} from './adam-conversation.js?v=99981';
 
 const isPeriod=n=>Number.isInteger(n)&&n>=2&&n<=200;
 const blank=n=>Array(n).fill(null);
@@ -55,12 +55,18 @@ function bollinger(bars,{period,cadence,now},percent=null){
 }
 
 function ema(values,n){
-  let sum=0,count=0,previous=null;
+  let sum=0,count=0,previous=null,seed=null,uniform=true;
   return values.map(x=>{
     if(!Number.isFinite(x)){sum=0;count=0;previous=null;return null;}
-    if(count<n){sum+=x;count++;}
+    if(count<n){
+      if(count===0){seed=x;uniform=true;}
+      else if(x!==seed)uniform=false;
+      sum+=x;count++;
+    }
     if(count<n)return null;
-    previous=previous===null?sum/n:previous+(x-previous)*2/(n+1);
+    // A flat seed has an exact mean even when summing decimals drifts.
+    // Repeated later values still use the ordinary recursive EMA.
+    previous=previous===null?(uniform?seed:sum/n):previous+(x-previous)*2/(n+1);
     return previous;
   });
 }
@@ -230,7 +236,8 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
     notes.push(note(value));
   };
   const {rsi,atr,macd,signal,hist,ema20,ema50}=values;
-  const direction=v=>v>0?phrase('above','üstünde'):v<0?phrase('below','altında'):phrase('equal','eşit');
+  const macdRelation=v=>v>0?phrase('line above signal','çizgi sinyalin üstünde'):
+    v<0?phrase('line below signal','çizgi sinyalin altında'):phrase('line equals signal','çizgi sinyale eşit');
   for(const key of request.keys){
     if(key==='dmi'){
       const period=periods.dmi??14;
@@ -291,7 +298,7 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
         ()=>phrase('Simple mean of true range, also shown relative to the close.','Gerçek aralığın basit ortalaması ve kapanış fiyatına oranı.'),atr);
     }
     if(key==='macd'){
-      add('MACD',hist,x=>concise(x)+' · '+phrase('line '+direction(x)+' signal','çizgi sinyalin '+direction(x)),
+      add('MACD',hist,x=>concise(x)+' · '+macdRelation(x),
         ()=>phrase('Histogram (12, 26, 9). Line / signal ','Histogram (12, 26, 9). Çizgi / sinyal ')+concise(macd.at(-1))+' / '+concise(signal.at(-1)),hist,0);
     }
     if(key==='trend'){

@@ -113,15 +113,20 @@ export function verifiedBlock(marks,bars,cadence,first,end,now){
 export function averageSeries(bars,{period,type,cadence,now}){
   if(!Array.isArray(bars)||!Number.isInteger(period)||period<2||period>200||
     !['EMA','SMA'].includes(type)||!Number.isSafeInteger(cadence)||cadence<=0||!Number.isFinite(now))return [];
-  let last=null,sum=0,queue=[],avg=null;
+  let last=null,sum=0,queue=[],avg=null,same=0;
   return bars.map(bar=>{
     const ok=valid(bar,cadence,now);
     if(!ok||(last!==null&&bar[0]-last!==cadence)){last=null;queue=[];sum=0;avg=null;}
     if(!ok)return null;
+    // The queue is emptied on a gap or invalid bar. Count exact equal
+    // closes only: a small but genuine price change must still count.
+    same=queue.length&&queue[queue.length-1]===bar[4]?same+1:1;
     last=bar[0];queue.push(bar[4]);sum+=bar[4];
     if(queue.length>period)sum-=queue.shift();
     if(queue.length<period)return null;
-    avg=type==='EMA'&&avg!==null?avg+2/(period+1)*(bar[4]-avg):sum/period;
+    // An EMA uses this mean for its seed only, never to re-seed history.
+    const mean=same>=period?bar[4]:sum/period;
+    avg=type==='EMA'&&avg!==null?avg+2/(period+1)*(bar[4]-avg):mean;
     return Number.isFinite(avg)?avg:null;
   });
 }
