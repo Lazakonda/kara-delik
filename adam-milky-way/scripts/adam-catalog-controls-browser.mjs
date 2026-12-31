@@ -84,6 +84,10 @@ window.fixture={configure(options){
    if(options.sample==='bad')currentRows.at(-1)[3]=200;
  }
  if('swing' in options)currentRows=swingRows.map(r=>options.swing==='lower'?r:[r[0],206-r[1],206-r[3],206-r[2],206-r[4]]);
+ if(options.touch){
+   const row={shallow:[103,103.2,100.8,102],weak:[100.1,104,100,103],close:[102,103,100,100.1]}[options.touch];
+   currentRows[14]=[4500,...row];
+ }
  marketRevision++;
  if(options.native)analysis={marks:liquidityZoneMarks(currentRows,300)};
  if('offset' in options)chartOffset=options.offset;
@@ -186,6 +190,50 @@ try{
   await ask('griyi nasıl çiziyor şuam');assert.match(await answer.textContent(),/iki kapanmış mum.*orta çizgi/);
   await ask('EQH/EQL kısayolu ne?');assert.match(await answer.textContent(),/EQH\/EQL çiz/);
   assert.equal(await apply.isHidden(),true);
+  for(const q of ['gri alanları ve okları çiz','gri alanları oklarla göster','gri dönüş alanlarını çiz',
+     'show grey areas and arrows','videodaki gri alanlar ve oklar']){
+    await ask(q);
+    assert.match(await answer.textContent(),/Gri dönüş alanları/);
+    assert(await apply.isVisible());
+    await ask('Gri alan test edildi mi?');
+    assert.match(await answer.textContent(),/kapalı/);
+    assert(await apply.isHidden());
+  }
+  for(const q of ['gri alanları ve okları çizme','gri alanları ve okları çiz?','“gri alanları ve okları çiz”',
+    'gri alanları ve okları çiz ve FX aç','draw gray areas with arrows and sell']){
+    await ask(q);assert(await apply.isHidden());
+  }
+  await configuration({swing:'lower',offset:2});
+  await ask('Gri alanları ve okları çiz');
+  await apply.click();
+  for(const q of ['Griye değdi neden ok yok?', 'gri neden ok vermedi?', 'gri alan test edildi mi?',
+    'snipe neden ok yok?', 'why is there no grey arrow?', 'gri ok neden çıkmadı?', 'Ok niye yok?']){
+    await ask(q);
+    assert.match(await answer.textContent(),/Henüz test edilmedi/);
+    assert(await apply.isHidden());
+    assert.equal(await eq.getAttribute('aria-pressed'),'false');
+    assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
+  }
+  await page.evaluate(()=>window.fixture.viewport(1));
+  assert.match(await answer.textContent(),/↑ Dönüş kapanışı/);
+  await page.evaluate(()=>window.fixture.viewport(2));
+  assert.doesNotMatch(await answer.textContent(),/Dönüş kapanışı/);
+  await configuration({broker:'other'});
+  await ask('Ok niye yok?');assert.equal(await answer.textContent(),'Komut yok');
+  await configuration({broker:''});
+  await ask('EQH/EQL detay');await ask('Ok niye yok?');assert.equal(await answer.textContent(),'Komut yok');
+  for(const [sample,pattern] of [['shallow',/orta çizgiye ulaşmadı/],['weak',/fitil.*%20/],['close',/üstüne dönerek kapanmadı/]]){
+    await configuration({swing:'lower',touch:sample,offset:1});
+    await ask('Griye dokundu, neden ok çıkmadı?');
+    assert.match(await answer.textContent(),pattern);
+    assert.match(await answer.textContent(),/kalan kapanış: 2/);
+    assert(await apply.isHidden());
+    await page.evaluate(()=>window.fixture.viewport(0));
+    assert.match(await answer.textContent(),/kalan kapanış: 1/);
+    assert.doesNotMatch(await answer.textContent(),/Dönüş kapanışı/);
+  }
+  await ask('Gri kapat');await apply.click();
+  await configuration({sample:'normal',offset:0});
   await ask('gri');await apply.click();
   assert.equal(await eq.getAttribute('aria-pressed'),'false');
   await ask('gri açık mı?');assert.match(await answer.textContent(),/Gri dönüş alanları: açık/);

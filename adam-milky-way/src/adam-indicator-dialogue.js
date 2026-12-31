@@ -1,4 +1,4 @@
-import {readAdamLayerCommand} from './adam-layer-command.js?v=99992';
+import {readAdamLayerCommand} from './adam-layer-command.js?v=99998';
 
 const normalize = input => {
   const raw=String(input??'').trim();

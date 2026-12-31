@@ -22,7 +22,18 @@ function indicatorId(name){
 // EQH and EQL are a single native layer, not two independent filters.
 // Accept complete affirmative requests only; do not normalize away quotes,
 // negation, a second action, or an ambiguous question.
-const greyName='(?:snipe(?: bolgesi| zone)?|gri(?:yi|ler(?:i)?| (?:bolge(?:yi|ler(?:i(?:ni)?)?)?|alan(?:i|lar(?:i(?:ni)?)?)?|bant(?:lar(?:i(?:ni)?)?)?|bandi))?|grey zones?|gray zones?)';
+// These name the same single reaction overlay, not a second filter or a
+// request to put an arrow on a particular candle.
+const areaTR='gri (?:donus )?(?:alan(?:i|lar(?:i(?:ni)?)?)?|bolge(?:yi|ler(?:i(?:ni)?)?)?)';
+const areaEN='gr[ae]y (?:reaction )?(?:areas?|zones?)';
+const withArrows='(?:(?:videodaki )?'+areaTR+' (?:ve oklar(?:i)?|oklarla|oklariyla)|'+areaEN+' (?:and|with) arrows)';
+const greyName='(?:'+withArrows+'|'+areaTR+'|'+areaEN+'|snipe(?: bolgesi| zone)?|gri(?:yi|ler(?:i)?| (?:bant(?:lar(?:i(?:ni)?)?)?|bandi))?)';
+const reactionPair=new RegExp('^'+withArrows+'$');
+const arrowTR='(?:(?:(?:neden |niye )?ok(?:lar)?|ok(?:lar)? (?:neden|niye)) (?:yok|cikmadi|gelmedi|gorunmuyor|gozukmuyor|olusmadi)|(?:neden|niye) ok (?:vermedi|cizmedi|cikarmadi))';
+const arrowEN='(?:why (?:is there no (?:reversal |reaction )?arrow|no arrow|did no arrow appear)|where is the arrow)';
+const askReactionTR=new RegExp('^(?:(?:fiyat )?(?:griye|gri (?:alana|bolgeye|banda)|snipe bolgesine) (?:degdi|dokundu|temas etti)(?: m[iu]| (?:ama )?'+arrowTR+')|(?:gri|snipe|snipe bolgesi|'+areaTR+') (?:'+arrowTR+'|test edildi mi|temas var mi|ok (?:var mi|verdi mi)))$');
+const askReactionEN=new RegExp('^(?:(?:why (?:is there )?no|where is the) (?:gr[ae]y|snipe) (?:zone |area )?arrow|'+arrowEN+' (?:in|on|at|for) (?:the )?'+areaEN+'|(?:was|has) (?:the )?'+areaEN+' (?:been )?(?:tested|touched)|did (?:the )?price (?:touch|test) (?:the )?'+areaEN+')$');
+const arrowFollowup=new RegExp('^(?:'+arrowTR+'|'+arrowEN+'|test edildi mi|degdi mi|dokundu mu|was it tested)$');
 const liquidityName='(?:'+greyName+'|eqh (?:ve |and )?eql|eql (?:ve |and )?eqh|likidite(?: bolgeleri(?:ni)?)?|esit (?:dip ve tepe|tepe ve dip)(?:leri(?:ni)?|ler)|liquidity(?: zones)?|equal (?:highs and lows|lows and highs))';
 const isLiquidityName=name=>new RegExp('^'+liquidityName+'$').test(name);
 // Shortcut questions only describe the existing layer; they never toggle it.
@@ -36,12 +47,14 @@ const greyShortcutEN=new RegExp('^(?:(?:how (?:can|do) i (?:show|draw|enable|tur
   greyShortcutName+'|(?:what is the )?'+greyShortcutName+' (?:shortcut|command))$');
 // A bare follow-up needs the immediately preceding turn on this same chart.
 const greyShortcutFollowup=/^(?:(?:bunun |bunu yazmanin )?kisa ?yolu(?: ne| nedir| (?:var ?mi|yok ?mu))?(?: bunu yazmanin)?|(?:bunu )?(?:(?:cizmesi|cizmek|cizdirmek) icin )?ne yaz(?:ayim|maliyim|mam (?:laz[ij]m|gerekiyor))(?: cizmesi icin)?|is there a shortcut|what is the shortcut|what (?:do|should) i type)$/;
-export function readGreyZoneQuestion(value,sameGreyTurn=false){
+export function readGreyZoneQuestion(value,sameGreyTurn=false,sameReaction=false){
  const input=String(value??'').trim();
  if(input.length>120)return null;
- const raw=input.replace(/\b(EQH|EQL)[ \t]*\/[ \t]*(EQL|EQH)\b/i,'$1 $2');
+ const raw=input.replace(/,[ \t]*(?=neden |niye |why )/i,' ').replace(/\b(EQH|EQL)[ \t]*\/[ \t]*(EQL|EQH)\b/i,'$1 $2');
  if(!/^[\p{L}\p{M} \t]+[.?]?$/u.test(raw))return null;
  const text=key(raw).replace(/^(?:adam |peki )+/,'');
+ if(askReactionTR.test(text)||askReactionEN.test(text)||
+    (sameGreyTurn===true&&sameReaction===true&&arrowFollowup.test(text)))return 'detail';
  if(greyShortcutTR.test(text)||greyShortcutEN.test(text)||
     (sameGreyTurn===true&&greyShortcutFollowup.test(text)))return 'shortcut';
  if(new RegExp('^'+greyName+' (?:nasil (?:ciziliyor|ciziyorsun|ciziyor|olusuyor|hesaplaniyor)|ne demek|nedir|mantigi ne)(?: su ?a[nm])?$').test(text)||
@@ -62,7 +75,8 @@ export function readLiquidityLayerCommand(value){
  if(raw.includes('/')&&new RegExp('(?:^| )'+greyName+'(?: |$)').test(text))return null;
  // Standalone shorthand proposes the same scoped change. It never
  // toggles an active layer or treats a colour setting as a command.
- if(/^[\p{L}\p{M} \t]+[.!]?$/u.test(raw)&&/^(?:gri|snipe|gri alan|gri alanlar|gri bolge|gri bolgeler|gr[ae]y zones)$/.test(text))
+ if(/^[\p{L}\p{M} \t]+[.!]?$/u.test(raw)&&(reactionPair.test(text)||
+    /^(?:gri|snipe|gri (?:donus )?(?:alanlar|alan|bolge|bolgeler)|gr[ae]y (?:reaction )?(?:zones|areas))$/.test(text)))
    return {id:'reaction',enabled:true};
  const tr=new RegExp('^(?:grafikte |grafige |ekrana )?'+liquidityName+' (?:grafikte |grafige |ekrana )?(ciz|goster|ekle|isaretle|yansit|ac|cizer misin|gosterir misin|ekler misin|kapat|gizle|kaldir)$').exec(text);
  const en=new RegExp('^(draw|show|add|turn on|hide|remove|turn off) (?:the )?'+liquidityName+'(?: layer)?(?: on the chart)?$').exec(text);

@@ -12,7 +12,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99994';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99992';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99998';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -57,7 +57,7 @@ import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from 
 import {rsiText} from './adam-rsi-display.js?v=99988';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99981';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99981';
-import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99992';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99998';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99908';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
@@ -102,8 +102,8 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99992';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99992';
+import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99998';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99998';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -174,7 +174,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99997";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99998";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8838,6 +8838,37 @@ function greyViewportKey(){
   const status=currentAdamNamedLayerStatus(chartQuestion?.reactionHelp?'reaction':'liquidity');
   return JSON.stringify([status.key,status.owner,status.kind,chartWindow(),chartRightSlots,marketRevision]);
 }
+// Explain an existing reaction area without creating or moving an arrow.
+// Only inspect closed candles inside the detector's original first-test window.
+function greyReactionReason(z,data,end,t){
+  if(z.arrow!==null)return '';
+  if(z.touch===null)return t('A touch alone would not confirm a reversal.',
+    'Temas tek başına dönüşü teyit etmez.');
+  if(!Number.isSafeInteger(end)||end>data.length||!Number.isSafeInteger(z.touch)||
+     z.touch<=z.formed||z.touch>=end)return '';
+  if(z.ambiguous)return t('One candle touched both areas. The order of contact is unknown.',
+    'Aynı mum iki alana da değdi. Önce hangisine değdiği bilinmiyor.');
+  const until=z.touch+2;
+  let reached=false,reclaimed=false;
+  for(let i=z.touch;i<end&&i<=until;i++){
+    const [,open,high,low,close]=data[i];
+    if(low>z.top||high<z.bottom||(z.lower?low>z.mid:high<z.mid))continue;
+    reached=true;
+    if(z.lower?close<=z.mid:close>=z.mid)continue;
+    const wick=z.lower?Math.min(open,close)-low:high-Math.max(open,close);
+    if(wick>=(high-low)*.2)return ''; // Never infer an unrecorded confirmation.
+    reclaimed=true;
+  }
+  const reason=!reached?t('The test did not reach the midpoint.','Temas orta çizgiye ulaşmadı.'):
+    !reclaimed?(z.lower?t('No test candle closed back above the midpoint.','Test mumu orta çizginin üstüne dönerek kapanmadı.'):
+      t('No test candle closed back below the midpoint.','Test mumu orta çizginin altına dönerek kapanmadı.')):
+    z.lower?t('The lower wick was under 20% of the candle range.','Alt fitil mum aralığının %20’sinden kısaydı.'):
+      t('The upper wick was under 20% of the candle range.','Üst fitil mum aralığının %20’sinden kısaydı.');
+  const left=until-(end-1);
+  return reason+' '+(left>0?t('Closes left in the first test: ','İlk testte kalan kapanış: ')+left+'.':
+    t('The first touch and both following candles have closed. This test is over.',
+      'İlk temas mumu ve sonraki iki mum kapandı. Bu test sona erdi.'));
+}
 // Explain a missing native band, never infer a signal. Stop at the same
 // right edge and 720-row limit as the price-only detector, including replay.
 function greyZoneAbsence(data,end,minutes){
@@ -9233,8 +9264,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
           '“gri” yaz, “Katman değişikliğini uygula”ya dokun. “gri detay” seviyeleri gösterir. “gri neden yok?” ile kontrol et, “gri kapat” ile kaldır. Likidite için “EQH/EQL çiz”.'));return;
       }
       if(chartQuestion.greyHelp==='method'){
-        present(phrase('A swing and two closed bars moving away define a fixed area before a return. Its width uses the wick and nine previous ranges. A dot and arrow need a rejection wick and a close back beyond the midpoint. Not an order or a forecast.',
-          'Tek bir dip veya tepeden uzaklaşan iki kapanmış mumla alanı önceden belirlerim. Genişliği fitile ve önceki dokuz mumun aralığına göre sabitlerim. Nokta ve ok için fitilin orta çizgiye ulaşması ve mumun geri dönerek kapanması gerekir. Bu bir emir ya da tahmin değil.'));return;
+        present(phrase('A swing and two closed bars moving away define a fixed area before a return. Its width uses the wick and nine previous ranges. On the first touch or the next two candles, price must reach the midpoint and the rejection wick must span at least 20% of the candle range. The close must return beyond the midpoint. Not an order or a forecast.',
+          'Tek bir dip veya tepeden uzaklaşan iki kapanmış mumla alanı önceden belirlerim. Genişliği fitile ve önceki dokuz mumun aralığına göre sabitlerim. İlk temasta veya sonraki iki mumda fiyat orta çizgiye ulaşmalı, mum geri dönerek kapanmalı. Dönüş fitili mum aralığının en az %20’si olmalı. Bu bir emir ya da tahmin değil.'));return;
       }
       chartQuestion.greyView=greyViewportKey();
       if(chartQuestion.greyOwner!==adamLayerOwner()){
@@ -9263,9 +9294,10 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
         const label=z.arrow!==null?(z.lower?'↑ ':'↓ ')+phrase('Rejection close: ','Dönüş kapanışı: ')+
           timeLabel(data[z.arrow][0]+Number(loadedInterval)*60):z.touch===null?
           phrase('Not yet tested','Henüz test edilmedi'):phrase('Tested, no confirmed arrow','Test edildi, teyitli ok yok');
+        const why=chartQuestion.greyHelp==='detail'?greyReactionReason(z,data,end,phrase):'';
         return side+' '+lo+' – '+hi+phrase(' · Mid ',' · Orta ')+mid+' · '+label+
           (chartQuestion.greyHelp==='detail'?'\n'+phrase('Formed: ','Oluşum: ')+timeLabel(data[z.formed][0]+Number(loadedInterval)*60)+
-          ' · '+(end-1-z.formed)+phrase(' bars ago · Tests: ',' mum önce · Test: ')+z.tests:'');
+          ' · '+(end-1-z.formed)+phrase(' bars ago · Tests: ',' mum önce · Test: ')+z.tests:'')+(why?'\n'+why:'');
       });
       present(lines.join('\n')+'\n'+(chartOffset||replayEnd!==null?phrase('Historical view. ','Geçmiş görünüm. '):'')+
         phrase('Only closed candles. Zoom out for areas outside the scale. Not an order.',
@@ -12939,12 +12971,13 @@ byId('question-form').addEventListener('submit', (event) => {
   const priorGreyOwner=chartQuestion?.greyOwner??
     (['liquidity','reaction'].includes(chartQuestion?.layerCommand?.id)?chartQuestion.layerCommand.owner:
       ['liquidity','reaction'].includes(chartQuestion?.namedLayerStatus?.id)?chartQuestion.namedLayerStatus.status.owner:null);
+  const priorReaction=chartQuestion?.reactionHelp===true||chartQuestion?.layerCommand?.id==='reaction'||
+    chartQuestion?.namedLayerStatus?.id==='reaction';
   const greyHelp=chartReadingDock?.isOpen()?readGreyZoneQuestion(rawMessage,
-    !!priorGreyOwner&&priorGreyOwner===adamLayerOwner()):null;
+    !!priorGreyOwner&&priorGreyOwner===adamLayerOwner(),priorReaction):null;
   if(greyHelp){
     const native=/\b(?:eqh|eql|likidite)\b/i.test(rawMessage);
-    const reactionHelp=!native&&(/gri|gr[ae]y|snipe/i.test(rawMessage.toLocaleLowerCase('tr').replace(/ı/g,'i'))||chartQuestion?.reactionHelp||
-      chartQuestion?.layerCommand?.id==='reaction'||chartQuestion?.namedLayerStatus?.id==='reaction');
+    const reactionHelp=!native&&(/gri|gr[ae]y|snipe/i.test(rawMessage.toLocaleLowerCase('tr').replace(/ı/g,'i'))||priorReaction);
     chartQuestion={greyHelp,greyOwner:adamLayerOwner(),reactionHelp};renderChartAnswer();return;
   }
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){
