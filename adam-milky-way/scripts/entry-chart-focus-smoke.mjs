@@ -14,6 +14,16 @@ import {afterTerminalVisible,focusChartEntry,terminalEntryRoute,tradeDeskHash} f
 import {finishTerminalBoot} from '/src/release.js';
 const byId=id=>document.getElementById(id);
 const drawerSections=[{dataset:{drawerPanel:'history'}}];
+// Exercise the post-mount branch without the authenticated workspace.
+// The production dock moves into the separate workspace menu on mount.
+const workbench={},drawer=byId('drawer');
+const chartReadingDock={open:({focus})=>{document.body.dataset.reader=focus?'focused':'background';}};
+if(location.search==='?mounted'){
+  const menu=document.createElement('details');
+  document.body.prepend(menu);
+  menu.append(document.querySelector('.mission-dock'));
+  document.documentElement.classList.add('mw-focus');
+}
 const tradeDesk={beginAutoScan:()=>document.body.dataset.scan='ready'},workspaceRoute={openDesk:()=>{byId('drawer').showModal();}};
 const missionShell={openAtlas:()=>byId('before').focus()},localizeWorkspaceNav={route:()=>{}};
 const openLinkedPanel=()=>{byId('drawer').showModal();byId('tool').focus();};
@@ -32,6 +42,8 @@ const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PA
 try{
  for(const [width,height] of [[320,330],[390,760],[1440,900]]){
   const page=await browser.newPage({viewport:{width,height},isMobile:width<500,hasTouch:width<500});
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
   const ready=()=>page.locator('body[data-scan=ready]').waitFor();
   await page.goto(url+'/#old-section');await ready();
   assert.equal(new URL(page.url()).hash,'#terminal');
@@ -42,11 +54,15 @@ try{
   await page.locator('#before').focus();
   assert.equal(await page.evaluate(()=>window.focusChartEntry()),false);
   assert.equal(await page.evaluate(()=>document.activeElement.id),'before');
+  await page.goto(url+'/?mounted#terminal');await ready();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'terminal');
+  assert.equal(await page.locator('body').getAttribute('data-reader'),width>=1180?'background':null);
   await page.goto(url+'/?history#history');await ready();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'tool');
   await page.goto(url+'/?verify#islem-masasi');await ready();
   await page.locator('dialog[open]').waitFor();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'tool');
+  assert.deepEqual(errors,[]);
   await page.close();
   console.log(width+' px: ordinary launch focuses chart heading and next action; already focused and deep-linked controls are untouched.');
  }

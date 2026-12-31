@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
+import {readAdamLayerCommand,readGreyZoneQuestion} from '../src/adam-layer-command.js';
+import {readAdamVolumeProfile} from '../src/adam-volume-profile.js';
 import {readFileSync} from 'node:fs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const gate=read('index.html');
@@ -43,4 +46,27 @@ assert.match(page,/Katman değişikliğini uygula/);
 assert.match(page,/Apply layer change/);
 assert.match(page,/not order book data/);
 assert.match(page,/emir defteri verisi değildir/);
+// Exercise the words a visitor can actually copy, not a second sample list.
+const src=read('src/observatory.js');
+const a=src.indexOf('function readAdamChartVolumeProfile('),b=src.indexOf('// Resolve the selected candle window',a);
+assert(a>0&&b>a);
+const profile=runInNewContext(src.slice(a,b)+';readAdamChartVolumeProfile',{readAdamVolumeProfile});
+const help=[...page.matchAll(/<details>([\s\S]*?)<\/details>/g)];
+assert.equal(help.length,2);
+assert.match(page,/<kbd>gri<\/kbd>/);
+assert.deepEqual(readAdamLayerCommand('gri'),{id:'reaction',enabled:true});
+for(const [,body] of help){
+  const commands=[...body.matchAll(/<code>([^<]+)<\/code>/g)].map(m=>m[1]);
+  assert.equal(commands.length,3);
+  const [draw,arrow,vp]=commands;
+  assert.deepEqual(readAdamLayerCommand(draw),{id:'reaction',enabled:true});
+  assert.equal(readGreyZoneQuestion(arrow),'detail');
+  assert.equal(profile(vp),'status');
+  assert.equal(profile(arrow),null);
+  for(const question of [arrow,vp])assert.equal(readAdamLayerCommand(question),null);
+  for(const q of ['“'+draw+'”',draw+'?',draw+' + VP'])assert.equal(readAdamLayerCommand(q),null);
+  assert.equal(profile(vp+' + '+draw),null);
+  assert.match(body,/EQH\/EQL/);
+  assert.match(body,/not a trade signal|işlem sinyali değildir/);
+}
 console.log('Public preview reachable from sign-in, clearly fictional, and isolated from workspace access.');

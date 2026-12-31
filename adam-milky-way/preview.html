@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Example analysis | ADAM Milky Way</title>
-<link rel="icon" href="media/adam-tab.svg?v=99999" type="image/svg+xml">
+<link rel="icon" href="media/adam-tab.svg?v=100000" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#141517;color:#edf0f2;--line:#353a40;--muted:#bec6cd;--accent:#a0dfd3}
 *{box-sizing:border-box}
@@ -18,7 +18,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:.4rem 1
 header span{display:flex;align-items:center;gap:.45rem;font-weight:670}
 header img{width:1.35rem;height:1.35rem}
 a{color:var(--accent);text-underline-offset:.22em}
-a:focus-visible{outline:2px solid var(--accent);outline-offset:.25rem;border-radius:.1rem}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:.25rem;border-radius:.1rem}
 main{padding-block:clamp(1.6rem,4vw,3rem)}
 .kicker{font-size:.73rem;letter-spacing:.12em;font-weight:700;color:var(--accent)}
 h1{max-width:19ch;margin:.45rem 0 .65rem;font-size:clamp(2rem,6vw,3.65rem);line-height:1.05;letter-spacing:-.05em}
@@ -54,13 +54,21 @@ body:has(#turkce:target) :is(header,footer) .en-only{display:none}
 .guide code{font-size:1rem;font-weight:600}
 .guide p{margin:.5rem 0 0;color:var(--muted);font-size:.95rem}
 @media(max-width:47rem){.guide ol{grid-template-columns:1fr}}
+.guide details{margin-top:1.15rem;border-block:1px solid var(--line)}
+.guide summary{min-height:2.9rem;padding:.75rem .45rem;cursor:pointer;color:var(--accent);font-weight:600}
+.guide summary:focus-visible{outline-offset:-2px}
+.guide summary::marker{font-size:.85em}
+.guide dl{display:grid;gap:.95rem;margin:.7rem 0 1.1rem}
+.guide dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:.3rem 1.5rem}
+.guide dd{margin:0;max-width:62ch;color:var(--muted);font-size:.95rem}
+@media(max-width:47rem){.guide dl div{grid-template-columns:1fr}}
 footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 @media(max-width:47rem){.grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
 <header>
-<span><img src="media/adam-tab.svg?v=99999" alt="">ADAM / Milky Way</span>
+<span><img src="media/adam-tab.svg?v=100000" alt="">ADAM / Milky Way</span>
 <nav class="en-only" aria-label="Preview navigation"><a href="./">Back to sign-in</a></nav>
 <nav class="tr-only" lang="tr" aria-label="Önizleme bağlantıları"><a href="./">Girişe dön</a></nav>
 </header>
@@ -137,6 +145,14 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <li><code>Look at similar past setups</code><p>For a saved plan on this chart, compare earlier closed candles. With enough examples, ADAM shows the sample size, observed rate and uncertainty interval. This is not a forecast.</p></li>
 </ol>
 <p>Prefer a written reading without drawings? Type <code>Analyze, just write it</code>.</p>
+<details>
+<summary>Grey areas, arrows and missing VP</summary>
+<dl>
+<div><dt><code>Show grey areas and arrows</code></dt><dd>Choose “Apply layer change” on the same chart. Grey areas mark where price moved away from a swing high or low. They’re separate from EQH/EQL.</dd></div>
+<div><dt><code>Why is there no grey arrow?</code></dt><dd>A touch alone isn’t enough. ADAM checks the wick and where the candle closed relative to the midpoint of an existing area. An arrow marks a past reaction, not a trade signal.</dd></div>
+<div><dt><code>Why is volume profile missing?</code></dt><dd>Check whether VP is on and whether the visible candles have usable volume. This question won’t change the chart.</dd></div>
+</dl>
+</details>
 </section>
 <section class="tr-only" lang="tr" aria-labelledby="start-tr">
 <h2 id="start-tr">ADAM sohbetinde dene</h2>
@@ -147,6 +163,14 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <li><code>Geçmişe bak</code><p>Bu grafikte kayıtlı bir plan varsa önceki kapanmış mumlarla karşılaştır. Yeterli örnekte sayıyı, gözlenen oranı ve belirsizlik aralığını görürsün. Bu bir tahmin değil.</p></li>
 </ol>
 <p>Çizim istemiyorsan <code>Analiz et sadece yaz</code> yaz.</p>
+<details>
+<summary>Gri alanlar, oklar ve görünmeyen VP</summary>
+<dl>
+<div><dt><code>Gri alanları ve okları çiz</code></dt><dd>Kısayol: <kbd>gri</kbd>. Aynı grafikte “Katman değişikliğini uygula”yı seç. Gri alanlar, fiyatın bir tepe veya dipten uzaklaştığı bölgeleri gösterir. EQH/EQL’den ayrıdır.</dd></div>
+<div><dt><code>Griye değdi, neden ok yok?</code></dt><dd>Fiyatın önceden oluşan alana değmesi yetmez. ADAM fitili ve mumun orta çizginin hangi tarafında kapandığını kontrol eder. Ok geçmişteki tepkiyi gösterir, işlem sinyali değildir.</dd></div>
+<div><dt><code>VP neden yok?</code></dt><dd>ADAM, VP’nin açık olup olmadığını ve ekrandaki mumların hacim verisini kontrol eder. Bu soru grafiği değiştirmez.</dd></div>
+</dl>
+</details>
 </section>
 </div>
 </main>
