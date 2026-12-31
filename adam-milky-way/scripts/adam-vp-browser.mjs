@@ -18,7 +18,9 @@ import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes} fro
 import {paintCandleVolumeProfile} from '/src/adam-volume-profile-paint.js?v=99931';
 import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99986';
 const loadMinuteVolumeProfile=(rows,pair)=>loadMinute(rows,pair,1700005000);
-const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
+let vpEnglish=false,draws=0;
+window.setVpEnglish=v=>{vpEnglish=v;};
+const phrase=(en,tr)=>vpEnglish?en:tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
 let draftProtected=false,chartQuestion=null;
 const chartReadingDock={showChart:()=>!draftProtected};
 const answer=document.querySelector('#answer');
@@ -34,7 +36,7 @@ const adamFxActiveTab=()=>tab;
 
 ${app.slice(start,end)}
 function draw(){
- canvas.width=innerWidth-20;canvas.height=300;
+ draws++;canvas.width=innerWidth-20;canvas.height=300;
  const right=canvas.width-50,bottom=270,priceY=p=>220-(p-100)*45;
  const {first,last}=volumeProfileWindow();
  chartFrame={first,closedCount:last-first,scaleScope:tab};volumeProfilePainted=null;
@@ -76,6 +78,8 @@ window.resetVp=()=>{volumeProfiles.delete(volumeProfileKey());draw();};
 window.clearPrePaintFrame=()=>{chartFrame=null;chartType='line';};
 window.setReadiness=(mode)=>{state=['loading','error','archive-only'].includes(mode)?mode:'ready';replayEnd=mode==='replay'?8:null;paired=mode==='paired';draftProtected=mode==='draft';};
 window.hasVp=()=>Boolean(volumeProfilePainted);
+window.vpSnapshot=()=>({draws,painted:window.hasVp(),frame:chartFrame,key:volumeProfileKey(),
+   entries:[...volumeProfiles],bitmap:canvas.toDataURL()});
 window.zoom=(n)=>{span=n;draw();};
 window.bumpVolumeEpoch=()=>{volumeDataEpoch++;draw();};
 window.vpReading=()=>{const p=volumeProfiles.get(volumeProfileKey())?.profile;return {kind:p?.kind,res:p?.resolution,count:p?.sampleCount};};
@@ -130,14 +134,32 @@ try{
    assert.match(await page.locator('#answer').textContent(),pattern);
    assert.equal(await page.evaluate(()=>window.hasVp()),visible);
   };
+  const status=async(query,pattern)=>{
+    const before=calls,read=()=>page.evaluate(()=>window.vpSnapshot()),previous=await read();
+    await ask(query,pattern,previous.painted);
+    assert.doesNotMatch(await page.locator('#answer').textContent(),/POC|VAH|VAL|Profil çizmedim|No profile drawn/);
+    assert.deepEqual(await read(),previous,'status must not edit the profile, repaint, or change scope');
+    assert.equal(calls,before,'status is local only');
+  };
+  const statusForms=['VP açık mı?', 'VP neden yok?', 'VP niye çizilmedi?', 'Hacim profili neden görünmüyor?',
+    'Is VP on?', 'Why is volume profile missing?'];
+  for(const q of statusForms)await status(q,/VP kapalı/);
+  await page.evaluate(()=>window.setVpEnglish(true));
+  await status('Is VP on?',/VP is off/);
+  await page.evaluate(()=>window.setVpEnglish(false));
   await page.evaluate(()=>window.clearPrePaintFrame());
   await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
   assert.match(await page.locator('#answer').textContent(),/80 doğrulanmış 1 dakikalık/);
   assert.equal(calls,1);
+  for(const q of statusForms)await status(q,/VP görünür.*16 kapanmış mum/);
+  await page.evaluate(()=>window.setVpEnglish(true));
+  await status('Is VP visible?',/VP is visible.*16 closed candles/);
+  await page.evaluate(()=>window.setVpEnglish(false));
   await page.evaluate(()=>window.zoom(13));
   assert.deepEqual(await page.evaluate(()=>window.vpReading()),{kind:'ready',res:1,count:65});
   await page.evaluate(()=>window.zoom(10));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
+  for(const q of statusForms)await status(q,/10 kapanmış mum.*12 gerekiyor/);
   await ask('VP çiz',/Görünen 10 kapanmış mum var; profil için en az 12 gerekiyor.*Grafiği biraz uzaklaştır.*Profil çizmedim/s,false);
   assert.equal(calls,1);
   await page.evaluate(()=>window.zoom(60));
@@ -163,12 +185,16 @@ try{
   }
   mode='fine';
   await page.evaluate(()=>window.change('two'));
+  await status('VP neden yok?',/VP kapalı/);
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
   await page.evaluate(()=>window.change('one'));
   await ask('VP gizle',/hacim profilini bu grafikten kaldırdım/i,false);
   await ask('VP çizme',/uygulanmadı/,false);
   for(const [source,kind,pattern] of [['biquote','valid',/kaynağı biquote/],['Kraken','missing',/hacim veya VWAP/],['Kraken','gap',/zaman boşluğu/],['Kraken','none',/pozitif hacim/]]){
-    await page.evaluate(([s,k])=>window.feed(s,k),[source,kind]);await ask('VP çiz',pattern,false);
+    await page.evaluate(([s,k])=>window.feed(s,k),[source,kind]);
+    if(source==='biquote')for(const q of statusForms)await status(q,/biquote.*Kraken/);
+    else await status('VP neden yok?',pattern);
+    await ask('VP çiz',pattern,false);
   }
   // A newly selected market retains the old provider label until fetch resolves.
   await page.evaluate(()=>{window.feed('biquote','valid');window.setReadiness('loading');});
@@ -184,9 +210,13 @@ try{
   for(const [mode,pattern] of [['loading',/henüz hazır değil/],['replay',/mum tekrarından çık/],['paired',/Karşılaştırma grafiğini kapat/],['draft',/mesaj taslağı/]]){
     await page.evaluate(m=>window.setReadiness(m),mode);await ask('VP çiz',pattern,false);
   }
+  for(const [mode,pattern] of [['loading',/henüz hazır değil/],['replay',/mum tekrarından çık/],['paired',/Karşılaştırma grafiğini kapat/]]){
+    await page.evaluate(m=>window.setReadiness(m),mode);
+    await status('VP neden görünmüyor?',pattern);
+  }
   await page.evaluate(()=>window.setReadiness('ready'));
   await ask('Hacim profilini göster',/Yaklaşık Hacim Profili/,true);
-  for(const form of ['ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster','Grafiğe VP çiz','Bana bu grafikte hacim profilini göster','Bu grafiğe VP’yi ekle','VP’yi grafiğe ekle','Hacim profilini grafiğe yansıt','VP ekle','Bu grafikte VP’yi göster']){
+  for(const form of ['Draw VP','Show the VP','ADAM, VP çiz','VP’yi çiz','VPyi göster','Hacim profilini grafiğe çiz','Hacim profilini grafikte göster','Grafiğe VP çiz','Bana bu grafikte hacim profilini göster','Bu grafiğe VP’yi ekle','VP’yi grafiğe ekle','Hacim profilini grafiğe yansıt','VP ekle','Bu grafikte VP’yi göster']){
     await page.evaluate(()=>window.resetVp());
     await ask(form,/Yaklaşık Hacim Profili çizildi/,true);
   }
@@ -218,6 +248,23 @@ try{
     await page.evaluate(()=>window.resetVp());
   }
   mode='fine';
+  // A read-only status reply is a newer turn. A late minute response must
+  // not replace it or silently change the profile after the question.
+  {
+    const started=Promise.withResolvers(),gate=Promise.withResolvers();
+    paused={started:started.resolve,release:gate.promise};
+    await page.getByLabel('ADAM').fill('VP çiz');
+    await page.getByRole('button',{name:'Gönder'}).click();
+    await started.promise;
+    await page.evaluate(()=>{window.pendingDraw=window.lastVpTask;});
+    const before=await page.evaluate(()=>window.vpSnapshot());
+    await status('VP açık mı?',/VP görünür/);
+    gate.resolve();paused=null;
+    await page.evaluate(()=>window.pendingDraw);
+    assert.match(await page.locator('#answer').textContent(),/VP görünür/);
+    assert.deepEqual(await page.evaluate(()=>window.vpSnapshot()),before);
+    await page.evaluate(()=>window.resetVp());
+  }
   for(const change of ['zoom','epoch']){
     await page.locator('#answer').evaluate(el=>el.textContent='');
     const started=Promise.withResolvers(),gate=Promise.withResolvers();
@@ -252,7 +299,9 @@ try{
     await page.evaluate(m=>window.feedDerived(m),minutes);
     await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
     assert.match(await page.locator('#answer').textContent(),new RegExp(len+' doğrulanmış '+base+' saatlik alt mum'));
+    await status('VP açık mı?',/VP görünür/);
     await page.evaluate(m=>window.feedDerived(m,'missing',true),minutes);
+    await status('VP niye çizilmedi?',/doğrulanmış hacim veya VWAP yok/);
     await ask('VP çiz',/doğrulanmış hacim veya VWAP yok/,false);
     await page.evaluate(m=>window.feedDerived(m,'none',true),minutes);
     await ask('VP çiz',/pozitif hacim/,false);

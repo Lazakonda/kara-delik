@@ -174,7 +174,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99998";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99999";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2856,13 +2856,24 @@ function volumeProfileKey(){
 // Only expand explicit VP wording; the strict parser still rejects quotes and chained actions.
 function readAdamChartVolumeProfile(value){
   if(typeof value!=='string'||value.length>100)return null;
-  // Expand only explicit current-chart commands, not questions, quoted
-  // phrases, other symbols or sequences of actions.
+  // Keep status questions separate from explicit edits to the current chart.
   const local=value.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+  // A status question never shares the imperative parser's punctuation
+  // normalization. In particular "VP çiz?" is still not a drawing request.
+  const question=local.replace(/^ +| +$/g,'').replace(/^adam *, */,'').replace(/ +/g,' ')
+    .replace(/^(?:(?:adam|peki|please) )+/,'').replace(/[?.]$/,'');
+  if(/^(?:(?:bu )?grafikte )?(?:vp|hacim profili|volume profile) (?:acik mi|kapali mi|aktif mi|gorunuyor mu|var mi|nerede|durumu(?: ne)?|(?:neden |niye )?(?:yok|cizilmedi|cizilmiyor|gozukmuyor|gorunmuyor|kayboldu))$/.test(question)||
+     /^(?:neden|niye) (?:vp|hacim profili|volume profile) (?:yok|cizilmedi|gorunmuyor|gozukmuyor)$/.test(question)||
+     /^(?:vp['’]?yi|hacim profilini) (?:neden|niye) (?:cizmedin|goremiyorum)$/.test(question)||
+     /^(?:is (?:the )?(?:vp|volume profile) (?:on|off|visible|enabled|active)|(?:vp|volume profile) status|where is (?:the )?(?:vp|volume profile)|why is (?:the )?(?:vp|volume profile) (?:missing|hidden|not visible|not showing)|why isn['’]t (?:the )?(?:vp|volume profile) (?:visible|showing))$/.test(question))
+    return 'status';
   if(/^[a-z .!’,']+$/.test(local)){
     const command=local.replace(/^ +|[.! ]+$/g,'').replace(/^adam *, */,'')
       .replace(/ +/g,' ').replace(/^(?:(?:adam|lutfen|bana) )+/,'')
       .replace(/\bvp['’]?yi\b/g,'vp');
+    // The short English retry example in ADAM's own VP response.
+    if(/^(?:please )?(?:draw|show) (?:the )?vp$/.test(command))return 'show';
+    if(/^(?:please )?(?:hide|remove) (?:the )?vp$/.test(command))return 'hide';
     if(/^(?:(?:(?:bu )?grafi(?:ge|kte) )?(?:vp|hacim profili(?:ni)?)|(?:vp|hacim profili(?:ni)?) (?:bu )?grafi(?:ge|kte)) (?:ciz|goster|ac|ekle|yansit)$/.test(command))
       return 'show';
     if(/^(?:(?:(?:bu )?grafik(?:te|ten) )?(?:vp|hacim profili(?:ni)?)|(?:vp|hacim profili(?:ni)?) (?:bu )?grafik(?:te|ten)) (?:kapat|gizle|sil|kaldir)$/.test(command))
@@ -2896,7 +2907,7 @@ function refreshVolumeMetadata(incoming){
   const derived=chartPeriodBaseMinutes(loadedInterval)!==null&&refreshDerivedVolume(bars,incoming);
   return refreshCandleVolumes(bars,incoming)||derived;
 }
-function currentVolumeProfile(frame){
+function currentVolumeProfile(frame,inspect=false){
   const window=volumeProfileWindow();
   if(window.kind!=='ready')return window;
   // Painting must match exactly the data that this freshly drawn frame used.
@@ -2904,7 +2915,8 @@ function currentVolumeProfile(frame){
       frame.scaleScope!==adamPriceScaleScope()))return {kind:'window'};
   const count=window.last-window.first;
   if(count<12)return {kind:'short',count};
-  const key=volumeProfileKey(),prior=volumeProfiles.get(key);
+  // Status must check the actual rows, never refresh or discard cache entries.
+  const key=volumeProfileKey(),prior=inspect?null:volumeProfiles.get(key);
   if(prior?.data===bars&&prior.epoch===volumeDataEpoch&&prior.first===window.first&&prior.last===window.last)return prior.profile;
   const rows=bars.slice(window.first,window.last),now=Date.now()/1000;
   if(prior?.minute&& (prior.minute.data!==bars||prior.minute.epoch!==volumeDataEpoch))delete prior.minute;
@@ -2929,7 +2941,9 @@ async function runAdamVolumeProfile(command){
       phrase('There is no Volume Profile to hide on this chart.','Bu grafikte kaldırılacak hacim profili yok.'));
     return;
   }
-  const profile=currentVolumeProfile();
+  if(command!=='show'&&command!=='status')return;
+  const inspect=command==='status';
+  const profile=currentVolumeProfile(null,inspect);
   if(!key||profile.kind!=='ready'){
     const reasons={
       'not-chart':phrase('The current view is not a market chart. Open a chart and retry.',
@@ -2958,8 +2972,33 @@ async function runAdamVolumeProfile(command){
       'empty-volume':phrase('There is no positive volume or usable price range in this window.',
         'Bu aralıkta pozitif hacim ya da kullanılabilir fiyat aralığı yok.')
     };
-    replyAdam((reasons[profile.kind]??phrase('I could not verify the selected profile window.','Seçili profil aralığını doğrulayamadım.'))+
-      ' '+phrase('No profile drawn.','Profil çizmedim.'));
+    const reason=reasons[profile.kind]??phrase('I could not verify the selected profile window.','Seçili profil aralığını doğrulayamadım.');
+    replyAdam(inspect?phrase('VP unavailable · ','VP gösterilemiyor · ')+reason:
+      reason+' '+phrase('No profile drawn.','Profil çizmedim.'));
+    return;
+  }
+  if(inspect){
+    const record=volumeProfiles.get(key);
+    if(!record){
+      replyAdam(phrase('VP is off on this chart. Type “Draw volume profile” to show it.',
+        'Bu grafikte VP kapalı. Açmak için “VP çiz” yaz.'));
+      return;
+    }
+    // A drawing on another tab or an old frame does not prove visibility.
+    const window=volumeProfileWindow(),painted=record.profile;
+    const visible=volumeProfilePainted===key&&record.data===bars&&record.epoch===volumeDataEpoch&&
+      window.kind==='ready'&&record.first===window.first&&record.last===window.last&&
+      chartFrame?.first===window.first&&chartFrame.closedCount===profile.count&&
+      chartFrame.scaleScope===adamPriceScaleScope()&&painted?.kind==='ready'&&
+      painted.count===profile.count&&painted.first===profile.first&&painted.last===profile.last;
+    if(!visible){
+      replyAdam(phrase('VP is enabled, but I could not verify it in the current view. Check the time window and price scale.',
+        'VP açık, ancak bu görünümde çizimi doğrulayamadım. Zaman aralığını ve fiyat ölçeğini kontrol et.'));
+      return;
+    }
+    replyAdam(phrase('VP is visible · ','VP görünür · ')+currentSymbol()[0]+' · Kraken · '+
+      profile.count+phrase(' closed candles. This is an approximate volume profile.',
+        ' kapanmış mum. Hacim profili yaklaşık hesaplanır.'));
     return;
   }
   if(!chartReadingDock.showChart({protectDraft:true})||key!==volumeProfileKey()){
