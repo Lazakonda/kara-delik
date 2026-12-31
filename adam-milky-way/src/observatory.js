@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100016";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100017";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8583,15 +8583,28 @@ function currentAdamBreakInventory(request){
 }
 function currentFvgList(request) {
   if(!request||view!=='bars'||state!=='ready'||!analysis||source==='CSV')return null;
-  const data=revealed(),interval=String(loadedInterval);
-  return {scope:{symbol:currentSymbol()[0],interval,feed:source,replay:replayEnd,lastOpen:data.at(-1)?.[0]},
-    rows:verifiedFvgInventory(analysis.marks,data,Number(interval)*60,request)};
+  const data=revealed(),interval=String(loadedInterval),cadence=Number(interval)*60;
+  const rows=verifiedFvgInventory(analysis.marks,data,cadence,request).map(row=>{
+    // A corrected middle candle may leave both zone boundaries unchanged.
+    const at=data.findIndex(bar=>bar?.[0]===row.closedAt-cadence);
+    const formation=at<2?null:JSON.stringify(data.slice(at-2,at+1).map(bar=>bar?.slice(0,5)));
+    return {...row,formation};
+  });
+  return {scope:{symbol:currentSymbol()[0],interval,feed:source,replay:replayEnd,lastOpen:data.at(-1)?.[0],
+    tab:adamFxActiveTab(),broker:chartBroker},rows};
+}
+function currentAdamFvgPick(q){
+  if(!q.scope||q.scope.tab!==adamFxActiveTab()||q.scope.broker!==chartBroker||
+     pairWorkspace?.isOpen()||byId('pair-compare')?.open)return null;
+  const old=currentPinnedFvgRow(q.pin,q.snapshot),current=currentPinnedFvgRow(q.pin,currentFvgList(q.request));
+  return old?.formation&&current?.formation===old.formation?current:null;
 }
 function adamFvgFollowupScope(data){
   const last=data.at(-1)?.[0],interval=String(loadedInterval),cadence=Number(interval)*60;
   if(view!=='bars'||state!=='ready'||chartOffset!==0||!['Kraken','biquote'].includes(source)||
     !Number.isSafeInteger(last)||!Number.isSafeInteger(cadence)||cadence<=0||last+cadence>Date.now()/1000)return null;
-  return JSON.stringify([currentSymbol()[0],interval,source,replayEnd,chartOffset]);
+  if(pairWorkspace?.isOpen()||byId('pair-compare')?.open)return null;
+  return JSON.stringify([currentSymbol()[0],interval,source,replayEnd,chartOffset,adamFxActiveTab(),chartBroker]);
 }
 function focusedBreakProofScope(openAt){
   const end=visibleCandleEnd(),last=bars[end-1]?.[0],interval=String(loadedInterval);
@@ -8631,25 +8644,20 @@ function focusAdamBreakCandle(expected){
 }
 function focusAdamFvgCandle(expected){
   if(chartQuestion?.fvgPick!==expected||!chartReadingDock?.isOpen())return;
-  const item=currentPinnedFvgRow(expected.pin,currentFvgList(expected.request));
+  const item=currentAdamFvgPick(expected);
   const visible=revealed();
   const at=item?visible.findIndex(bar=>bar?.[0]+Number(loadedInterval)*60===item.closedAt):-1;
   if(at<0){
     chartQuestion={fvgFocus:'changed'};renderChartAnswer();return;
   }
-  chartOffset=Math.max(0,Math.min(maximumOffset(),visible.length-at-1-Math.floor(chartWindow()/2)));
-  hovered=null;keyboardCandle=visible[at][0];
-  chartQuestion={fvgFocus:'focused'};
-  chartReadingDock.showChart();draw();
-  if(document.activeElement!==chart||keyboardCandle!==visible[at][0])chartQuestion={fvgFocus:'unavailable'};
-  renderChartAnswer();
+  revealAdamFvgCandle(visible,at,visible.length-at-1-Math.floor(chartWindow()/2),'focused');
 }
 function pinAdamListedFvgContact(list,index){
   if(!list?.request||list.owner!==chartTabOwner()||list.broker!==chartBroker||pairWorkspace?.isOpen())return null;
   const data=revealed(),cadence=Number(loadedInterval)*60,scope=adamFvgFollowupScope(data);
   if(!scope)return null;
   const selected=pinFvgRow(list.snapshot,index);
-  const row=currentPinnedFvgRow(selected,currentFvgList(list.request));
+  const row=currentAdamFvgPick({pin:selected,scope:list.snapshot?.scope,snapshot:list.snapshot,request:list.request});
   if(!row)return null;
   const matches=analysis.marks.filter(mark=>mark?.[0]==='fvg'&&
     mark[1]===row.upper&&mark[4]===row.lower&&data[mark[3]+2]?.[0]+cadence===row.closedAt);
@@ -8664,22 +8672,46 @@ function adamFvgContactCandle(evidence,data,cadence){
   return row?{at,key:JSON.stringify(row.slice(0,5))}:null;
 }
 function focusAdamFvgFollowup(q,expectedContact=null){
-  if(chartQuestion?.fvgFollowup!==q||q.focusInvalidated||!chartReadingDock?.isOpen())return;
+  if(!q?.pin||chartQuestion?.fvgFollowup!==q||q.focusInvalidated||!chartReadingDock?.isOpen())return;
   const data=revealed(),cadence=Number(loadedInterval)*60;
   const evidence=recheckAdamFvgFollowup(q.pin,adamFvgFollowupScope(data),data,cadence,{timeline:Boolean(expectedContact)});
   const contact=expectedContact?adamFvgContactCandle(evidence,data,cadence):null;
   const openAt=expectedContact?(contact?.key===expectedContact.key?contact.at:null):q.pin.third;
   const at=evidence&&openAt!==null?data.findIndex(bar=>bar?.[0]===openAt):-1;
   if(at<0){q.focusInvalidated=true;renderChartAnswer();return;}
-  const old={offset:chartOffset,hovered,keyboardCandle};
-  chartOffset=Math.min(maximumOffset(),Math.max(0,data.length-chartWindow()-at));
+  revealAdamFvgCandle(data,at,data.length-chartWindow()-at,expectedContact?'contact':'focused');
+}
+function revealAdamFvgCandle(data,at,offset,kind){
+  const owner=chartTabOwner(),tab=adamFxActiveTab(),broker=chartBroker,series=bars;
+  const question=chartQuestion,openAt=data[at][0],capacity=chartWindow();
+  const sameChart=()=>owner===chartTabOwner()&&tab===adamFxActiveTab()&&broker===chartBroker&&
+    series===bars&&state==='ready'&&view==='bars'&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open;
+  // Focusing the canvas can synchronously close the mobile reader or change the active chart.
+  if(!chartReadingDock.showChart({protectDraft:true})||question!==chartQuestion||!sameChart())return;
+  if(document.activeElement!==chart||chartWindow()!==capacity||bars[at]?.[0]!==openAt){
+    chartQuestion={fvgFocus:'unavailable'};renderChartAnswer();return;
+  }
+  const old={offset:chartOffset,slots:chartRightSlots,hovered,keyboardCandle};
+  chartOffset=Math.min(maximumOffset(),Math.max(0,offset));
+  // Keep the user's margin unless it hides this closed candle. Never add bars.
+  if(chartOffset===0&&replayEnd===null){
+    const count=Math.min(data.length,capacity),room=at-(data.length-count);
+    if(room<Math.min(chartRightSlots,Math.floor(count*.35)))chartRightSlots=Math.max(0,room);
+  }
+  const moved=chartOffset!==old.offset||chartRightSlots!==old.slots;
   hovered=null;keyboardCandle=openAt;
-  chartQuestion={fvgFocus:expectedContact?'contact':'focused'};
-  chartReadingDock.showChart();draw();
-  const end=data.length-chartOffset;
-  if(document.activeElement!==chart||keyboardCandle!==openAt||at<Math.max(0,end-chartWindow())||at>=end){
-    chartOffset=old.offset;hovered=old.hovered;keyboardCandle=old.keyboardCandle;
-    chartQuestion={fvgFocus:'unavailable'};draw();
+  const result={fvgFocus:kind},previousFrame=chartFrame;
+  chartQuestion=result;
+  if(moved)updateNavigation();
+  draw();
+  if(!sameChart()||chartQuestion!==result)return;
+  const index=at-chartFrame?.first;
+  if(document.activeElement!==chart||keyboardCandle!==openAt||previousFrame===chartFrame||
+     !(index>=0&&index<chartFrame.closedCount&&chartFrame.times?.[index]===openAt)){
+    chartOffset=old.offset;chartRightSlots=old.slots;hovered=old.hovered;keyboardCandle=old.keyboardCandle;
+    chartQuestion={fvgFocus:'unavailable'};
+    if(moved)updateNavigation();
+    draw();
   }
   renderChartAnswer();
 }
@@ -9809,7 +9841,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   }
   if(chartQuestion.fvgPick){
     const q=chartQuestion.fvgPick;
-    const row=currentPinnedFvgRow(q.pin,currentFvgList(q.request));
+    const row=currentAdamFvgPick(q);
     chartReadingDock?.showResearchAction(null);
     if(!row){
       present(phrase('First list FVGs on this chart again, then pick a listed number.',

@@ -25,7 +25,7 @@ const pairWorkspace={isOpen:()=>paired};
 let chartQuestion=null,tab='XAU/USD';
 const chartReadingDock={isOpen:()=>true,showResearchAction(action){if(action)throw Error('Unexpected chart action');}};
 const currentAdamFvgReference=()=>null;
-const chartTabOwner=()=>tab, adamLayerScope=()=>tab,layerSnapshot=()=>({key:tab,custom});
+const adamFxActiveTab=()=>tab,chartTabOwner=()=>tab, adamLayerScope=()=>tab,layerSnapshot=()=>({key:tab,custom});
 const objectTreeScope=()=>tab,objectTreeLayers={has:(_,id)=>id==='fvg'&&treeHidden};
 const layerNames={fvg:['FVG','FVG'],sma20:['SMA20','SMA20']};
 const control=id=>document.querySelector('[data-layer="'+id+'"]');
@@ -187,3 +187,5 @@ try{
  console.log('Read-only recent FVG contact summary passed.');
  console.log('Numbered FVG first touch from the verified list passed.');
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+
+await import("./adam-fvg-focus-browser.mjs");
