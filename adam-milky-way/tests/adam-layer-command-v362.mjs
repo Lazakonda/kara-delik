@@ -62,15 +62,15 @@ console.log('Only supported local layer change, same chart scope, exact control 
 // Chat shorthand is a preview, never a colour mutation or a side-only filter.
 for(const q of ['gri','GRİ','Gri çiz','gri aç','Griyi çiz','Gri bantları göster',
  'gri bölgeleri çiz','grafikte gri alanları göster','ADAM gri bölgeyi çizer misin?', 'gri bandı aç',
- 'Gri bölgeler','Grey zones','Show gray zones','Draw the grey zone on the chart','likidite aç'])
- assert.deepEqual(readAdamLayerCommand(q),{id:'liquidity',enabled:true},q);
+ 'Gri bölgeler','Grey zones','Show gray zones','Draw the grey zone on the chart','snipe','Snipe çiz','gri alanlar'])
+ assert.deepEqual(readAdamLayerCommand(q),{id:'reaction',enabled:true},q);
 for(const q of ['Gri kapat','Griyi gizle','Gri bölgeleri kaldır','Hide grey zones','Turn off the gray zones'])
- assert.deepEqual(readAdamLayerCommand(q),{id:'liquidity',enabled:false},q);
+ assert.deepEqual(readAdamLayerCommand(q),{id:'reaction',enabled:false},q);
 for(const q of ['Gri?','gri çiz?','gri/çiz','gri yap','ızgara rengini gri yap','mumları gri çiz','gri çizme','gri açma','gri değil',
  '“gri”','"gri aç"','Gri çiz ve FX çiz','gri kapat, sonra FVG aç','grilik','gri bant rengi','EQH gri çiz','How are gray zones drawn?'])
  assert.equal(readAdamLayerCommand(q),null,q);
 for(const q of ['gri açık mı?','Gri bölgeler aktif mi?','Is the grey zone layer on?'])
- assert.equal(readAdamLayerStatus(q),'liquidity',q);
+ assert.equal(readAdamLayerStatus(q),'reaction',q);
 for(const [type,examples] of [
  ['shortcut',['gri kısayolu ne?', 'griyi çizmek için ne yazmam lazım?', 'gri komutu ne', 'Gri bölgeyi nasıl açarım?',
    'gri nasıl çizilir?', 'Gri bantları nasıl çizdiririm?', 'EQH/EQL kısayolu ne?', 'ADAM gri için ne yazayım?',
@@ -97,3 +97,5 @@ for(const q of ['gri kısayolu yoksa sil','“gri kısayolu”','kısayolu yok m
  'Gri komutu\nne?', 'Griyi çizme','kısayol değil', 'How do I draw grey zones and add EMA?', 'how do i draw eqh/eqh?'])
  assert.equal(readGreyZoneQuestion(q,true),null,q);
 console.log('Grey-zone shorthand, Turkish and English help, context and colour/quote isolation passed.');
+
+assert.deepEqual(readAdamLayerCommand('likidite aç'),{id:'liquidity',enabled:true});

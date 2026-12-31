@@ -5,19 +5,37 @@ import {adamCatalogIndicatorAliases as catalog} from '../src/adam-layer-command.
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const take=(from,to)=>{const i=source.indexOf(from),j=source.indexOf(to,i+1);assert(i>=0&&j>i);return source.slice(i,j);};
-const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><input id="lens" value="5" type="hidden"><div id="layers"></div></main>
+const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><canvas width="300" height="260"></canvas><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><input id="lens" value="5" type="hidden"><div id="layers"></div></main>
 <script type="module">
+import {reactionZones,paintReactionZones} from '/src/reaction-zones.js';
+import {candlePriceLabels} from '/src/candle-data-view.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {liquidityZoneMarks,liquidityZones} from '/src/liquidity-zones.js';
 import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readSmaChoice,unspecifiedSmaDirection,readLayerState,canApplyAdamLayer,adamCatalogIndicatorAliases} from '/src/adam-layer-command.js';
 const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'],phrase=(_,t)=>t,loadedInterval='5',view='bars',state='ready',replayEnd=null,bars=[[1,2,3,4,5]];
 let spotlight=false,paired=false,masked=false,clicks=0,owner=0,refuseApply=false;
 let chartOffset=0,analysis=null,chartRightSlots=0,greyHidden=false;
-const marketRevision=1,chartWindow=()=>30;
+let marketRevision=1;const chartWindow=()=>30,chartType='candles';
 const greyRows=[...Array(76).fill(91),95,96,100,96,95,94,96,100.1,96,95,93,91,90,91,93,94,95,94,94,94,94,94,94,102]
   .map((h,i)=>[(i+1)*300,h-1,h,h-3,h-1]);
 let currentRows=greyRows;
-const revealed=()=>currentRows;
+const swingRows=[...Array.from({length:9},()=>[103,104,102,103]),[101,102,100,101],[102,104,101.5,103],[104,106,103,105],
+  [105,106,104,105],[104,105,102,103],[103,103.2,100.1,102],[102,105,101.5,104]]
+  .map((r,i)=>[(i+1)*300,...r]);
+${take('const reactionLayers=new Set();','function runAdamClearChart(')}
+function draw(){
+  const canvas=document.querySelector('canvas'),context=canvas.getContext('2d');
+  context.clearRect(0,0,300,260);
+  const reactionAreas=reactionLayers.has(reactionKey())?reactionReading(currentRows,currentRows.length-chartOffset).zones:[];
+  const position=i=>12+14*i,priceY=v=>220-(v-100)*28,step=14,firstVisible=0,plotRight=295,bottom=255;
+  ${take('    const reactionAxes={first:firstVisible,','    const alternatePriceView=priceViewGeometry(')}
+  ${take('    if(reactionAreas.length)paintReactionZones(context,reactionAreas,reactionAxes,true);','    context.restore();')}
+}
+window.reactionPixels=()=>{draw();const c=document.querySelector('canvas').getContext('2d');
+  const pixel=(x,y)=>Array.from(c.getImageData(x,y,1,1).data);
+  return {before:pixel(42,205),area:pixel(185,205),arrow:pixel(208,230),dot:pixel(208,217)};};
+
+const revealed=()=>currentRows,visibleCandleEnd=()=>currentRows.length-chartOffset;
 const timeLabel=t=>new Date(t*1000).toISOString()+' UTC',priceText=v=>v.toFixed(2);
 const chartTabOwner=()=>loadedInterval+'|'+owner, pairWorkspace={isOpen:()=>paired};
 const objectTreeScope=()=>source,objectTreeLayers={has:(key,id)=>(masked&&id==='fvg')||(greyHidden&&id==='liquidity')};
@@ -65,6 +83,8 @@ window.fixture={configure(options){
    if(options.sample==='gap')currentRows.at(-1)[0]+=300;
    if(options.sample==='bad')currentRows.at(-1)[3]=200;
  }
+ if('swing' in options)currentRows=swingRows.map(r=>options.swing==='lower'?r:[r[0],206-r[1],206-r[3],206-r[2],206-r[4]]);
+ marketRevision++;
  if(options.native)analysis={marks:liquidityZoneMarks(currentRows,300)};
  if('offset' in options)chartOffset=options.offset;
  if('greyHidden' in options)greyHidden=options.greyHidden;
@@ -89,7 +109,7 @@ document.body.dataset.ready='yes';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://fixture').pathname;
  if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
- if(!['/src/adam-layer-command.js','/src/chart-tabs-view.js','/src/chart-tabs-state.js','/src/chart-tab-transition.js','/src/liquidity-zones.js'].includes(path))return res.writeHead(404).end();
+ if(!['/src/chart-data-window.js','/src/reaction-zones.js','/src/candle-data-view.js','/src/adam-layer-command.js','/src/chart-tabs-view.js','/src/chart-tabs-state.js','/src/chart-tab-transition.js','/src/liquidity-zones.js'].includes(path))return res.writeHead(404).end();
  return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -120,8 +140,7 @@ try{
   }
   const eq=page.locator('[data-layer=liquidity]'),unrelated=page.locator('[data-layer=fvg]');
   await ask('FVG aç');await apply.click();
-  for(const [on,off] of [['EQH/EQL çiz','Likidite bölgelerini gizle'],['Eşit dip ve tepeleri göster','Hide liquidity zones'],['Draw liquidity zones','EQH/EQL kapat'],
-    ['gri','gri kapat'],['gri çiz','griyi gizle'],['gri bölgeleri göster','Hide gray zones']]){
+  for(const [on,off] of [['EQH/EQL çiz','Likidite bölgelerini gizle'],['Eşit dip ve tepeleri göster','Hide liquidity zones'],['Draw liquidity zones','EQH/EQL kapat']]){
    await ask(on);assert.match(await answer.textContent(),/Likidite \(EQH\/EQL\)/);
    assert.equal(await eq.getAttribute('aria-pressed'),'false');
    await apply.click();assert.equal(await eq.getAttribute('aria-pressed'),'true');
@@ -153,7 +172,7 @@ try{
   await hint('kısayolu ne?');
   await ask('FVG açık mı?');await ask('kısayolu ne?');
   assert.doesNotMatch(await answer.textContent(),help);
-  for(const q of ['gri kısayolu ne?','Gri nasıl çizilir?','EQH/EQL kısayolu ne?', 'How do I draw grey zones?'])
+  for(const q of ['gri kısayolu ne?','Gri nasıl çizilir?', 'How do I draw grey zones?'])
     await hint(q);
   await configuration({broker:'different'});await ask('ne yazmam lazım çizmesi için?');
   assert.doesNotMatch(await answer.textContent(),help);
@@ -164,17 +183,57 @@ try{
   assert.equal(await apply.isHidden(),true);
   await ask('gri detay');assert.match(await answer.textContent(),/kapalı.*Gri/);
   assert.equal(await apply.isHidden(),true);
-  await ask('griyi nasıl çiziyor şuam');assert.match(await answer.textContent(),/EQH.*EQL.*kapanmış/);
+  await ask('griyi nasıl çiziyor şuam');assert.match(await answer.textContent(),/iki kapanmış mum.*orta çizgi/);
+  await ask('EQH/EQL kısayolu ne?');assert.match(await answer.textContent(),/EQH\/EQL çiz/);
   assert.equal(await apply.isHidden(),true);
   await ask('gri');await apply.click();
-  const unchanged=await page.evaluate(()=>window.fixture.clicks());
+  assert.equal(await eq.getAttribute('aria-pressed'),'false');
+  await ask('gri açık mı?');assert.match(await answer.textContent(),/Gri dönüş alanları: açık/);
   await ask('Kısayolu yok mu?');assert.match(await answer.textContent(),help);
+  const pixels=()=>page.evaluate(()=>window.reactionPixels());
+  for(const swing of ['lower','upper']){
+    await configuration({swing,offset:2});
+    await ask('gri detay');
+    assert.match(await answer.textContent(),/Henüz test edilmedi/);
+    assert.doesNotMatch(await answer.textContent(),/EQH|EQL|↑|↓/);
+    if(swing==='lower'){
+      const frame=await pixels();
+      assert.equal(frame.before[3],0);assert(frame.area[3]>0);assert.equal(frame.arrow[3],0);
+    }
+    await page.evaluate(()=>window.fixture.viewport(1));
+    assert.match(await answer.textContent(),swing==='lower'?/↑ Dönüş kapanışı/:/↓ Dönüş kapanışı/);
+    if(swing==='lower'){
+      const frame=await pixels();
+      assert(frame.dot[3]>0&&frame.arrow[2]>frame.arrow[0]);
+    }
+    await page.evaluate(()=>window.fixture.viewport(2));
+    assert.doesNotMatch(await answer.textContent(),/↑|↓/);
+    await page.evaluate(()=>window.fixture.viewport(0));
+    for(const q of ['gri detay','gri bölgeleri oku','gri kaç mum önce oluştu?','gri kaç kez test edildi?','hangi gri bölge yeni?','grey zone details']){
+      await ask(q);assert.match(await answer.textContent(),/Orta .*Dönüş kapanışı:.*Oluşum:.*Test: 1/s);
+      assert.equal(await apply.isHidden(),true);
+    }
+  }
+  await configuration({sample:'short',offset:0});await ask('gri neden yok?');
+  assert.match(await answer.textContent(),/9\/12/);
+  await ask('EQH/EQL çiz');await apply.click();
+  await ask('gri kapat');await apply.click();
+  assert.equal(await eq.getAttribute('aria-pressed'),'true');
+  await ask('gri açık mı?');assert.match(await answer.textContent(),/Gri dönüş alanları: kapalı/);
+  for(const [on,off] of [['gri çiz','griyi gizle'],['gri bölgeleri göster','Hide gray zones'],['snipe','snipe kapat']]){
+    await ask(on);await apply.click();await ask('gri açık mı?');assert.match(await answer.textContent(),/alanları: açık/);
+    await ask(off);await apply.click();assert.equal(await eq.getAttribute('aria-pressed'),'true');
+    assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
+  }
+  await ask('EQH/EQL açık mı?');
+  const unchanged=await page.evaluate(()=>window.fixture.clicks());
+  await ask('Kısayolu yok mu?');assert.match(await answer.textContent(),/EQH\/EQL çiz/);
   assert.equal(await apply.isHidden(),true);assert.equal(await eq.getAttribute('aria-pressed'),'true');
   for(const [sample,reason] of [['short',/en az 12 mum.*sayısı: 9/],
     ['flat',/Fiyatı hiç değişmeyen.*UTC.*sayısı: 0/s],['gap',/zaman boşluğu.*sayısı: 1 .*UTC/s],
     ['bad',/fiyatları tutarsız.*sayısı: 0/s]]){
     await configuration({sample,native:true,offset:0});
-    for(const q of ['gri neden yok?','gri detay']){
+    for(const q of ['EQH/EQL neden yok?','EQH/EQL detay']){
       await ask(q);
       assert.match(await answer.textContent(),reason);
       assert.equal(await apply.isHidden(),true);
@@ -195,18 +254,18 @@ try{
     [{offset:3},/bantlar: 1.*Sağ kenardan/],[{offset:15},/teyitli EQH/],[{offset:0,greyHidden:true},/nesne ağacında/],
     [{greyHidden:false,spotlight:'fvg'},/odakta/],[{spotlight:false,paired:true},/tek bir mum/]
   ]){
-    await configuration(cfg);await ask('gri neden görünmüyor?');assert.match(await answer.textContent(),re);
+    await configuration(cfg);await ask('EQH/EQL neden görünmüyor?');assert.match(await answer.textContent(),re);
     assert.equal(await apply.isHidden(),true);
     assert.equal(await page.evaluate(()=>window.fixture.clicks()),unchanged);
   }
-  await configuration({paired:false});await ask('gri neden yok');
+  await configuration({paired:false});await ask('EQH/EQL neden yok');
   for(const [offset,re] of [[1,/bantlar: 1.*Sağ kenardan/],[16,/teyitli EQH/],[0,/bantlar: 2/]]){
     await page.evaluate(v=>window.fixture.viewport(v),offset);
     assert.match(await answer.textContent(),re);
     assert.equal(await page.evaluate(()=>window.fixture.clicks()),unchanged);
   }
   await configuration({native:true});
-  for(const q of ['gri detay','gri bölgeleri oku','gri kaç mum önce oluştu?','gri kaç kez test edildi?','hangi gri bölge yeni?','grey zone details']){
+  for(const q of ['EQH/EQL detay','EQH/EQL oku','EQH/EQL kaç mum önce oluştu?','EQH/EQL kaç kez test edildi?','likidite detay']){
     await ask(q);
     const result=await answer.textContent();
     assert.match(result,/EQH 99.85 – 100.25 · Kırıldı/);
@@ -231,7 +290,7 @@ try{
   await page.evaluate(()=>window.fixture.redraw());assert.match(await answer.textContent(),/Grafik değişti/);
   await ask('kısayolu yokmu bunu yazmanın');assert.doesNotMatch(await answer.textContent(),help);
   assert.equal(await apply.isHidden(),true);
-  await ask('gri kapat');await apply.click();
+  await ask('EQH/EQL kapat');await apply.click();
   const priorClicks=await page.evaluate(()=>window.fixture.clicks());
   for(const command of ['gri','EQH/EQL çiz','FVG kapat','FVG kapat, sonra FVG kapalı mı?']){
    await ask(command);assert.equal(await apply.isVisible(),true);

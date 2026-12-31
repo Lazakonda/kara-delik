@@ -1,3 +1,4 @@
+import {reactionZones,paintReactionZones} from './reaction-zones.js?v=99992';
 import {liquidityZoneMarks,liquidityZones} from './liquidity-zones.js?v=99974';
 import {buildDerivedVolumeProfile,refreshDerivedVolume,derivedCandleVolume} from './adam-volume-profile-derived.js?v=99978';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes,candleVolume} from './adam-volume-profile.js?v=99904';
@@ -11,7 +12,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=99988';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99987';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99992';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -56,7 +57,7 @@ import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from 
 import {rsiText} from './adam-rsi-display.js?v=99988';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99981';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99981';
-import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99987';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99992';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99908';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
@@ -101,8 +102,8 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99987';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99988';
+import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99992';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=99992';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -173,7 +174,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99991";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99992";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3012,12 +3013,29 @@ async function runAdamVolumeProfile(command){
       phrase('Chart-candle approximation: each closed candle’s volume is placed at its VWAP price band. The value area covers at least 70%.',
       'Grafik mumlarından yaklaşık hesap: her kapanmış mumun hacmi kendi VWAP fiyat bandına yazıldı. Değer alanı hacmin en az %70’ini kapsar.')));
 }
+// Session-local chart overlay, separate from the native EQH/EQL toggle.
+const reactionLayers=new Set();
+let reactionCache=null;
+function reactionKey(){
+  const tab=chartTabs?.list().find(row=>row.active)?.id??null;
+  return JSON.stringify([tab,currentSymbol()[0],source,chartBroker,String(loadedInterval),replayEnd!==null]);
+}
+function reactionReading(data,end){
+  const step=Number(loadedInterval)*60,key=reactionKey();
+  const old=reactionCache;
+  if(old&&old.key===key&&old.rows===bars&&old.end===end&&old.rev===marketRevision&&
+     old.last===data[end-1]&&old.reading.issue!=='invalid')return old.reading;
+  const reading=reactionZones(data,end,step);
+  reactionCache={key,rows:bars,last:data[end-1],rev:marketRevision,end,reading};
+  return reading;
+}
 function runAdamClearChart(profileCleared=false){
   const scope=objectTreeScope(),manual=marketDrawings.get();
   if(!scope||manual.scope!==scope||pairWorkspace?.isOpen()||byId('pair-compare')?.open){
     replyAdam(phrase('Open a single candle chart to clear its drawings.',
       'Çizimleri temizlemek için tek bir mum grafiği aç.'));return;
   }
+  if(reactionLayers.size&&reactionLayers.delete(reactionKey()))profileCleared=true;
   const h4Owned=adamH4Overlay?.scope&&adamH4Overlay.scope===adamH4Scope();
   const hadDrawings=Boolean(clearAnalysisMarkup()||h4Owned||manual.items.length||manual.mode||chartQuestion?.study||chartQuestion?.guidedPending||chartQuestion?.studyJob||profileCleared);
   if(h4Owned)adamH4Overlay=null;
@@ -6903,6 +6921,13 @@ function draw() {
     const high = Math.max(tick?.price ?? -Infinity,...band, ...visibleBars.map((bar) => bar[2]), ...priceBars.map(bar=>bar[2]), ...visibleMarks.map((mark) => mark[1]));
     const low = Math.min(tick?.price ?? Infinity,...band, ...visibleBars.map((bar) => bar[3]), ...priceBars.map(bar=>bar[3]), ...visibleMarks.map((mark) => mark[4] ?? mark[1]));
     const span = high - low || Math.abs(high) * .01 || 1;
+    // Only real, closed prices through this edge. Do not stretch the chart
+    // for distant areas; allow modest padding for a visible wick and its arrow.
+    const reactionAreas=reactionLayers.size&&!paired&&!spotlight&&state==='ready'&&
+      String(byId('lens')?.value)===String(loadedInterval)&&
+      ['candles','hollow','ohlc'].includes(chartType)&&reactionLayers.has(reactionKey())?
+      reactionReading(data,ending).zones:[];
+    const greyPad=reactionAreas.length?Math.max(.05,Math.min(.24,24/Math.max(1,bottom-62))):.05;
     // Fit once when explicitly plotting FX. Later manual zoom keeps its
     // scale and the canvas clips each band independently at the plot edge.
     if(overlay?.watch?.channel?.request?.fx&&overlay.running&&!overlay.reversing&&
@@ -6910,7 +6935,7 @@ function draw() {
       manualPriceRange=null;
       overlay.owner.watchLevel.fit=true;
     }
-    const scale=manualPriceRange??{min:low-span*.05,max:high+span*.05};
+    const scale=manualPriceRange??{min:low-span*greyPad,max:high+span*greyPad};
     const axisFont=chartAppearance.axisLabelSize+'px ui-monospace, monospace';
     context.font=axisFont;
     const tickCount = Math.max(4, Math.min(14, Math.floor(height / 49)));
@@ -7145,6 +7170,8 @@ function draw() {
       if(closedAt<=adamH4Overlay.latestClose)paintH4GannBands(context,{times:closedBars.map(row=>row[0]),
         confirmed:adamH4Overlay.confirmed,position,step,box:marketClip});
     }
+    const reactionAxes={first:firstVisible,position,y:priceY,left:16,right:plotRight,top:14,bottom,step};
+    if(reactionAreas.length)paintReactionZones(context,reactionAreas,reactionAxes);
     const alternatePriceView=priceViewGeometry(chartType,visibleBars,{closedCount:closedBars.length,breaks,position,priceY,step});
     if(alternatePriceView){
       paintPriceView(context,alternatePriceView);
@@ -7174,6 +7201,7 @@ function draw() {
         context.strokeRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
       } else context.fillRect(horizontal-bodyWidth/2,top,bodyWidth,bodyHeight);
     });
+    if(reactionAreas.length)paintReactionZones(context,reactionAreas,reactionAxes,true);
     context.restore();
     drawClosedSmaLayers(context,{data,firstVisible,ending,position,priceY,right,bottom,showLayer});
     drawAdamAverage(context,{data,firstVisible,ending,position,priceY,right:candleRight,bottom});
@@ -8799,7 +8827,7 @@ function liquidityMarkupInView(markup,offset,nativeOn,last){
   return items.length===markup.items.length?markup:{...markup,items};
 }
 function greyViewportKey(){
-  const status=currentAdamNamedLayerStatus('liquidity');
+  const status=currentAdamNamedLayerStatus(chartQuestion?.reactionHelp?'reaction':'liquidity');
   return JSON.stringify([status.key,status.owner,status.kind,chartWindow(),chartRightSlots,marketRevision]);
 }
 // Explain a missing native band, never infer a signal. Stop at the same
@@ -8877,6 +8905,14 @@ function greyZoneDetails(data,end,minutes,hits){
     'Fiyat verisi. Art arda temaslar tek test sayılır.');
 }
 function activeAdamLayerControl(id) {
+  if(id==='reaction'){
+    const before=reactionLayers.has(reactionKey());
+    return {before,actual:before,scope:adamLayerScope(),owner:adamLayerOwner(),spotlight,
+      ready:view==='bars'&&state==='ready'&&Boolean(source)&&bars.length>0&&
+        !pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&
+        String(byId('lens')?.value)===String(loadedInterval)&&
+        ['candles','hollow','ohlc'].includes(chartType)};
+  }
   const button=[...byId('layers').querySelectorAll('button[data-layer]')].find(node=>node.dataset.layer===id);
   return {button,actual:readLayerState(button),before:enabled.has(id),scope:adamLayerScope(),owner:adamLayerOwner(),
     ready:view==='bars'&&state==='ready'&&Boolean(button)&&!button.disabled&&Boolean(source)&&bars.length>0&&
@@ -8894,7 +8930,7 @@ function currentAdamCustomSetup(){
   return {kind:'configured',scope,key,type,periods,focused:Boolean(spotlight)};
 }
 function currentAdamNamedLayerStatus(id){
-  const control=activeAdamLayerControl(id),labels=layerNames[id];
+  const control=activeAdamLayerControl(id),labels=id==='reaction'?['Grey reaction areas','Gri dönüş alanları']:layerNames[id];
   const base={owner:control.owner,key:control.scope,name:labels?phrase(...labels):id};
   if(pairWorkspace?.isOpen()||!control.ready||!source||!bars.length||String(byId('lens')?.value)!==String(loadedInterval)||
     typeof control.actual!=='boolean'||control.actual!==control.before)return {...base,kind:'unavailable'};
@@ -8911,10 +8947,23 @@ function applyAdamLayerCommand(expected){
     chartQuestion={layerCommandResult:{kind:'changed'}};renderChartAnswer();return;
   }
   chartQuestion={layerCommandResult:{kind:'applying'}};
-  control.button.click();
+  if(expected.id==='reaction'){
+    const key=reactionKey();
+    if(expected.enabled)reactionLayers.add(key);else reactionLayers.delete(key);
+    if(reactionLayers.size>48)reactionLayers.delete(reactionLayers.values().next().value);
+    draw();
+  }else control.button.click();
   const changed=activeAdamLayerControl(expected.id);
   const applied=expected.owner===changed.owner&&changed.ready&&
     changed.before===expected.enabled&&changed.actual===expected.enabled;
+  if(applied&&expected.id==='reaction'&&!expected.checkAfter){
+    chartQuestion={actionReceipt:expected.name+(expected.enabled?phrase(' enabled.',' açıldı.'):phrase(' disabled.',' kapatıldı.')),
+      greyHelp:'visibility',greyOwner:changed.owner,reactionHelp:true};
+    renderChartAnswer();
+    if(expected.enabled&&reactionReading(revealed(),visibleCandleEnd()).zones.length)
+      chartReadingDock?.showChart?.({protectDraft:true});
+    return;
+  }
   if(expected.checkAfter&&applied){
     const status=currentAdamNamedLayerStatus(expected.id);
     chartQuestion={actionReceipt:expected.name+(expected.enabled?phrase(' is on.',' açıldı.'):phrase(' is off.',' kapatıldı.')),
@@ -8924,7 +8973,7 @@ function applyAdamLayerCommand(expected){
     if(applied&&expected.id==='liquidity')chartQuestion.greyOwner=changed.owner;
   }
   renderChartAnswer();
-  if(applied){
+  if(applied&&expected.id!=='reaction'){
     if(expected.enabled&&typeof layerSnapshot==='function')lastAdamEdit={snapshot:JSON.stringify(layerSnapshot()),
       action:{kind:'toggle',id:expected.id,enabled:true}};
     suggestLayerUndo();
@@ -9171,10 +9220,55 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       'Hangi katman: SMA20 mi SMA50 mi? Grafik değiştirilmedi.'));return;
   }
   if(chartQuestion.greyHelp){
+    if(chartQuestion.reactionHelp){
+      chartReadingDock?.showResearchAction(null);
+      if(chartQuestion.greyHelp==='shortcut'){
+        present(phrase('Type “Grey zones” and tap “Apply layer change”. “Grey zone details” lists the areas. “Hide grey zones” removes them. For liquidity use “Draw EQH/EQL”.',
+          '“gri” yaz, “Katman değişikliğini uygula”ya dokun. “gri detay” seviyeleri gösterir. “gri neden yok?” ile kontrol et, “gri kapat” ile kaldır. Likidite için “EQH/EQL çiz”.'));return;
+      }
+      if(chartQuestion.greyHelp==='method'){
+        present(phrase('A swing and two closed bars moving away define a fixed area before a return. Its width uses the wick and nine previous ranges. A dot and arrow need a rejection wick and a close back beyond the midpoint. Not an order or a forecast.',
+          'Tek bir dip veya tepeden uzaklaşan iki kapanmış mumla alanı önceden belirlerim. Genişliği fitile ve önceki dokuz mumun aralığına göre sabitlerim. Nokta ve ok için fitilin orta çizgiye ulaşması ve mumun geri dönerek kapanması gerekir. Bu bir emir ya da tahmin değil.'));return;
+      }
+      chartQuestion.greyView=greyViewportKey();
+      if(chartQuestion.greyOwner!==adamLayerOwner()){
+        present(phrase('Chart changed. Ask again.','Grafik değişti. Tekrar sor.'),'notice');return;
+      }
+      const status=currentAdamNamedLayerStatus('reaction');
+      if(status.kind!=='on'){
+        present(status.kind==='off'?phrase('Grey areas are off. Type “Grey zones” to enable them.',
+          'Gri alanlar kapalı. Açmak için “Gri” yaz.'):status.kind==='outside-focus'?
+          phrase('Exit layer focus.','Katman odağını kapat.'):phrase('Open one standard candle chart.','Tek bir standart mum grafiği aç.'));return;
+      }
+      const data=revealed(),end=data.length-chartOffset;
+      const {zones,count,issue}=reactionReading(data,end);
+      if(count<12){
+        const reason=issue==='gap'?phrase('Time gap. ','Zaman boşluğu var. '):
+          issue?phrase('Unverified candle. ','Doğrulanamayan mum var. '):'';
+        present(reason+phrase('Consecutive closed candles: ','Ardışık kapanmış mum: ')+count+'/12.');return;
+      }
+      if(!zones.length){
+        present(phrase('No valid reaction area at this close. Waiting for a swing and a clear move away.',
+          'Bu kapanışta geçerli gri alan yok. Bir dip veya tepeden belirgin uzaklaşma bekliyorum.'));return;
+      }
+      const lines=zones.map(z=>{
+        const [lo,mid,hi]=candlePriceLabels([z.bottom,z.mid,z.top],priceText,phrase('en-US','tr-TR'));
+        const side=z.lower?phrase('Lower','Alt'):phrase('Upper','Üst');
+        const label=z.arrow!==null?(z.lower?'↑ ':'↓ ')+phrase('Rejection close: ','Dönüş kapanışı: ')+
+          timeLabel(data[z.arrow][0]+Number(loadedInterval)*60):z.touch===null?
+          phrase('Not yet tested','Henüz test edilmedi'):phrase('Tested, no confirmed arrow','Test edildi, teyitli ok yok');
+        return side+' '+lo+' – '+hi+phrase(' · Mid ',' · Orta ')+mid+' · '+label+
+          (chartQuestion.greyHelp==='detail'?'\n'+phrase('Formed: ','Oluşum: ')+timeLabel(data[z.formed][0]+Number(loadedInterval)*60)+
+          ' · '+(end-1-z.formed)+phrase(' bars ago · Tests: ',' mum önce · Test: ')+z.tests:'');
+      });
+      present(lines.join('\n')+'\n'+(chartOffset||replayEnd!==null?phrase('Historical view. ','Geçmiş görünüm. '):'')+
+        phrase('Only closed candles. Zoom out for areas outside the scale. Not an order.',
+          'Yalnız kapanmış mumlar. Ekran dışındaki alanlar için uzaklaştır. Emir değil.'));return;
+    }
     if(chartQuestion.greyHelp==='shortcut'){
       chartReadingDock?.showResearchAction(null);
-      present(phrase('Type “Grey zones”. If the layer is off, tap “Apply layer change”.\nFor levels and retests: “Grey zone details”. If no band appears: “Why are grey zones missing?”',
-        '“gri” yaz. Katman kapalıysa “Katman değişikliğini uygula” düğmesine dokun.\nSeviyeler ve tekrar testleri için “gri detay”, bant görünmüyorsa “gri neden yok?” yaz.'));return;
+      present(phrase('Type “Draw EQH/EQL” and tap “Apply layer change”. For grey reaction areas type “Grey zones”.',
+        '“EQH/EQL çiz” yazıp “Katman değişikliğini uygula”ya dokun. “EQH/EQL detay” ile oku. Dönüş alanları için “gri” yaz.'));return;
     }
     if(chartQuestion.greyHelp==='method'){
       present(phrase('Two similar highs (EQH) or lows (EQL) form a grey zone. Each pivot needs two closed candles on either side. A close through the outer edge between them cancels the pair. This uses price, not order volume.',
@@ -9186,8 +9280,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     const status=currentAdamNamedLayerStatus('liquidity');
     const reason={
-      off:phrase('The liquidity layer is off. Send “Grey zones” and apply the change.',
-        'Likidite katmanı kapalı. “Gri” yazıp katman değişikliğini uygula.'),
+      off:phrase('The liquidity layer is off. Send “Draw EQH/EQL” and apply the change.',
+        'Likidite katmanı kapalı. “EQH/EQL çiz” yazıp katman değişikliğini uygula.'),
       hidden:phrase('The object tree hides the liquidity layer. Make it visible there.',
         'Likidite katmanı nesne ağacında gizli. Oradan görünür yap.'),
       'outside-focus':phrase('Another layer is in focus. Exit layer focus.',
@@ -9228,6 +9322,10 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
   }
   if(chartQuestion.layerCommand){
     const q=chartQuestion.layerCommand,control=activeAdamLayerControl(q.id);
+    if(q.id==='reaction'&&!control.ready&&q.owner===control.owner){
+      chartReadingDock?.showResearchAction(null);
+      present(phrase('Open a single standard candle chart for grey reaction areas.', 'Gri dönüş alanları için tek bir standart mum grafiği aç.'));return;
+    }
     if(!control.ready||control.spotlight||q.owner!==control.owner||q.scope!==control.scope||q.before!==control.before||q.before!==control.actual){
       chartReadingDock?.showResearchAction(null);
       present(control.spotlight?phrase('Exit temporary layer focus before changing a layer.',
@@ -9237,6 +9335,10 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     if(q.before===q.enabled){
       chartReadingDock?.showResearchAction(null);
+      if(q.id==='reaction'&&q.enabled){
+        chartQuestion={greyHelp:'visibility',greyOwner:q.owner,reactionHelp:true};
+        renderChartAnswer();return;
+      }
       present(q.name+(q.enabled?phrase(' is already on.',' zaten açık.'):phrase(' is already off.',' zaten kapalı.')));return;
     }
     present([currentSymbol()[0]+' · '+loadedInterval+phrase('m',' dk')+' · '+source,
@@ -12816,17 +12918,20 @@ byId('question-form').addEventListener('submit', (event) => {
   if(liquidityRequest){
     const control=activeAdamLayerControl(liquidityRequest.id);
     chartQuestion={layerCommand:{...liquidityRequest,scope:control.scope,owner:control.owner,before:control.before,
-      name:phrase(...layerNames.liquidity),original:rawMessage.trim()}};
+      name:liquidityRequest.id==='reaction'?phrase('Grey reaction areas','Gri dönüş alanları'):phrase(...layerNames.liquidity),original:rawMessage.trim()}};
     renderChartAnswer();return;
   }
   // Do not revive an older conversation or carry context to a duplicate tab.
   const priorGreyOwner=chartQuestion?.greyOwner??
-    (chartQuestion?.layerCommand?.id==='liquidity'?chartQuestion.layerCommand.owner:
-      chartQuestion?.namedLayerStatus?.id==='liquidity'?chartQuestion.namedLayerStatus.status.owner:null);
+    (['liquidity','reaction'].includes(chartQuestion?.layerCommand?.id)?chartQuestion.layerCommand.owner:
+      ['liquidity','reaction'].includes(chartQuestion?.namedLayerStatus?.id)?chartQuestion.namedLayerStatus.status.owner:null);
   const greyHelp=chartReadingDock?.isOpen()?readGreyZoneQuestion(rawMessage,
     !!priorGreyOwner&&priorGreyOwner===adamLayerOwner()):null;
   if(greyHelp){
-    chartQuestion={greyHelp,greyOwner:adamLayerOwner()};renderChartAnswer();return;
+    const native=/\b(?:eqh|eql|likidite)\b/i.test(rawMessage);
+    const reactionHelp=!native&&(/gri|gr[ae]y|snipe/i.test(rawMessage.toLocaleLowerCase('tr').replace(/ı/g,'i'))||chartQuestion?.reactionHelp||
+      chartQuestion?.layerCommand?.id==='reaction'||chartQuestion?.namedLayerStatus?.id==='reaction');
+    chartQuestion={greyHelp,greyOwner:adamLayerOwner(),reactionHelp};renderChartAnswer();return;
   }
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){
     replyAdam(phrase('To clear the drawings, send “Clear the chart”. Nothing was removed from the chart.',
