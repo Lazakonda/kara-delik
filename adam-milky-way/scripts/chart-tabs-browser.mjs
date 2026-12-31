@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {checkPicker,pickerFixture} from './symbol-picker-fixture.mjs';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const code=await readFile('src/observatory.js','utf8');
 const take=(a,b)=>{const i=code.indexOf(a),j=code.indexOf(b,i+1);assert(i>=0&&j>i);return code.slice(i,j);};
@@ -10,7 +11,7 @@ const html=`<!doctype html><html class=mw-focus lang=tr><meta name=viewport cont
 <button id=workspace-symbol-launch>Sembol ara</button><select id=lens><option value=5>5 dk</option><option value=15>15 dk</option><option disabled value=1>1 dk</option></select><div id=chart-types><select><option value=candles>Mum</option><option value=line>Çizgi</option></select></div>
 </header><canvas id=chart tabindex=0></canvas></div></div></section>
 <form id=adam-tab-test><label>ADAM <input id=prompt></label><button>Sor</button><output></output></form>
-<dialog id=workspace-symbol-search><input id=market-search><button data-market=0>BTC/USD</button><button data-market=1>ETH/USD</button><button data-market=2>XAU/USD</button><button data-market=3>WTI</button><button id=symbol-close>Kapat</button></dialog>
+<dialog id=workspace-symbol-search><input id=market-search><div class=workspace-symbol-categories></div><div id=market-results><button data-market=0>BTC/USD</button><button data-market=1>ETH/USD</button><button data-market=2>XAU/USD</button><button data-market=3>WTI</button></div><button id=symbol-close>Kapat</button></dialog>
 <script type=module>
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {readAdamChartTab} from '/src/adam-chart-tabs.js';
@@ -20,6 +21,7 @@ import {normalizeAdam} from '/src/adam-conversation.js';
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,chartPanel=byId('chart-panel');
 const symbolLaunch=byId('workspace-symbol-launch'),symbolDialog=byId('workspace-symbol-search'),symbolSearch=byId('market-search'),
 symbolClose=byId('symbol-close'),symbolPills=[];
+const symbolCategories=symbolDialog.querySelector('.workspace-symbol-categories');
 const markets=[{symbols:[['BTC/USD','XBTUSD'],['ETH/USD','ETHUSD'],['XAU/USD',''],['WTI','']]}],instrumentsByName=new Map(markets[0].symbols.map(([name],symbol)=>[name,{name,group:0,symbol}]));
 let groupIndex=0,symbolIndex=0,view='bars',state='ready',replayEnd=null,uploadState='',chartTabs=null,chartType='candles',
  chartTabSearch=null,marketConnectionEpoch=0,feedIssue='',refreshDue=0,refreshConnectionRequest=null,
@@ -76,8 +78,10 @@ window.fixture={
  blocked:(reason)=>{view=reason==='image'?'image':'bars';replayEnd=reason==='replay'?10:null;source=reason==='CSV'?'CSV':reason?'Kraken':source;chartTabs.refresh();}
 };
 </script></html>`;
+const picker=await pickerFixture(take);
 const service=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://test').pathname;
+ if(path==='/picker')return res.setHeader('content-type','text/html; charset=utf-8').end(picker);
  if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
  if(!/^\/src\/[\w.-]+\.(?:css|js)$/.test(path))return res.writeHead(404).end();
  try{res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript').end(await readFile('.'+path));}catch{res.writeHead(404).end();}
@@ -157,4 +161,5 @@ try{
   assert(bar.x>=0&&bar.x+bar.width<=width);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Chart tabs: actual search and scope adapter, cancel, wrong-source, fetch error, isolation, stale request, protected archive/replay, keyboard and touch at 320/390/1440.');
+ await checkPicker(browser,'http://127.0.0.1:'+service.address().port);
 }finally{await browser.close();await new Promise(resolve=>service.close(resolve));}

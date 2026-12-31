@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100006";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100007";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -14087,6 +14087,13 @@ function openMarketSearchMatch(instrument) {
   target?.scrollIntoView({block:'nearest',behavior:'instant'});
 }
 
+// Only a new search should return to the top. Background updates use
+// renderMarketSearch directly so the user can keep browsing the same row.
+function startMarketSearch() {
+  renderMarketSearch();
+  byId('market-results').scrollTo({top:0,left:0,behavior:'instant'});
+}
+
 function renderMarketSearch() {
   const input=byId('market-search');
   const results = byId('market-results');
@@ -17255,7 +17262,7 @@ byId('symbols').addEventListener('change', (event) => {
   loadMarket();
   renderSymbols();
 });
-byId('market-search').addEventListener('input', renderMarketSearch);
+byId('market-search').addEventListener('input', startMarketSearch);
 byId('market-catalog').addEventListener('toggle', renderMarketCatalog);
 document.addEventListener('visibilitychange',updateSnapshotVisibility);
 byId('market-filters').addEventListener('click', (event) => {
@@ -17271,7 +17278,7 @@ byId('market-search').addEventListener('keydown', (event) => {
   if(event.key==='Escape'&&Boolean(event.currentTarget.value)){
     event.preventDefault();
     event.currentTarget.value='';
-    renderMarketSearch();
+    startMarketSearch();
   }else if(event.key==='ArrowDown'){
     const first=results.querySelector('button');
     if(!results.hidden&&first){event.preventDefault();first.focus();}
@@ -17290,7 +17297,7 @@ byId('market-results').addEventListener('keydown',event=>{
   if(index<0)return;
   const input=byId('market-search'),key=event.key;
   if(key==='Escape'){
-    event.preventDefault();input.value='';renderMarketSearch();input.focus();return;
+    event.preventDefault();input.value='';startMarketSearch();input.focus();return;
   }
   if(!['ArrowUp','ArrowDown','Home','End'].includes(key))return;
   event.preventDefault();
@@ -17586,7 +17593,7 @@ for(const [id,[en,tr]] of [['',['All','Tümü']],...symbolGroups]){
   pill.addEventListener('click',()=>{
     symbolDialog.dataset.category=id;
     symbolPills.forEach((p)=>p[0].setAttribute('aria-pressed',String(p[0]===pill)));
-    renderMarketSearch();
+    startMarketSearch();
   });
   symbolCategories.append(pill);
   symbolPills.push([pill,en,tr]);
@@ -17611,7 +17618,9 @@ function openWorkspaceSymbolSearch(add=null){
   symbolDialog.dataset.category='';
   symbolPills.forEach(([pill],i)=>pill.setAttribute('aria-pressed',String(i===0)));
   symbolDialog.showModal();
-  renderMarketSearch();
+  symbolDialog.scrollTop=0;
+  symbolCategories.scrollLeft=0;
+  startMarketSearch();
   symbolSearch.focus();
 }
 symbolLaunch.addEventListener('click',()=>openWorkspaceSymbolSearch());

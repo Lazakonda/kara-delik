@@ -342,7 +342,7 @@
     grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0;
   }
   :root.mission-shell #workspace-symbol-search #market-results:not([hidden]) {
-    display:flex;flex-direction:column;gap:1px;overflow:auto;
+    display:flex;flex-flow:column nowrap;gap:1px;overflow:auto;
     height:min(392px,calc(100dvh - 235px));min-height:100px;max-height:none;
     padding:4px 6px 4px 0;scrollbar-width:thin;
   }
