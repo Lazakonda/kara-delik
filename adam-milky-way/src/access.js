@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100000';
+import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100001';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -13,6 +13,7 @@ try { savedLanguage = localStorage.getItem('adam-language'); } catch {}
 let turkish = terminalLanguage(savedLanguage, navigator.language) === 'tr';
 let code = '';
 let pending = false;
+let warmupAttempted = false;
 let loginGalaxy, motionOff=false;
 try{motionOff=readMotionPreference(localStorage);}catch{}
 function syncLoginMotion() {
@@ -92,9 +93,12 @@ globalThis.addEventListener?.('pagehide',maskPassword);
 passwordInput.addEventListener('input', () => {
   passwordInput.removeAttribute('aria-invalid');
   if (!pending) {
-    // Warm only the encrypted document while the user types. A failed warmup
-    // is not a password error and the next submit can retry.
-    if(passwordInput.value&&globalThis.crypto?.subtle&&navigator.onLine!==false)void readPayload().catch(()=>{});
+    // One speculative request per page. After an outage, only an explicit
+    // submit should retry, not each edit to the password field.
+    if (!warmupAttempted && passwordInput.value && globalThis.crypto?.subtle && navigator.onLine !== false) {
+      warmupAttempted = true;
+      void readPayload().catch(()=>{});
+    }
     code = '';
     updateLabels();
   }
