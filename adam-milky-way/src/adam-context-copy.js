@@ -1,4 +1,5 @@
 import {contextRisk,inspectPriorWindow} from './adam-scenario-context.js?v=99958';
+import {rsiText} from './adam-rsi-display.js?v=99988';
 
 const direction=(d,t)=>d===1?t('up','yukarı'):d===-1?t('down','aşağı'):t('flat','yatay');
 const period=(n,t)=>n%1440===0?n/1440+t('d',' gün'):n%60===0?n/60+t('h',' sa'):n+t('m',' dk');
@@ -27,7 +28,7 @@ export function contextCopy(scan,selection,{price,time,t}){
   const summary=structureName(structure,t)+(higher?' · '+period(higher.minutes,t)+' SMA20 '+direction(higher.trend,t):'');
   const details=[summary,band+' · '+price(ctx.low)+' – '+price(ctx.high),
     'SMA20 '+price(sma20)+' '+at+(sma50!==null?' · SMA50 '+price(sma50):'')+
-      (rsi!==null?' · RSI14 '+rsi.toFixed(1).replace('.',t('.',',')):'')];
+      (rsi!==null?' · RSI14 '+rsiText(rsi,t):'')];
   if(higher)details.push(period(higher.minutes,t)+' · '+time(higher.at)+' · SMA20 '+price(higher.sma));
   else details.push(t('No complete higher timeframe comparison.','Üst periyot için yeterli tam mum yok.'));
   const zones=[];

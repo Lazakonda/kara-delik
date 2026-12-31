@@ -21,6 +21,7 @@ import {heikinAshiBars} from '/src/chart-presentation.js';
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
+import {rsiText} from '/src/adam-rsi-display.js';
 import {readScopedAdamStatistic} from '/src/adam-scoped-statistics.js';
 import {candleDirectionStats,formatCandleDirectionStats} from '/src/adam-candle-statistics.js';
 import {studyClosedStreak,formatClosedStreak} from '/src/adam-streak-study.js';

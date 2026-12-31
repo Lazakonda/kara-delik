@@ -1,4 +1,5 @@
 // Technical studies run entirely on the selected market's candle snapshot.
+import {rsiText,rsiZone} from './adam-rsi-display.js?v=99988';
 import {sessionVwap} from './adam-volume-profile-derived.js?v=99978';
 import {averageSeries} from './adam-conversation.js?v=99981';
 
@@ -306,8 +307,11 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
       if(points.length===1)notes.push(phrase('One pair only. The plot needs two.','Tek değer çifti var. Çizim için ikinci çift gerekiyor.'));
     }
     if(key==='rsi'){
-      add('RSI '+(periods.rsi??14),rsi,x=>x.toFixed(1)+' · '+(x>=70?phrase('upper zone','üst bölge'):
-        x<=30?phrase('lower zone','alt bölge'):phrase('middle zone','orta bölge')),
+      add('RSI '+(periods.rsi??14),rsi,x=>{
+        const zone=rsiZone(x);
+        return rsiText(x,phrase)+' · '+(zone==='upper'?phrase('upper zone','üst bölge'):
+          zone==='lower'?phrase('lower zone','alt bölge'):phrase('middle zone','orta bölge'));
+      },
         ()=>phrase('Wilder RSI · thresholds 30 and 70. Flat series = 50.','Wilder RSI · eşikler 30 ve 70. Tamamen yatay seride değer 50.'),rsi,50);
     }
     if(key==='atr'){

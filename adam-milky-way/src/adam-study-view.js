@@ -1,4 +1,5 @@
 // The study plot belongs to the answer. Commands are entered in the composer.
+import {rsiText} from './adam-rsi-display.js?v=99988';
 export function mountStudyView({doc,phrase}){
   const make=(tag,cls)=>{const node=doc.createElement(tag);if(cls)node.className=cls;return node;};
   const panel=make('section','adam-five-plot'),tabs=make('div','adam-five-tabs'),caption=make('div'),output=make('output');
@@ -32,8 +33,6 @@ export function mountStudyView({doc,phrase}){
     const paired=aligned(companion),multiple=paired||directional;
     const rsi=!multiple&&/^RSI \d+$/.test(label);
     const bounded=multiple||rsi;
-    const rsiNumber=rsi?new Intl.NumberFormat(phrase('en-US','tr-TR'),
-      {minimumFractionDigits:2,maximumFractionDigits:2}):null;
     marker.setAttribute('visibility',multiple?'visible':'hidden');
     downMarker.setAttribute('visibility',directional?'visible':'hidden');
     rails.replaceChildren();secondary.removeAttribute('points');down.removeAttribute('points');
@@ -77,7 +76,7 @@ export function mountStudyView({doc,phrase}){
           legend[1].textContent='+DI '+plusDI[j].toFixed(2);
           legend[2].textContent='-DI '+minusDI[j].toFixed(2);
         }else output.textContent='%K '+v.toFixed(2)+'  ·  %D '+companion[j].toFixed(2);
-      }else if(rsi)output.textContent=name+'  '+rsiNumber.format(v);
+      }else if(rsi)output.textContent=name+'  '+rsiText(v,phrase,2);
       else output.textContent=name+'  '+(active[i].priceLabels?.[j]??Number(v.toPrecision(5)));
       stamp.textContent=time.slice(5,10)+' '+time.slice(11,16)+' UTC';
       const spokenTime=rsi?time.slice(0,10)+' '+time.slice(11,16)+' UTC':stamp.textContent;

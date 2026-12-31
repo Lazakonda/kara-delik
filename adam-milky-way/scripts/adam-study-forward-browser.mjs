@@ -129,9 +129,9 @@ window.enableDmi=()=>{
  renderChartAnswer();
 };
 window.correctDmi=()=>{bars.at(-1)[2]+=.25;renderChartAnswer();};
-window.rsiSample=delta=>{
+window.rsiSample=(delta,k=null)=>{
   const series=Array.from({length:120},(_,i)=>{
-    const p=300+i*delta;
+    const p=k===null?300+i*delta:i===0?100:i===1?100+k:2*k;
     return [172800+i*300,p,p+1,p-1,p];
   });
   bars.splice(0,bars.length,...series);draw();
@@ -361,6 +361,15 @@ try{
     await ask(q);
     assert.match(await answerText(),/Grafiği değiştirmedim/);
     assert.equal(await panel.isHidden(),true);
+  }
+  for(const [k,label] of [[30.004,'30,004'],[69.96,'69,96'],[69.99999,'<70']]){
+    await page.evaluate(v=>window.rsiSample(0,v),k);
+    await ask('RSI 14 oku');
+    assert((await answerText()).includes('RSI 14  '+label+' · orta bölge'));
+    assert.equal(await slider.getAttribute('aria-valuetext'),'RSI 14  '+label+' · 1970-01-03 10:00 UTC');
+    await slider.press('ArrowLeft');
+    assert.equal(await slider.getAttribute('aria-valuetext'),'RSI 14  '+label+' · 1970-01-03 09:55 UTC');
+    assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   }
   for(const [delta,value,y] of [[-1,0,68],[0,50,37],[1,100,6]]){
     await page.evaluate(d=>window.rsiSample(d),delta);

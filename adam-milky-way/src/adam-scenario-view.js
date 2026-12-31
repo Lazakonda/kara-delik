@@ -1,7 +1,7 @@
 import {liquidityZones} from './liquidity-zones.js?v=99974';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
-import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99685';
-import {contextCopy,auditCopy} from './adam-context-copy.js?v=99958';
+import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99988';
+import {contextCopy,auditCopy} from './adam-context-copy.js?v=99988';
 import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99958';
 
 import {scenarioRuleVersion,validBar} from './market.js?v=99958';

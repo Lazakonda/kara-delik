@@ -1,4 +1,5 @@
-import {closedTail,studyValues} from './adam-technical.js?v=99982';
+import {closedTail,studyValues} from './adam-technical.js?v=99988';
+import {rsiText,rsiZone} from './adam-rsi-display.js?v=99988';
 import {readAdamClosedCandle} from './adam-closed-candle-reading.js?v=99762';
 
 const normalize=value=>String(value??'').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD')
@@ -26,7 +27,7 @@ export function adamRsiAtrEvidence(bars,types,{end,interval,verifiedClosedAt,now
  if(sample.length>=15&&verifiedClosedAt===sample.at(-1)[0]+cadence&&sample.at(-1)[0]<=253402300799){
   const values=studyValues(sample,14);
   const rsi=values.rsi.at(-1),atr=values.atr.at(-1);
-  if(Number.isFinite(rsi))result.rsi={period:14,value:rsi,zone:rsi>=70?'upper':rsi<=30?'lower':'middle'};
+  if(Number.isFinite(rsi))result.rsi={period:14,value:rsi,zone:rsiZone(rsi)};
   const percent=100*(atr/sample.at(-1)[4]);
   if(Number.isFinite(atr))result.atr={period:14,value:atr,percent:Number.isFinite(percent)?percent:null};
  }
@@ -38,7 +39,7 @@ export function formatAdamRsiAtrReading(evidence,{phrase=en=>en,number=String,pr
   ...evidence.values.map(([type,result])=>{
    const label=type.toUpperCase()+'14: ';
    if(!result)return label+phrase('Not enough valid consecutive closed candles','Yeterli geçerli ve ardışık kapanmış mum yok');
-   if(type==='rsi')return label+number(Number(result.value.toFixed(1)))+' · Wilder RSI';
+   if(type==='rsi')return label+rsiText(result.value,phrase,1,number)+' · Wilder RSI';
    return label+price(result.value)+(Number.isFinite(result.percent)?
     ' · '+phrase('% of close: ','Kapanışa oranı: %')+number(result.percent):'')+
     phrase(' · ATR: simple average, not Wilder smoothing.',' · ATR: basit ortalama; Wilder yumuşatması kullanılmaz.');

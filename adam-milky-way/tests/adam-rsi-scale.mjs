@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import {mountStudyView} from '../src/adam-study-view.js';
 import {technicalReport} from '../src/adam-technical.js';
 import {readFive} from '../src/adam-five.js';
+import {adamRsiAtrEvidence,formatAdamRsiAtrReading} from '../src/adam-rsi-atr-reading.js';
+import {rsiText,rsiZone} from '../src/adam-rsi-display.js';
+import {contextCopy} from '../src/adam-context-copy.js';
+import {describeReading} from '../src/adam-reading-copy.js';
+import {createScenarioScan} from '../src/adam-scenario-study.js';
 function element(tag){
   const attrs=new Map();
   return {tag,children:[],textContent:'',style:{},
@@ -25,6 +30,41 @@ for(const tr of [false,true]){
   const position=i=>{slider.value=String(i);slider.oninput();};
   const opts={cadence,now:until,scope:'fixture',phrase,priceText:String,timeLabel:String};
   const studies=(q,d)=>technicalReport(sample(d),readFive(q).steps[0],opts).studies;
+  // One gain of k followed by one loss of 100-k. Flat closes retain
+  // this ratio; the value is known independently of the RSI code.
+  for(const [k,digits,zone] of [[29.996,'29.996','lower'],[30,'30.0','lower'],[30.00001,'>30','middle'],
+    [30.004,'30.004','middle'],[30.04,'30.04','middle'],[69.96,'69.96','middle'],
+    [69.996,'69.996','middle'],[69.99999,'<70','middle'],[70,'70.0','upper'],[70.004,'70.004','upper']]){
+    const bars=sample(0).map(([t],i)=>{
+      const x=i===0?100:i===1?100+k:2*k;
+      return [t,x,x+1,x-1,x];
+    });
+    const report=technicalReport(bars,readFive('RSI 14 oku').steps[0],opts);
+    const label=digits.replace('.',phrase('.',','));
+    const region={lower:phrase('lower zone','alt bölge'),middle:phrase('middle zone','orta bölge'),upper:phrase('upper zone','üst bölge')}[zone];
+    assert.equal(report.text,'RSI 14  '+label+' · '+region);
+    const proof=adamRsiAtrEvidence(bars,['rsi'],{end:bars.length,interval:'5',verifiedClosedAt:until,now:until});
+    assert.equal(proof.values[0][1].zone,zone);
+    assert.equal(proof.values[0][1].value,report.studies[0].points.at(-1));
+    assert(Math.abs(proof.values[0][1].value-k)<1e-11);
+    assert.equal(formatAdamRsiAtrReading(proof,{phrase})[1],
+      'RSI14: '+(Number.isInteger(k)?k:label)+' · Wilder RSI');
+    const scan=createScenarioScan(bars,{cadence,now:until}).advance(720).result;
+    const config={price:String,time:String,t:phrase,interval:'5'};
+    assert.equal(describeReading(scan,config).rsi,'RSI14 '+label);
+    assert(contextCopy(scan,null,config).details.some(s=>s.includes('RSI14 '+label)));
+    view.show(report.studies);
+    const sliderLabel=Number.isInteger(k)?label+'0':label;
+    for(const i of [0,29,59]){
+      position(i);
+      assert(slider.getAttribute('aria-valuetext').startsWith('RSI 14  '+sliderLabel+' · '));
+    }
+  }
+  for(const edge of [30,70])for(const sign of [-1,1]){
+    assert.equal(rsiZone(edge+sign*1e-13),edge===30?'lower':'upper');
+    assert.equal(rsiText(edge+sign*1e-8,phrase,2),(sign<0?'<':'>')+edge);
+  }
+  assert.equal(rsiZone(NaN),null);assert.equal(rsiText(null,phrase),'—');
   for(const [delta,value,y] of [[-1,0,68],[0,50,37],[1,100,6]]){
     for(const q of ['RSI 14 oku','Teknik özet ver']){
       const series=studies(q,delta),snapshot=structuredClone(series);
