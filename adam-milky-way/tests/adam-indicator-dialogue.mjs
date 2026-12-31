@@ -9,6 +9,34 @@ for(const text of ['ne var','neler var','bana şu an olanlar','hangi göstergele
   assert.deepEqual(read(text),{kind:'current'},text);
 for(const text of ['hangi göstergeleri açabilirim','mevcut indikatörleri listele','göstergeler neler'])
   assert.deepEqual(read(text),{kind:'catalog'},text);
+// Inventory questions are read-only, with or without a prior selection.
+const activeQuestions=["Grafikte neler açık?","Şu an hangi indikatörler aktif?","Grafikte şu anda hangi göstergeler açık?","Açık olan göstergeleri listele","Aktif indikatörleri göster","Grafikte açık olanları göster","Hangi göstergeler etkin?","Which indicators are active?","What indicators are on this chart?","Show active indicators"];
+const catalogQuestions=["Hangi indikatörleri ekleyebilirim?","Hangi göstergeleri kullanabilirim?","Eklenebilen göstergeleri göster","Tüm indikatörleri listeler misin?","Which indicators can I add?","List available indicators"];
+for(const context of [false,true]){
+ for(const text of [...activeQuestions,'Şu an grafiğimde hangi göstergeler var?','Which indicators are currently enabled?','Şu anda grafikte hangi indikatörler etkin?',
+   'ADAM grafiğimde neler açık','Grafikteki aktif göstergeleri say','Şuan açık olanları listeler misin?',
+   'Bu grafikte hangi göstergeler kurulu?','HANGİ İNDİKATÖRLER AKTİF?',
+   'Please show me the active indicators','Which indicators are enabled on my chart?',
+   'What indicators do I have enabled?','List the indicators on this chart'])
+  assert.deepEqual(read(text,context),{kind:'current'},text);
+ for(const text of [...catalogQuestions,'Lütfen tüm göstergeleri listeler misin?',
+   'Hangi indikatörleri kullanabilirim','Grafiğe hangi göstergeleri ekleyebilirim?',
+   'Ekleyebileceğim göstergeleri listele','What indicators are available?',
+   'Which indicators can I use on this chart?','Please show me all available indicators'])
+  assert.deepEqual(read(text,context),{kind:'catalog'},text);
+ for(const text of ['Grafikte neler açık ve FVG ekle','Aktif indikatörleri gösterme',
+   'Tüm indikatörleri listeleme','“Grafikte neler açık?”','"Show active indicators"',
+   'Hangi göstergeleri kullanabilirim? Alarm kur','BTC grafiğinde hangi göstergeler aktif?',
+   'Which indicators are active? Buy BTC','Do not list active indicators','List available indicators then add EMA',
+   'Show active indicators and place an order','Show all indicators','Show active orders',
+   'Hangi işlemler açık?','Hangi indikatörler kapalı?','Açık olanları kapat','Grafikte EMA var mı?'])
+  assert.equal(read(text,context),null,text);
+}
+for(const text of ['Başka ne ekleyebilirim?','Başka neler ekleyebilirim?','What else can I add?']){
+ assert.equal(read(text),null,text);
+ assert.deepEqual(read(text,true),{kind:'catalog'},text);
+}
+console.log('Current vs available indicators: bilingual read-only questions, contextual follow-ups and negative controls.');
 for(const text of ['Grafikte hangi göstergeler açık, EMA da var mı?', 'Hangi indikatörler açık ve EMA açık mı?',
  'Which indicators are active, and is EMA on?'])
   assert.deepEqual(read(text),{kind:'current-ema'},text);

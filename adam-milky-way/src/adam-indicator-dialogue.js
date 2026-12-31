@@ -23,6 +23,38 @@ function namedAverageDisplay(input){
   if(type==='SMA'&&periods.length===1&&[20,50].includes(periods[0]))return {kind:'select',id:'sma'+periods[0]};
   return {kind:'select',spec:{type,periods}};
 }
+// An inventory request must consume the whole sentence. In particular,
+// "show active indicators" is a question, not permission to enable layers.
+const indicatorNoun='(?:gosterge|indikator)(?:ler)?i?';
+const activeWord='(?:acik|aktif|etkin|kurulu)';
+const listVerb='(?:say|listele|goster|listeler misin|gosterir misin|gosterebilir misin|sayabilir misin)';
+const currentQuestions=[
+  new RegExp('^hangi '+indicatorNoun+' var$'),
+  new RegExp('^(?:neler|hangileri|hangi '+indicatorNoun+') (?:su ?an(?:da)? )?'+activeWord+'$'),
+  new RegExp('^'+activeWord+' (?:olan )?'+indicatorNoun+'(?: '+listVerb+')?$'),
+  new RegExp('^'+activeWord+' olanlari '+listVerb+'$'),
+  /^(?:which|what) indicators are (?:currently )?(?:(?:active|enabled)(?: on (?:this|my|the) chart)?|on)(?: right now)?$/,
+  /^(?:which|what) indicators (?:are on (?:this|my|the) chart|do i have (?:enabled|active))$/,
+  /^(?:show(?: me)?|list) (?:the )?(?:active indicators|enabled indicators|indicators on (?:this|my|the) chart)$/
+];
+const catalogQuestions=[
+  new RegExp('^(?:grafige )?hangi '+indicatorNoun+' (?:ekleyebilirim|acabilirim|kullanabilirim|mevcut)$'),
+  new RegExp('^(?:eklenebilen|ekleyebilecegim|kullanilabilir|mevcut|tum|butun) '+indicatorNoun+'(?: (?:neler|var|'+listVerb+'))?$'),
+  new RegExp('^'+indicatorNoun+' neler(?: var)?$'),
+  /^(?:which|what) indicators (?:are available|can i (?:add|use))(?: (?:to|on) (?:my|this|the) chart)?$/,
+  /^(?:(?:show(?: me)?|list) (?:the )?(?:all )?available indicators|list all indicators)$/
+];
+function readInventory(text,context){
+  if(!text)return null;
+  // Strip conversational scaffolding for list questions only, never edits.
+  const query=text.replace(/^please /,'').replace(/ (?:lutfen|please)$/,'')
+    .replace(/^su ?an(?:da)? /,'').replace(/^(?:bu )?(?:grafikte(?:ki)?|grafigimde) /,'')
+    .replace(/^su ?an(?:da)? /,'');
+  if(currentQuestions.some(pattern=>pattern.test(query)))return {kind:'current'};
+  if(catalogQuestions.some(pattern=>pattern.test(query)))return {kind:'catalog'};
+  if(context&&/^(?:baska (?:ne|neler) ekleyebilirim|what else can i add)$/.test(query))return {kind:'catalog'};
+  return null;
+}
 export function readIndicatorDialogue(input,context=false){
   // A comma is accepted only for this exact two-part, read-only question.
   const query=normalize(String(input??'').replace(/, *(?=(?:and is |ve )?ema\b)/iu,' '));
@@ -34,14 +66,13 @@ export function readIndicatorDialogue(input,context=false){
     return {kind:'ema-visibility'};
   if(/^(?:(?:grafikte )?(?:fvg (?:acik ama )?(?:niye|neden) (?:grafikte )?|(?:niye|neden) fvg (?:grafikte )?)go(?:runmuyor|zukmuyor)|why (?:can not i see (?:the )?fvg(?: on the chart)?|is (?:the )?fvg not visible|is not (?:the )?fvg visible))$/.test(why))
     return {kind:'fvg-visibility'};
-  const item='(?:gosterge|indikator)(?:ler)?(?:i)?';
-  if(/^(?:ne var|neler var|su\s?an (?:ne var|neler var|olanlar)|su\s?an acik olanlar|acik olanlari goster|neler acik|hangileri acik|aktif olanlar|su an hangileri var)$/.test(text)||
-     new RegExp('^(?:grafikte )?(?:su ?an )?(?:hangi '+item+' (?:acik|var)|acik '+item+'(?: (?:goster|listele))?)$').test(text))return {kind:'current'};
-  if(new RegExp('^(?:hangi '+item+' (?:mevcut|ekleyebilirim|acabilirim)|(?:mevcut|tum) '+item+'(?: (?:neler|var|listele|goster))?|'+item+' neler(?: var)?)$').test(text))return {kind:'catalog'};
+  const inventory=readInventory(text,context);
+  if(inventory)return inventory;
+  if(/^(?:ne var|neler var|su\s?an (?:ne var|neler var|olanlar)|su\s?an acik olanlar|acik olanlari goster|neler acik|hangileri acik|aktif olanlar|su an hangileri var)$/.test(text))return {kind:'current'};
   const averageDisplay=namedAverageDisplay(input);
   if(averageDisplay)return averageDisplay;
   const action='(?:goster|ekle|ac|ver|yansit|ciz|cizsin|bakalim|gosterir misin|gosterebilir misin|ekler misin|ekleyebilir misin|cizer misin|yansitir misin)';
-  if(new RegExp('^(?:grafikte |grafige |ekrana )?'+item+' (?:grafikte |grafige |ekrana )?'+action+'$').test(text)||
+  if(new RegExp('^(?:grafikte |grafige |ekrana )?'+indicatorNoun+' (?:grafikte |grafige |ekrana )?'+action+'$').test(text)||
      context&&new RegExp('^(?:(?:grafikte|grafige|ekrana) )?'+action+'$').test(text))return {kind:'choose'};
   if(context&&/^(?:neler|ne var ki|olanlar|mevcut olanlar|listele)$/.test(text))return {kind:'current'};
   if(!String(input).trim().endsWith('?')&&(context||/ (?:ekle|yansit|ekrana ver)$/.test(text))){

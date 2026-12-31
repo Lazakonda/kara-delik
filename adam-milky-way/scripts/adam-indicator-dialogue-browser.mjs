@@ -16,7 +16,8 @@ import {currentPinnedFvgRow,pinFvgRow} from '/src/adam-fvg-selection.js';
 import {fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
 import {readFvgInventory,isMultiFvgRequest,verifiedFvgInventory} from '/src/adam-fvg-inventory.js';
 const priceText=String,timeLabel=String,parseFvgRowSelection=()=>null,isFvgRowWording=()=>false;
-const byId=id=>document.getElementById(id),phrase=(_,tr)=>tr;
+let english=false;
+const byId=id=>document.getElementById(id),phrase=(en,tr)=>english?en:tr;
 const view='bars',state='ready',source='biquote',chartBroker='',loadedInterval='240',replayEnd=null,chartOffset=0;
 let bars=[[1]],analysis=null,treeHidden=false,controlMismatch=false;
 const revealed=()=>bars,currentSymbol=()=>[tab];
@@ -57,6 +58,7 @@ byId('question-form').addEventListener('submit',e=>{
 });
 byId('switch').addEventListener('click',()=>{tab='EUR/USD';control('fvg').setAttribute('aria-pressed','false');});
 window.emaFixture={
+ language(value){english=value;},
  configure({type,periods,painted,focus='',pair=false}){
    custom=type?{type,periods}:null;adamAverage=painted?{painted}:null;spotlight=focus;paired=pair;
  },
@@ -94,6 +96,33 @@ try{
   await page.goto('http://127.0.0.1:'+server.address().port);
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByRole('button',{name:'Gönder'}).click();};
   const answer=()=>page.locator('#answer').textContent(),fvg=()=>page.locator('[data-layer=fvg]').getAttribute('aria-pressed');
+  const inventoryInputs=["Grafikte neler açık?","Şu an hangi indikatörler aktif?","Grafikte şu anda hangi göstergeler açık?","Açık olan göstergeleri listele","Aktif indikatörleri göster","Grafikte açık olanları göster","Hangi göstergeler etkin?","Which indicators are active?","What indicators are on this chart?","Show active indicators"];
+  const availableInputs=["Hangi indikatörleri ekleyebilirim?","Hangi göstergeleri kullanabilirim?","Eklenebilen göstergeleri göster","Tüm indikatörleri listeler misin?","Which indicators can I add?","List available indicators"];
+  for(const english of [false,true]){
+   await page.evaluate(en=>window.emaFixture.language(en),english);
+   for(const input of inventoryInputs){
+    await send(input);
+    assert.match(await answer(),english?/^Currently on: SMA20/:/^Şu an açık: SMA20/,input);
+    assert.doesNotMatch(await answer(),/FVG|EMA 20/,input);
+   }
+   for(const input of [...availableInputs,'Başka neler ekleyebilirim?','What else can I add?']){
+    await send(input);
+    assert.match(await answer(),english?/^Available indicators: FVG · SMA20/:/^Eklenebilen göstergeler: FVG · SMA20/,input);
+    assert.doesNotMatch(await answer(),/Currently on|Şu an açık/,input);
+   }
+   assert.equal(await page.evaluate(()=>window.emaFixture.edits()),0);
+   assert.equal(await fvg(),'false');
+  }
+  await page.evaluate(()=>window.emaFixture.language(false));
+  await send('Şu an hangi indikatörler aktif?');
+  await page.evaluate(()=>window.emaFixture.scope({tab:'BTC/USD'}));
+  assert.match(await answer(),/Grafik veya göstergeler değişti/);
+  assert.doesNotMatch(await answer(),/SMA20/);
+  await page.evaluate(()=>window.emaFixture.scope({tab:'XAU/USD',pair:true}));
+  await send('Grafikte neler açık?');assert.match(await answer(),/tekli mum grafiği/);
+  await page.evaluate(()=>window.emaFixture.scope({pair:false}));
+  assert.equal(await page.evaluate(()=>window.emaFixture.edits()),0);
+  console.log(width+'px: 16 inventory questions and two follow-ups in both interface languages, no layer edits or stale list.');
   await send('ne var');assert.match(await answer(),/Şu an açık: SMA20/);assert.equal(await fvg(),'false');
   await send('indikaötürleri ekrana ver');assert.match(await answer(),/hangisini ekleyeyim/);assert.equal(await fvg(),'false');
   await send('FVG');assert.match(await answer(),/FVG açıldı/);assert.equal(await fvg(),'true');
