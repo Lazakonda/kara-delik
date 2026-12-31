@@ -45,7 +45,7 @@ try{
     await second.evaluate(()=>localStorage.clear());
     await first.locator('body[data-motion=running]').waitFor();
     await context.close();console.log(width+' px: two-tab motion preference sync; focused password stays still.');
-    const visitor=await browser.newContext({javaScriptEnabled:false,viewport:{width,height:760}});
+    const visitor=await browser.newContext({javaScriptEnabled:false,hasTouch:width<=390,viewport:{width,height:760}});
     await visitor.route('https://www.product-tower.com/**',route=>route.abort());
     const page=await visitor.newPage();
     const gate=url+'/public/';
@@ -63,6 +63,47 @@ try{
     assert(fontSizes.length>0&&fontSizes.every(size=>size>=12),width+'px: preview labels must render at 12 px or larger');
     assert(await page.getByText('Look at similar past setups',{exact:true}).isVisible());
     assert(await page.getByText('Draw liquidity zones',{exact:true}).isVisible());
+    const checkHelp=async tr=>{
+      const help=page.locator('.guide section:visible details');
+      const summary=help.locator('summary');
+      const commands=help.locator('code:visible');
+      assert.equal(await help.count(),1);
+      assert.equal(await commands.count(),0);
+      assert((await summary.boundingBox()).height>=44);
+      const list=help.locator('dl');
+      const expectOpen=async()=>{
+        await list.waitFor({state:'visible'});
+        assert(await help.evaluate(node=>node.open));
+        assert.deepEqual(await commands.allTextContents(),tr?
+          ['Gri alanları ve okları çiz','Griye değdi, neden ok yok?','VP neden yok?']:
+          ['Show grey areas and arrows','Why is there no grey arrow?','Why is volume profile missing?']);
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        assert.equal(await page.locator('.guide details:visible code:visible').count(),3);
+        assert.equal(page.url(),gate+'preview.html'+(tr?'#turkce':''));
+      };
+      const expectClosed=async()=>{
+        assert.equal(await help.evaluate(node=>node.open),false,'help must actually be closed');
+        await list.waitFor({state:'hidden'});
+        assert.equal(await list.evaluate(node=>node.getClientRects().length),0,'closed help must have no layout boxes');
+        assert.equal(await commands.count(),0);
+      };
+      // Test both paths independently. Touch must not rely on keyboard
+      // focus, and keyboard activation must reach the visible summary.
+      if(width<=390){
+        await summary.tap();
+        await expectOpen();
+        await summary.tap();
+        await expectClosed();
+      }
+      await summary.focus();
+      assert(await summary.evaluate(node=>document.activeElement===node));
+      await page.keyboard.press('Enter');
+      await expectOpen();
+      assert(await summary.evaluate(node=>document.activeElement===node));
+      await page.keyboard.press('Space');
+      await expectClosed();
+    };
+    await checkHelp(false);
     const checkTurkish=async()=>{
       assert.equal(page.url(),gate+'preview.html#turkce');
       assert(await page.getByRole('heading',{name:'Parolasız örnek analiz'}).isVisible());
@@ -85,6 +126,7 @@ try{
     };
     await page.getByRole('link',{name:'Türkçe açıklama'}).click();
     await checkTurkish();
+    await checkHelp(true);
     await page.getByRole('link',{name:'English',exact:true}).click();
     assert.equal(page.url(),gate+'preview.html');
     assert(await page.getByRole('heading',{name:'Breakout not confirmed'}).isVisible());
