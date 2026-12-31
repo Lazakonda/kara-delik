@@ -52,7 +52,10 @@ try {
   assert.equal(typeof expire,'function','archive read has a deadline');
   assert.match(fixture.note.textContent,/arşiv kontrol ediliyor/i);
   expire();
-  await stalled;
+  const timeout=await stalled;
+  assert.match(timeout.issue[0],/did not respond/i);
+  assert.match(timeout.issue[1],/yanıt vermedi/);
+  assert.equal(timeout.record,undefined);
   assert.equal(cleared,true);
   assert.equal(fixture.controls.preview.disabled,false);
   assert.equal(fixture.controls.cancel.hidden,true);
@@ -63,7 +66,8 @@ try {
   const retry=fixture.events.preview();
   oldRead([[3600,5,6,4,5]]);
   fixture.controls.finish({series:[]});
-  await retry;
+  const result=await retry;
+  assert.equal(result.record,fixture.pendingImports.archive,'receipt must identify exactly the new preview');
   assert.deepEqual(fixture.pendingImports.archive.before,saved);
   assert.equal(fixture.pendingImports.archive.memoryOnly,false);
   // Explicit cancellation during the archive stage also settles without any storage result.
@@ -72,7 +76,7 @@ try {
   fixture.controls.finish({series:[]});
   await new Promise(setImmediate);
   fixture.events.cancel();
-  await cancelled;
+  assert.deepEqual(await cancelled,{cancelled:true},'cancellation returns no receipt or previous history message');
   assert.equal(fixture.pendingImports.archive,null);
   assert.match(fixture.note.textContent,/durduruldu/);
   fixture.controls.read=async()=>{throw new DOMException('Database unavailable','InvalidStateError');};
@@ -83,7 +87,10 @@ try {
   fixture.controls.read=async()=>{throw new Error('archive-invalid');};
   const invalid=fixture.events.preview();
   fixture.controls.finish({series:[]});
-  await invalid;
+  const rejected=await invalid;
+  assert.match(rejected.issue[0],/invalid candles/);
+  assert.match(rejected.issue[1],/geçersiz mumlar/);
+  assert.equal(rejected.record,undefined);
   assert.equal(fixture.pendingImports.archive,null);
 } finally {
   globalThis.setTimeout=realSetTimeout;globalThis.clearTimeout=realClearTimeout;

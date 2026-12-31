@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100012";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100013";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -15770,6 +15770,10 @@ async function previewArchiveFiles({fromAdam=false,signal}={}){
   renderDataImports();
   const key = archiveKey();
   const interval = Number(byId('lens').value);
+  // Chat must only acknowledge the result of this read, never the previous
+  // history status or an unrelated preview installed during a refresh.
+  let outcome;
+  const interrupted=()=>({cancelled:job.controller.signal.aborted});
   const current=()=>archivePreviewJob===job&&version===archiveRead&&key===archiveKey()&&archiveFilesToPreview===selection&&
     sameArchiveFileScope(selection)&&brokerFields('archive').every((value,index)=>value===inputs[index]);
   try {
@@ -15777,7 +15781,7 @@ async function previewArchiveFiles({fromAdam=false,signal}={}){
     const parsed = [];
     for (const file of files) {
       const incoming = await parseCsvFile(file, interval, inputs, true, job.controller.signal, selection.symbol);
-      if (!current()) return;
+      if (!current()) return interrupted();
       parsed.push(incoming);job.done++;labelArchivePicker();
     }
     job.checkingArchive=true;labelArchivePicker();
@@ -15787,7 +15791,7 @@ async function previewArchiveFiles({fromAdam=false,signal}={}){
       memoryOnly = true;
       return archives.get(key)?.series ?? [];
     });
-    if (!current()) return;
+    if (!current()) return interrupted();
     if(fromAdam){
       const sources=new Set(parsed.map(x=>x.identity?.source??null));
       if(sources.size>1)throw Error('csv-identity');
@@ -15795,10 +15799,15 @@ async function previewArchiveFiles({fromAdam=false,signal}={}){
     const plan = planArchiveImport(before, parsed, interval);
     pendingImports.archive = { fromAdam,identity:parsed[0]?.identity??null,key, interval, inputs, version, before, prior: archives.get(key),
       zone: inputs[1] || 'UTC', label: inputs[0], memoryOnly, plan, symbol: selection.symbol };
+    outcome={record:pendingImports.archive};
     renderDataImports();
   } catch (error) {
-    if (!current()) return;
-    if(job.checkingArchive&&error?.name==='TimeoutError'){archivePreviewTimedOut=true;return;}
+    if (!current()) return interrupted();
+    if(job.checkingArchive&&error?.name==='TimeoutError'){
+      archivePreviewTimedOut=true;
+      return {issue:['The saved archive did not respond. Nothing was saved. Preview the selected CSV again.',
+        'Kayıtlı arşiv yanıt vermedi. Veri kaydedilmedi. Seçili CSV’yi tekrar önizle.']};
+    }
     clearHistory();
     const errors = {
       'archive-invalid':['The saved archive has invalid candles. No data were changed. Select a different archive to import.',
@@ -15809,7 +15818,9 @@ async function previewArchiveFiles({fromAdam=false,signal}={}){
         'Dosyadaki mum açılış saatleri arşivle uyuşmuyor. Hiçbir arşiv değişmedi; zaman dilimini ve aracı kurum saatini kontrol et.'],
       size: ['Use a CSV under 20 MB and 160,000 rows.', '20 MB ve 160.000 satır altında bir CSV kullan.'],
     };
-    historyMessage = brokerImportIssue(error) || errors[error.message] || ['Check CSV dates, duplicates and OHLC columns.', 'CSV tarihlerini, tekrarları ve OHLC sütunlarını kontrol et.'];
+    const issue = brokerImportIssue(error) || errors[error.message] || ['Check CSV dates, duplicates and OHLC columns.', 'CSV tarihlerini, tekrarları ve OHLC sütunlarını kontrol et.'];
+    historyMessage=issue;
+    outcome={issue};
   } finally {
     signal?.removeEventListener('abort',abort);
     if(archivePreviewJob===job){
@@ -15819,6 +15830,7 @@ async function previewArchiveFiles({fromAdam=false,signal}={}){
     }
   }
   renderHistory();
+  return outcome;
 }
 
 function adamArchiveScope(){
@@ -15872,15 +15884,19 @@ async function runAdamArchiveCsv(command){
     const controller=new AbortController();
     say('Checking the selected CSV…','Seçtiğin CSV kontrol ediliyor…','working');
     const turn=chartQuestion;turn.dialogueJob=controller;
-    await previewArchiveFiles({fromAdam:true,signal:controller.signal});
+    const outcome=await previewArchiveFiles({fromAdam:true,signal:controller.signal});
     if(chartQuestion!==turn||controller.signal.aborted)return;
-    const record=dataImportControls('archive').pending;
     if(scope!==adamArchiveScope()||selection!==archiveFilesToPreview){
       say('The chart or selection changed. Preview again.','Grafik veya dosya seçimi değişti. Yeniden önizle.');return;
     }
-    if(!record){
-      const issue=Array.isArray(historyMessage)?historyMessage[language]:null;
-      say(issue||'No valid archive preview could be prepared.',issue||'Geçerli bir arşiv önizlemesi hazırlanamadı.');return;
+    if(outcome?.cancelled){
+      say('CSV preview cancelled. Your file selection is kept.','CSV önizlemesi iptal edildi. Dosya seçimin duruyor.');return;
+    }
+    if(outcome?.issue){say(...outcome.issue);return;}
+    const record=outcome?.record;
+    if(!record?.fromAdam||record!==dataImportControls('archive').pending){
+      say('The preview changed. Preview the CSV again before saving.',
+        'Önizleme değişti. Kaydetmeden önce CSV’yi tekrar önizle.');return;
     }
     const label=[record.symbol,record.interval+phrase('m',' dk'),record.label||phrase('local archive','yerel arşiv'),record.zone].join(' · ');
     const files=selection.files.length,adds=record.plan.newBars;

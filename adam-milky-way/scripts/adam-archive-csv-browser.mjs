@@ -24,11 +24,18 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 import {readAdamArchiveCsv,checkAdamArchivePlan} from '/src/adam-archive-csv.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {parseCsvFile} from '/src/csv-import.js';
-import {loadArchive,replaceArchiveIfUnchanged} from '/src/archive-store.js';
+import {loadArchive as readStored,replaceArchiveIfUnchanged} from '/src/archive-store.js';
 import {planArchiveImport,sameSeries} from '/src/data-audit.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {withinRequestBudget} from '/src/request-budget.js';
-const phrase=(en,tr)=>tr,language=1,byId=id=>document.getElementById(id);
+let language=1,nextRead='',releaseRead=null,swapOnRender=false;
+const phrase=(en,tr)=>language?tr:en,byId=id=>document.getElementById(id);
+function loadArchive(key){
+ const action=nextRead;nextRead='';
+ if(action==='timeout')return Promise.reject(new DOMException('Fixture deadline','TimeoutError'));
+ if(action==='hold')return new Promise(resolve=>{releaseRead=()=>{releaseRead=null;resolve(readStored(key));};});
+ return readStored(key);
+}
 let view='bars',state='ready',replayEnd=null,chartOffset=0,loadedInterval='5',symbol='XAU/USD';
 let chartUpload=0,csvMessage,source='biquote',bars=[],lastChart=null;
 let archiveFilesToPreview=null,archiveRead=0,chartQuestion,historyMessage,lastArchiveImport=null;
@@ -44,7 +51,12 @@ const openArchiveCsvPicker=()=>{byId('archive').focus();return true;};
 const renderChartAnswer=()=>document.querySelector('form + output').textContent=chartQuestion.archiveCsv.text;
 const clearHistory=()=>{historyMessage=null;};
 const draw=()=>{};
-const renderDataImports=()=>{},renderHistory=()=>{},labelArchivePicker=()=>{},updateNavigation=()=>{},renderBenchmark=()=>{},revealed=()=>[];
+const renderDataImports=()=>{},renderHistory=()=>{
+ if(swapOnRender&&pendingImports.archive){
+  // A replacement preview may have identical inputs and rows but is not the chat receipt.
+  swapOnRender=false;pendingImports.archive={...pendingImports.archive,fromAdam:Boolean(language)};
+ }
+},labelArchivePicker=()=>{},updateNavigation=()=>{},renderBenchmark=()=>{},revealed=()=>[];
 const brokerImportIssue=e=>e.message==='csv-identity'?['CSV identity mismatch','CSV kimliği uyuşmuyor']:null;
 const archivePreviewButton=byId('archive-preview');
 ${get('let archivePreviewJob=null','// UTC offset changes')}
@@ -58,7 +70,7 @@ byId('chart-accept').addEventListener('click',()=>applyDataImport('chart'));
 byId('archive-preview').addEventListener('click',()=>previewArchiveFiles());
 byId('archive-accept').addEventListener('click',()=>applyDataImport('archive'));
 byId('archive').addEventListener('change',e=>{
- archiveRead++;pendingImports.archive=null;
+ stopArchivePreview();archiveRead++;pendingImports.archive=null;
  archiveFilesToPreview={symbol,interval:5,files:[...e.target.files]};
 });
 document.querySelector('form').addEventListener('submit',e=>{
@@ -67,6 +79,8 @@ document.querySelector('form').addEventListener('submit',e=>{
  if(command)void runAdamArchiveCsv(command);else chartQuestion=null;
 });
 window.fixture={switch(){symbol='EUR/USD';},back(){symbol='XAU/USD';},advance(ms){clock+=ms;},
+ lang:value=>{language=value;},next:value=>{nextRead=value;},held:()=>!!releaseRead,
+ release:()=>releaseRead(),swap:()=>{swapOnRender=true;},
  addIdentical:()=>chartTabs.add(symbol,{focus:false}),
  switchOnRead(){
   const method=FileReader.prototype.readAsArrayBuffer;
@@ -91,7 +105,7 @@ window.fixture={switch(){symbol='EUR/USD';},back(){symbol='XAU/USD';},advance(ms
    readerMethod.apply(this,args);cancel();
   };
  },
- debug:()=>({previewReading:Boolean(archivePreviewJob),previewCancelled:archivePreviewCancelled,historyMessage,pending:pendingImports.archive,lastArchiveImport,pendingChart:pendingImports.chart,lastChart}),stored:()=>loadArchive('XAU/USD|5').then(x=>x??[]),
+ debug:()=>({previewReading:Boolean(archivePreviewJob),previewCancelled:archivePreviewCancelled,historyMessage,pending:pendingImports.archive,lastArchiveImport,pendingChart:pendingImports.chart,lastChart}),stored:()=>readStored('XAU/USD|5').then(x=>x??[]),
 };
 document.body.dataset.ready='yes';
 </script>`;
@@ -200,6 +214,42 @@ try{
   await ask(approve);await text(/Arşiv bu cihaza kaydedildi/);
   console.log('Quoted and question-form archive CSV commands do not write or consume the preview at '+width+'.');
   const rows=await act('stored');assert.equal(rows.length,40);assert.equal(rows.at(-1)[4],100);
+  // A saved first batch must never become the reply to a later interrupted preview.
+  const previewReply=async command=>{
+   await ask(command);
+   await page.waitForFunction(()=>!window.fixture.debug().previewReading&&
+    !/kontrol ediliyor|Checking the selected CSV/.test(document.querySelector('form + output').textContent),null,{timeout:5000});
+   return page.locator('form + output').textContent();
+  };
+  for(const tr of [true,false]){
+   await act('lang',Number(tr));
+   const preview=tr?'CSV önizle':'Preview CSV';
+   await attach(fixture('XAU/USD',10,40));
+   for(const reason of ['timeout','cancel']){
+    if(reason==='timeout')await act('next','timeout');else await act('armAbort','native');
+    const reply=await previewReply(preview);
+    assert.match(reply,reason==='timeout'?(tr?/yanıt vermedi.*tekrar/i:/did not respond.*again/i):
+     (tr?/iptal edildi.*seçimin duruyor/i:/cancelled.*selection is kept/i));
+    assert.doesNotMatch(reply,/Arşiv kaydedildi|Archive saved|3 dakika|3 minutes/i);
+    assert.equal((await act('debug')).pending,null);
+    await ask(tr?approve:'Confirm CSV import');await text(tr?/geçerli ve güncel önizleme yok/:/no matching, current preview/i);
+    assert.deepEqual(await act('stored'),rows);
+   }
+   assert.match(await previewReply(preview),tr?/10 yeni mum/:/10 new candles/);
+   await ask(tr?'CSV önizlemesini iptal et':'Cancel CSV preview');await text(tr?/Dosya seçimin duruyor/:/selection is kept/i);
+   await act('next','hold');await ask(preview);
+   await page.waitForFunction(()=>window.fixture.held(),null,{timeout:5000});
+   await attach(fixture('XAU/USD',5,40));await act('release');
+   await text(tr?/dosya seçimi değişti/i:/selection changed/i);
+   assert.equal((await act('debug')).pending,null);assert.deepEqual(await act('stored'),rows);
+   await act('swap');
+   assert.match(await previewReply(preview),tr?/önizleme değişti/i:/preview changed/i);
+   assert.equal((await act('debug')).pending.fromAdam,tr);
+   await ask(approve);await text(tr?/geçerli ve güncel önizleme yok/:/no matching, current preview/i);
+   assert.deepEqual(await act('stored'),rows);
+  }
+  await act('lang',1);
+  console.log('TR/EN: timeout, native cancel, retry, file and receipt replacement preserve the saved 40 rows at '+width+'.');
   await attach(fixture('XAU/USD',10,40,101));await ask('CSV önizle');await text(/üzerine yazmayacağım/);
   await ask(approve);await text(/geçerli ve güncel önizleme yok/);
   assert.deepEqual(await act('stored'),rows);
