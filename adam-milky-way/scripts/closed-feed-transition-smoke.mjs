@@ -55,6 +55,7 @@ const refreshFrozenTradePanel=()=>{el('levels').textContent=feedWarning?'Giriş 
 const renderScenarioComparison=()=>{el('scenario').textContent=feedWarning?'Bekle':'Teyit';};
 const draw=()=>{paints++;const cx=el('chart').getContext('2d');cx.fillStyle=feedWarning?'#333':'#0f0';cx.fillRect(0,0,100,80);};
 const log=()=>{},scanFailureReason=err=>err.message;
+const renderFavoriteWatch=()=>{},updateSnapshotVisibility=()=>{};
 ${wiring}
 ${connection}
 window.network=value=>{
@@ -131,6 +132,7 @@ const trace=()=>{},log=()=>{},syncPriceAlarm=()=>{},updateNavigation=()=>{},rend
 const renderScenarioComparison=()=>{},draw=()=>{};
 const render=()=>{byId('status').textContent=state+' / '+(feedWarning?'stale':'no warning');};
 ${loadWiring}
+const renderFavoriteWatch=()=>{},updateSnapshotVisibility=()=>{};
 ${wiring}
 ${connection}
 window.fixture={

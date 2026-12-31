@@ -9,6 +9,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
 <div class=chart-reading-layout><div id=chart-panel><button id=reader>ADAM</button></div></div>
 <dialog id=drawer></dialog><aside id=watch-side><button id=pin>+</button><div id=watchlist></div></aside>
+<div id=market-catalog hidden><output id=snapshot-status></output><div id=snapshot-list></div></div>
 <select id=lens><option value=5>5 dk</option><option value=60>1 sa</option></select>
 <script type=module>
 import {mountWorkbench} from '/src/workbench-shell.js';
@@ -30,6 +31,19 @@ const rows=[-1500,-1200,-600,-300,0].map((delta,i)=>[now-30+delta,25+i,30+i,24+i
 let bars=rows;
 const quote=(symbol,mid,delay=0,state='open')=>({symbol,mid,bid:mid-1,ask:mid+1,dayDiffPercent:0,lastQuoteAt:new Date((now-delay)*1000).toISOString(),marketState:state});
 let snapshot={XAUUSD:quote('XAUUSD',42),EURUSD:quote('BTCUSD',80),BTCUSD:quote('BTCUSD',99)};
+let marketConnectionEpoch=0,snapshotEpoch=0,snapshotPhase='ready',feedIssue=null,online=true;
+let refreshConnectionRequest=null,comparisonController=null,customPair=null,refreshDue=0;
+let snapshotController=null,snapshotKind='metals',marketFilter='metals',snapshotRequest=0,pendingQuote,reads=0;
+Object.defineProperty(navigator,'onLine',{get:()=>online});
+const syncPriceAlarm=()=>{},updateNavigation=()=>{},renderPairView=()=>{},refreshFrozenTradePanel=()=>{};
+const renderScenarioComparison=()=>{},draw=()=>{},canRetryMarket=()=>false,followCandles=()=>{},syncRecentChartPlan=()=>{};
+const snapshotMarkets=()=>['XAU/USD'],withinRequestBudget=(_,__,fn)=>fn();
+const quoteBasis=()=>'',timeLabel=String;
+byId('market-catalog').open=true;
+const requestBiquoteJson=()=>new Promise(resolve=>{reads++;pendingQuote=value=>resolve({XAUUSD:quote('XAUUSD',value)});});
+${take(code,'function updateConnectionDisplay()', 'const startupHash=')}
+${take(code,'function repaintClosedFeedState(', 'function probeLiveClosedBoundary()')}
+${take(code,'let snapshotAgeTimer=null;', 'function renderFavoriteWatch()')}
 const currentSymbol=()=>symbols[active],copperReference='COPPERUSDT';
 function selectInstrument(instrument){active=instrument.symbol;source=active===2?'Kraken':'biquote';bars=[[now-600,20,22,19,21]];renderFavoriteWatch();}
 ${take(code,'function marketButton(instrument','function renderMarketCatalog()')}
@@ -39,13 +53,30 @@ const bench=mountWorkbench({chart:byId('chart-panel'),drawer:byId('drawer'),read
 window.fixture={
  open:()=>bench.showInstrument('watchlist'),
  refresh:renderFavoriteWatch,
+ network(value){
+  online=value;window.dispatchEvent(new Event(value?'online':'offline'));
+ },
+ recover(){
+  const before=feedWarning,prior=feedIssue;
+  feedWarning=false;feedIssue=null;
+  repaintClosedFeedState(before,prior);
+ },
+ beginQuote(){window.read=loadSnapshot();},
+ async resolveQuote(value){pendingQuote(value);await window.read;},
+ reads:()=>reads,
  changeContext:(kind)=>{
   if(kind==='replay')replayEnd=2;
   if(kind==='resume')replayEnd=null;
   if(kind==='wrongPeriod')byId('lens').value='60';
   if(kind==='samePeriod')byId('lens').value='5';
+  if(kind==='closed'){snapshotPhase='ready';snapshotEpoch=marketConnectionEpoch;}
   if(kind==='closed')snapshot={XAUUSD:quote('XAUUSD',42,10,'closed')};
   if(kind==='old')snapshot={XAUUSD:quote('XAUUSD',42,600,'open')};
+  if(kind==='future'||kind==='unknown'){
+   snapshotEpoch=marketConnectionEpoch;snapshotPhase='ready';
+   snapshot={XAUUSD:quote('XAUUSD',47,kind==='future'?-30:0,kind==='future'?'open':'unknown')};
+   renderSnapshot();
+  }
   if(kind==='empty')watchlist=[];
   renderFavoriteWatch();
  }
@@ -113,6 +144,60 @@ try{
   assert.equal(await btc.getAttribute('aria-pressed'),'true');
   assert.match(await host.getByRole('region',{name:tr?'Seçili sembol özeti':'Selected symbol summary'}).innerText(),/BTC\/USD[\s\S]*Kraken/);
   const box=await btc.boundingBox();assert(box.x>=0&&box.x+box.width<=width);assert.deepEqual(errors,[]);
+  const net=value=>page.evaluate(value=>window.fixture.network(value),value);
+  const recover=()=>page.evaluate(()=>window.fixture.recover());
+  const number=row=>row.locator('.mw-watch-numbers strong').innerText();
+  await filter.fill('Bitcoin');await btc.focus();
+  assert.equal(await number(btc),'21');
+  await net(false);
+  assert.equal(await number(btc),'—','disconnected candle price must not remain in the open watchlist');
+  assert.equal(await summary.count(),0);
+  assert(await btc.evaluate(e=>document.activeElement===e));
+  assert.equal(await filter.inputValue(),'Bitcoin');assert(await gold.isHidden());
+  await net(true);
+  assert.equal(await number(btc),'—','online event is not candle verification');
+  await recover();
+  assert.equal(await number(btc),'21','unchanged candle recovery must refresh the open list');
+  assert(await summary.isVisible());assert(await btc.evaluate(e=>document.activeElement===e));
+  assert.equal(await filter.inputValue(),'Bitcoin');assert(await gold.isHidden());
+  const same=await btc.elementHandle();await recover();
+  assert(await btc.evaluate((node,old)=>node===old,same),'unchanged refresh must not rebuild the list');
+  assert.equal(await page.evaluate(()=>window.fixture.reads()),0,'network events must not fetch watchlist quotes');
+  await filter.fill('');
+  await page.evaluate(()=>window.fixture.beginQuote());
+  await page.evaluate(()=>window.fixture.resolveQuote(43));
+  const catalog=page.locator('#snapshot-list small');
+  assert.equal(await number(gold),'43');assert.equal(await gold.locator('[data-change=flat]').count(),1);
+  assert.match(await catalog.textContent(),/%/);
+  await net(false);
+  assert.match(await catalog.textContent(),tr?/Eski kotasyon/:/Older quote/);
+  assert.doesNotMatch(await catalog.textContent(),/%/);
+  assert.match(await gold.innerText(),tr?/Eski/:/Older/);
+  assert.equal(await gold.locator('[data-change=missing]').count(),1);
+  await net(true);await recover();
+  assert.match(await gold.innerText(),tr?/Eski/:/Older/,'a Kraken candle cannot refresh a cached gold quote');
+  await page.evaluate(()=>window.fixture.beginQuote());await net(false);await net(true);
+  await page.evaluate(()=>window.fixture.resolveQuote(77));
+  assert.notEqual(await number(gold),'77','a delayed response cannot certify the new connection');
+  assert.match(await catalog.textContent(),tr?/Eski kotasyon/:/Older quote/);
+  assert.doesNotMatch(await catalog.textContent(),/%/);
+  assert.match(await gold.innerText(),tr?/Eski/:/Older/);
+  await page.evaluate(()=>window.fixture.beginQuote());
+  await page.evaluate(()=>window.fixture.resolveQuote(44));
+  assert.match(await catalog.textContent(),/%/);
+  assert.equal(await number(gold),'44');assert.equal(await gold.locator('[data-change=flat]').count(),1);
+  await change('future');
+  assert.equal(await number(gold),'—');assert.equal(await catalog.count(),0);
+  await change('unknown');
+  assert.match(await catalog.textContent(),tr?/Seans belirsiz/:/Session unknown/);
+  assert.doesNotMatch(await catalog.textContent(),/%/);
+  assert.equal(await gold.locator('[data-change=missing]').count(),1);
+  await change('closed');await net(false);assert.match(await gold.innerText(),tr?/Kapalı/:/Closed/);
+  await net(true);await recover();await change('replay');await net(false);await net(true);await recover();
+  assert.equal(await number(btc),'—');assert.equal(await number(gold),'—');
+  assert.equal(await page.evaluate(()=>window.fixture.reads()),3,'only requested quote reads');
+  assert.deepEqual(errors,[]);
+  console.log(width+'px '+lang+': lost connection, same-candle recovery, quote isolation, filter, focus and replay passed.');
   await change('empty');assert.equal(await host.locator('button').count(),0);
   await host.evaluate(list=>{
    const group=document.createElement('section');group.dataset.watchGroup='';

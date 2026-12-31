@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100025";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100026";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -394,7 +394,7 @@ function cancelWorkspaceResume(){
 }
 let marketFilter = 'major';
 let snapshotKind = '';
-let snapshot = null, snapshotPhase = 'idle';
+let snapshot = null, snapshotPhase = 'idle', snapshotEpoch = null;
 let snapshotRequest = 0, snapshotController = null;
 let chartQuestion = null;
 let adamContextStore;
@@ -8259,6 +8259,8 @@ function repaintClosedFeedState(wasWarning,previousIssue) {
   updateNavigation();
   renderPairView({refreshPeer:false});
   if(wasWarning===feedWarning&&previousIssue===feedIssue)return;
+  // An identical series may be the first verified read after reconnect.
+  renderFavoriteWatch();
   syncRecentChartPlan();
   refreshFrozenTradePanel();
   renderScenarioComparison();
@@ -14035,7 +14037,12 @@ function setMarketFilter(filter){
   clearSnapshotAgeTimer();
   marketFilter=filter;
   ++snapshotRequest;snapshotController?.abort();snapshotController=null;
-  snapshotKind='';snapshot=null;snapshotPhase='idle';
+  snapshotKind='';snapshot=null;snapshotPhase='idle';snapshotEpoch=null;
+  renderFavoriteWatch();
+}
+
+function snapshotIsCurrent() {
+  return navigator.onLine!==false&&snapshotPhase==='ready'&&snapshotEpoch===marketConnectionEpoch;
 }
 
 function renderSnapshot() {
@@ -14074,15 +14081,17 @@ function renderSnapshot() {
     const label = Object.assign(document.createElement('strong'), { textContent: title });
     const details = document.createElement('span');
     const quote = readSnapshotQuote(item,instrument.code,now);
-    if (quote) {
+    if (quote&&quote.timestamp<=now) {
+      const stale=quote.stale||!snapshotIsCurrent();
       // readSnapshotQuote marks open quotes older than five minutes (strictly greater).
-      if(!quote.closed&&!quote.stale)nextAgeChange=Math.min(nextAgeChange,quote.timestamp+300001);
+      if(!quote.closed&&!stale)nextAgeChange=Math.min(nextAgeChange,quote.timestamp+300001);
       details.textContent = priceText(quote.mid, name);
-      const change = quote.change !== null ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
+      const change = !stale&&!quote.closed&&item.marketState==='open'&&quote.change !== null ? new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
         style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
       }).format(quote.change / 100) : '';
       const meta = document.createElement('small');
-      const state = quote.closed ? phrase('Closed', 'Kapalı') : quote.stale ? phrase('Older quote', 'Eski kotasyon') : '';
+      const state = quote.closed ? phrase('Closed', 'Kapalı') : stale ? phrase('Older quote', 'Eski kotasyon') :
+        item.marketState!=='open'?phrase('Session unknown','Seans belirsiz'):'';
       meta.textContent = [quoteBasis(name,'biquote',phrase),change, state, timeLabel(quote.timestamp / 1000)].filter(Boolean).join(' · ');
       card.replaceChildren(label, details, meta);
     } else {
@@ -14100,7 +14109,7 @@ async function loadSnapshot() {
   if(snapshotController&&!snapshotController.signal.aborted&&snapshotKind===marketFilter&&snapshotPhase==='loading')return;
   const names=snapshotMarkets(marketFilter);
   if(!names.length){renderSnapshot();return;}
-  const selected = ++snapshotRequest;
+  const selected = ++snapshotRequest, epoch=marketConnectionEpoch, startedOnline=navigator.onLine!==false;
   snapshotController?.abort();
   const controller=snapshotController=new AbortController();
   if(snapshotKind!==marketFilter)snapshot=null;
@@ -14108,10 +14117,14 @@ async function loadSnapshot() {
   const parameters = new URLSearchParams();
   names.forEach(name=>parameters.append('symbols',instrumentsByName.get(name).code));
   snapshotPhase='loading';
-  renderSnapshot();
+  renderSnapshot();renderFavoriteWatch();
   try {
     const result = await withinRequestBudget([controller.signal],9000,active=>requestBiquoteJson('/api/latest?'+parameters,active));
-    if (selected === snapshotRequest){snapshot=result;snapshotPhase='ready';}
+    if (selected === snapshotRequest){
+      // A delayed snapshot belongs to the connection that requested it.
+      if(!startedOnline||navigator.onLine===false||epoch!==marketConnectionEpoch)throw Error('Market connection changed');
+      snapshot=result;snapshotPhase='ready';snapshotEpoch=epoch;
+    }
   } catch {
     if (selected === snapshotRequest)snapshotPhase='error';
   }
@@ -14123,7 +14136,9 @@ function renderFavoriteWatch(){
   if(!host)return;
   const active=currentSymbol()[0],now=Date.now()/1000,liveContext=view==='bars'&&replayEnd===null;
   const cadence=Number(loadedInterval)*60;
-  const eligible=liveContext&&state==='ready'&&['Kraken','biquote'].includes(source)&&cadence>0&&
+  const online=navigator.onLine!==false;
+  const snapshotCurrent=snapshotIsCurrent();
+  const eligible=liveContext&&online&&state==='ready'&&['Kraken','biquote'].includes(source)&&cadence>0&&
     String(byId('lens').value)===String(loadedInterval)&&!feedWarning;
   let deadline=Infinity;
   const rows=watchlist.flatMap(symbol=>{
@@ -14136,10 +14151,11 @@ function renderFavoriteWatch(){
     const last=inScope?bars.findLast(bar=>Number.isFinite(bar?.[0])&&bar[0]+cadence<=now):null;
     const at=quote?.timestamp/1000;
     const quoteState=quote?.closed?'closed':src?.marketState==='open'?'open':'unknown';
-    const saved=quote&&at<=now?{symbol,provider,at,mid:quote.mid,stale:quote.stale,state:quoteState,dayPercent:quote.change}:null;
+    const interrupted=!snapshotCurrent||(symbol===active&&feedWarning);
+    const saved=quote&&at<=now?{symbol,provider,at,mid:quote.mid,stale:quote.stale||interrupted,state:quoteState,dayPercent:quote.change}:null;
     const closed=last&&last[0]+cadence<=now?{symbol,provider,at:last[0]+cadence,close:last[4]}:null;
     // Prefer a newer verified close over an old quote. The quote's day change isn't transferred.
-    const preferred=saved&&(!closed||saved.at>=closed.at)?saved:null;
+    const preferred=saved&&(!closed||(!interrupted&&saved.at>=closed.at))?saved:null;
     const evidence=privateWatchSummary({symbol,provider,now,snapshot:preferred,closed});
     if(evidence?.kind==='quote'&&!['closed','older'].includes(evidence.status)&&!quote?.stale&&Number.isFinite(at))deadline=Math.min(deadline,at+300.01);
     if(evidence?.kind==='closed-candle'&&evidence.status!=='older')deadline=Math.min(deadline,evidence.at+300.01);
@@ -14248,8 +14264,9 @@ function symbolPreviewPrice(item,nowMs){
   const closed=bar&&Number.isFinite(bar[4])&&bar[4]>0?{symbol,provider,at:bar[0]+step,close:bar[4]}:null;
   const raw=provider==='biquote'?snapshot?.[item.code]:null;
   const quote=raw?readSnapshotQuote(raw,item.code,nowMs):null;
-  const saved=quote&&quote.timestamp<=nowMs&&(!closed||quote.timestamp/1000>=closed.at)?
-    {symbol,provider,at:quote.timestamp/1000,mid:quote.mid,stale:quote.stale||snapshotPhase!=='ready',
+  const snapshotCurrent=snapshotIsCurrent();
+  const saved=quote&&quote.timestamp<=nowMs&&(!closed||(snapshotCurrent&&quote.timestamp/1000>=closed.at))?
+    {symbol,provider,at:quote.timestamp/1000,mid:quote.mid,stale:quote.stale||!snapshotCurrent,
       state:quote.closed?'closed':raw.marketState==='open'?'open':'unknown'}:null;
   const evidence=privateWatchSummary({symbol,provider,now,snapshot:saved,closed});
   if(!Number.isFinite(evidence?.value))return none;
@@ -18550,6 +18567,8 @@ function updateConnectionDisplay() {
   syncPriceAlarm();
   updateNavigation();
   if (view !== 'bars') return;
+  renderFavoriteWatch();
+  updateSnapshotVisibility();
   renderPairView({refreshPeer:false});
   // The candle, scenario card and drawn levels share the same feed state.
   // Repaint on disconnect instead of waiting for the 15s polling interval.

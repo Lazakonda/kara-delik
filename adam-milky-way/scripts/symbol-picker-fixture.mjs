@@ -26,12 +26,13 @@ const doc=document,byId=id=>doc.getElementById(id),phrase=(en,tr)=>language?tr:e
 const language=location.search==='?tr'?1:0;
 let chartTabSearch=null,workbench=null,periodPicker=null,typePicker=null,chartTabs=null;
 const workspaceRail=doc.createElement('div'),mountChartPeriods=()=>{},mountChartSelectPopover=()=>null;
-let state='loading',view='bars',replayEnd=null,snapshot=null,snapshotPhase='ready';
+let state='loading',view='bars',replayEnd=null,snapshot=null,snapshotPhase='ready',snapshotEpoch=0,marketConnectionEpoch=0;
 let source='Kraken',bars=[],loadedInterval='5',feedWarning=false;
 ${take('function priceText(value,','const axisTime =')}
 ${take('const markets = [','const layerNames =')}
 ${take('const majorCurrencies =','const knownWorkspaceSymbol')}
 window.picks=[];const currentSymbol=()=>['BTC/USD'],selectInstrument=i=>window.picks.push(i.name);
+${take('function snapshotIsCurrent()', 'function renderSnapshot()')}
 ${take('function marketButton(','function renderMarketCatalog()')}
 ${take('function openMarketSearchMatch(','function renderSpiderDecision()')}
 ${take("byId('market-search').addEventListener('input',","byId('market-catalog').addEventListener('toggle'")}
@@ -54,6 +55,7 @@ window.previewProbe=()=>{
  const results={total:listed.length,closed:closed.length};
  snapshot.XAUUSD=quote('XAUUSD');
  results.normal=show('XAUUSD');
+ marketConnectionEpoch++;results.preDisconnect=show('XAUUSD');snapshotEpoch=marketConnectionEpoch;
  replayEnd=1;results.replay=show('XAUUSD');replayEnd=null;
  snapshot.XAUUSD=quote('XAUUSD',30000);results.future=show('XAUUSD');
  snapshot.XAUUSD=quote('XAGUSD');results.foreign=show('XAUUSD');
@@ -169,7 +171,7 @@ export async function checkPicker(browser,origin){
     assert.match(probe.replay,/tekrar|replay/i);assert(!probe.replay.includes('102'));
     for(const key of ['future','foreign','unclosed','period','provider','csv'])
      assert(!/\d/.test(probe[key]),key+' exposed an unrelated price: '+probe[key]);
-    for(const key of ['old','failed','oldCandle'])assert.match(probe[key],/eski|older/i);
+    for(const key of ['old','failed','oldCandle','preDisconnect'])assert.match(probe[key],/eski|older/i);
     assert.match(probe.unknown,/belirsiz|unknown/i);
     assert.match(probe.candle,/: 2 .*14:55:00 UTC/);
     assert.match(probe.paused,/duraklat|kesildi|paused/i);assert(!probe.paused.includes('UTC'));

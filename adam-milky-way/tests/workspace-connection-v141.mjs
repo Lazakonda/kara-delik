@@ -11,6 +11,7 @@ const env={marketConnectionEpoch:0,view:'bars',state:'ready',source:'Kraken',bar
   window:{addEventListener:(key,fn)=>events.set(key,fn)},
   syncPriceAlarm:()=>calls.push('alarm'),
   updateNavigation:()=>calls.push('navigation'),
+  renderFavoriteWatch:()=>calls.push('watchlist'),updateSnapshotVisibility:()=>calls.push('quotes'),
   renderPairView:opts=>{assert.equal(opts.refreshPeer,false);calls.push('pair');},
   refreshFrozenTradePanel:()=>calls.push('levels','answer'),
   renderScenarioComparison:()=>calls.push('comparison'),
@@ -19,7 +20,7 @@ const env={marketConnectionEpoch:0,view:'bars',state:'ready',source:'Kraken',bar
 };
 vm.runInContext(js.slice(start,end),vm.createContext(env));
 events.get('offline')();
-assert.deepEqual(calls.splice(0),['alarm','navigation','pair','levels','answer','comparison','paint']);
+assert.deepEqual(calls.splice(0),['alarm','navigation','watchlist','quotes','pair','levels','answer','comparison','paint']);
 assert.equal(env.refreshDue,999);
 assert.equal(env.feedWarning,true);
 assert.equal(env.refreshConnectionRequest.signal.aborted,true);
@@ -29,11 +30,11 @@ assert.equal(calls.pop(),'refresh','reconnect requires verification even after a
 assert.equal(env.feedWarning,true,'a network event by itself is not feed recovery');
 calls.length=0;env.feedWarning=false;env.refreshDue=999;
 events.get('online')();
-assert.deepEqual(calls.splice(0),['alarm','navigation','pair','levels','answer','comparison','paint']);
+assert.deepEqual(calls.splice(0),['alarm','navigation','watchlist','quotes','pair','levels','answer','comparison','paint']);
 assert.equal(env.refreshDue,999,'healthy feeds retain their existing poll schedule');
 env.feedWarning=true;
 events.get('online')();
-assert.deepEqual(calls.splice(0),['alarm','navigation','pair','levels','answer','comparison','paint','refresh']);
+assert.deepEqual(calls.splice(0),['alarm','navigation','watchlist','quotes','pair','levels','answer','comparison','paint','refresh']);
 env.feedWarning=false;env.retry=true;env.refreshDue=999;
 events.get('online')();
 assert.equal(calls.pop(),'refresh','failed initial loads can recover on reconnect');
