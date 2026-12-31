@@ -130,6 +130,28 @@ try{
    assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
   }
   const configuration=q=>page.evaluate(q=>window.fixture.configure(q),q);
+  const help=/“gri”.*Katman değişikliğini uygula.*gri detay.*gri neden yok/s;
+  const beforeHelp=await page.evaluate(()=>window.fixture.clicks());
+  const hint=async q=>{
+    await ask(q);assert.match(await answer.textContent(),help,q);
+    assert.equal(await apply.isHidden(),true);
+    assert.equal(await eq.getAttribute('aria-pressed'),'false');
+    assert.equal(await page.evaluate(()=>window.fixture.clicks()),beforeHelp);
+  };
+  await ask('griyi nasıl çiziyor şuam');
+  await hint('ne yazmam lazjm çizmesi için');
+  await hint('kısayolu yokmu bunu yazmanın');
+  await ask('gri');assert.equal(await apply.isVisible(),true);
+  await hint('kısayolu ne?');
+  await ask('FVG açık mı?');await ask('kısayolu ne?');
+  assert.doesNotMatch(await answer.textContent(),help);
+  for(const q of ['gri kısayolu ne?','Gri nasıl çizilir?','EQH/EQL kısayolu ne?', 'How do I draw grey zones?'])
+    await hint(q);
+  await configuration({broker:'different'});await ask('ne yazmam lazım çizmesi için?');
+  assert.doesNotMatch(await answer.textContent(),help);
+  await configuration({broker:''});
+  await ask('gri açık mı?');await hint('kısayolu var mı?');
+  assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
   await ask('gri neden yok');assert.match(await answer.textContent(),/kapalı.*Gri/);
   assert.equal(await apply.isHidden(),true);
   await ask('gri detay');assert.match(await answer.textContent(),/kapalı.*Gri/);
@@ -138,6 +160,8 @@ try{
   assert.equal(await apply.isHidden(),true);
   await ask('gri');await apply.click();
   const unchanged=await page.evaluate(()=>window.fixture.clicks());
+  await ask('Kısayolu yok mu?');assert.match(await answer.textContent(),help);
+  assert.equal(await apply.isHidden(),true);assert.equal(await eq.getAttribute('aria-pressed'),'true');
   for(const [cfg,re] of [
     [{marks:[['liquidity',100,'Price range high',0]]},/teyitli EQH\/EQL bandı yok/],
     [{marks:[['liquidity',100,'EQH',21,99,69]]},/aralığının dışında/],
@@ -179,6 +203,8 @@ try{
   assert.match(await answer.textContent(),/Kırıldı/);
   await page.evaluate(()=>window.duplicateTab());
   await page.evaluate(()=>window.fixture.redraw());assert.match(await answer.textContent(),/Grafik değişti/);
+  await ask('kısayolu yokmu bunu yazmanın');assert.doesNotMatch(await answer.textContent(),help);
+  assert.equal(await apply.isHidden(),true);
   await ask('gri kapat');await apply.click();
   const priorClicks=await page.evaluate(()=>window.fixture.clicks());
   for(const command of ['gri','EQH/EQL çiz','FVG kapat','FVG kapat, sonra FVG kapalı mı?']){

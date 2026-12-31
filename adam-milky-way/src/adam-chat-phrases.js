@@ -1,4 +1,4 @@
-import {readAdamLayerCommand} from './adam-layer-command.js?v=99979';
+import {readAdamLayerCommand} from './adam-layer-command.js?v=99987';
 import {indicatorEdit} from './adam-conversation.js?v=99981';
 
 // Translate a complete, unambiguous request into an existing chart command.

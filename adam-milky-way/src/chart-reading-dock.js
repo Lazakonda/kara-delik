@@ -1,6 +1,6 @@
 import {mountH4BreakoutReport} from './h4-breakout-report-view.js?v=99888';
 import {layoutReply} from './adam-answer-layout.js?v=99685';
-import {adamChatPhrase,isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99984';
+import {adamChatPhrase,isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99987';
 import {mountStudyView} from './adam-study-view.js?v=99985';
 import {mountLocalAdam} from './adam-local.js?v=99858';
 import {mountAdamLocalReportPanel} from './adam-local-report-panel.js?v=99909';

@@ -25,11 +25,25 @@ function indicatorId(name){
 const greyName='(?:gri(?:yi|ler(?:i)?| (?:bolge(?:yi|ler(?:i(?:ni)?)?)?|alan(?:i|lar(?:i(?:ni)?)?)?|bant(?:lar(?:i(?:ni)?)?)?|bandi))?|grey zones?|gray zones?)';
 const liquidityName='(?:'+greyName+'|eqh (?:ve |and )?eql|eql (?:ve |and )?eqh|likidite(?: bolgeleri(?:ni)?)?|esit (?:dip ve tepe|tepe ve dip)(?:leri(?:ni)?|ler)|liquidity(?: zones)?|equal (?:highs and lows|lows and highs))';
 const isLiquidityName=name=>new RegExp('^'+liquidityName+'$').test(name);
-// Questions explain the native layer and never request a change.
-export function readGreyZoneQuestion(value){
- const raw=String(value??'').trim();
- if(raw.length>120||!/^[\p{L}\p{M} \t]+[.?]?$/u.test(raw))return null;
+// Shortcut questions only describe the existing layer; they never toggle it.
+const greyShortcutName='(?:'+greyName+'|eqh (?:ve |and )?eql|eql (?:ve |and )?eqh)';
+const greyShortcutTR=new RegExp('^(?:grafikte )?'+greyShortcutName+' (?:'+
+  '(?:icin )?(?:kisa ?yolu|komutu)(?: ne| nedir| (?:var ?mi|yok ?mu))?|'+
+  'nasil (?:cizilir|cizerim|cizdiririm|acarim|acilir|gosteririm)|'+
+  '(?:(?:cizmek|cizdirmek|acmak|gostermek) )?icin ne yaz(?:ayim|maliyim|mam (?:laz[ij]m|gerekiyor))'+
+  ')$');
+const greyShortcutEN=new RegExp('^(?:(?:how (?:can|do) i (?:show|draw|enable|turn on)|what (?:do|should) i type to (?:show|draw)|what is the (?:shortcut|command) for) (?:the )?'+
+  greyShortcutName+'|(?:what is the )?'+greyShortcutName+' (?:shortcut|command))$');
+// A bare follow-up needs the immediately preceding turn on this same chart.
+const greyShortcutFollowup=/^(?:(?:bunun |bunu yazmanin )?kisa ?yolu(?: ne| nedir| (?:var ?mi|yok ?mu))?(?: bunu yazmanin)?|(?:bunu )?(?:(?:cizmesi|cizmek|cizdirmek) icin )?ne yaz(?:ayim|maliyim|mam (?:laz[ij]m|gerekiyor))(?: cizmesi icin)?|is there a shortcut|what is the shortcut|what (?:do|should) i type)$/;
+export function readGreyZoneQuestion(value,sameGreyTurn=false){
+ const input=String(value??'').trim();
+ if(input.length>120)return null;
+ const raw=input.replace(/\b(EQH|EQL)[ \t]*\/[ \t]*(EQL|EQH)\b/i,'$1 $2');
+ if(!/^[\p{L}\p{M} \t]+[.?]?$/u.test(raw))return null;
  const text=key(raw).replace(/^(?:adam |peki )+/,'');
+ if(greyShortcutTR.test(text)||greyShortcutEN.test(text)||
+    (sameGreyTurn===true&&greyShortcutFollowup.test(text)))return 'shortcut';
  if(new RegExp('^'+greyName+' (?:nasil (?:ciziliyor|ciziyorsun|ciziyor|olusuyor|hesaplaniyor)|ne demek|nedir|mantigi ne)(?: su ?a[nm])?$').test(text)||
    /^(?:how are gr[ae]y zones drawn|what are gr[ae]y zones)$/.test(text))return 'method';
  if(new RegExp('^(?:grafikte )?'+greyName+' (?:niye |neden )?(?:yok|gorunmuyor|gozukmuyor|cizilmedi)$').test(text)||

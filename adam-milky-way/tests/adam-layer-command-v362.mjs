@@ -72,6 +72,9 @@ for(const q of ['Gri?','gri çiz?','gri/çiz','gri yap','ızgara rengini gri yap
 for(const q of ['gri açık mı?','Gri bölgeler aktif mi?','Is the grey zone layer on?'])
  assert.equal(readAdamLayerStatus(q),'liquidity',q);
 for(const [type,examples] of [
+ ['shortcut',['gri kısayolu ne?', 'griyi çizmek için ne yazmam lazım?', 'gri komutu ne', 'Gri bölgeyi nasıl açarım?',
+   'gri nasıl çizilir?', 'Gri bantları nasıl çizdiririm?', 'EQH/EQL kısayolu ne?', 'ADAM gri için ne yazayım?',
+   'How do I draw grey zones?', 'What is the grey zone shortcut?', 'What is the command for EQH/EQL?', 'Gray zones shortcut']],
  ['method',['griyi nasıl çiziyor şuam','Gri bölge nasıl oluşuyor?', 'Gri nedir?', 'How are gray zones drawn?']],
  ['visibility',['gri neden yok','Gri bölgeler neden görünmüyor?','gri alanlar gözükmüyor','Why are grey zones missing?']],
  ['detail',['gri detay','Gri bölgeleri oku','Gri kaç mum önce oluştu?','gri kaç kez test edildi?', 'hangi gri bölge yeni?',
@@ -84,4 +87,13 @@ for(const [type,examples] of [
  assert.equal(readGreyZoneQuestion(q),type,q);
  if(type)assert.equal(readAdamLayerCommand(q),null,q);
 }
-console.log('Grey-zone shorthand, Turkish and English help, colour/quote isolation passed.');
+for(const q of ['kısayolu yokmu bunu yazmanın','ne yazmam lazjm çizmesi için','ne yazmam lazım çizmesi için?',
+ 'Peki kısayolu var mı?', 'çizdirmek için ne yazmalıyım?', 'What should I type?', 'Is there a shortcut?']){
+ assert.equal(readGreyZoneQuestion(q),null,q);
+ assert.equal(readGreyZoneQuestion(q,true),'shortcut',q);
+ assert.equal(readAdamLayerCommand(q),null,q);
+}
+for(const q of ['gri kısayolu yoksa sil','“gri kısayolu”','kısayolu yok mu ve çiz','gri/kısayolu','gri renk komutu ne?',
+ 'Gri komutu\nne?', 'Griyi çizme','kısayol değil', 'How do I draw grey zones and add EMA?', 'how do i draw eqh/eqh?'])
+ assert.equal(readGreyZoneQuestion(q,true),null,q);
+console.log('Grey-zone shorthand, Turkish and English help, context and colour/quote isolation passed.');
