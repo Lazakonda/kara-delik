@@ -70,3 +70,30 @@ for(const [,body] of help){
   assert.match(body,/not a trade signal|işlem sinyali değildir/);
 }
 console.log('Public preview reachable from sign-in, clearly fictional, and isolated from workspace access.');
+
+// Check the two cuts of the same illustrative series against the shipped detector.
+// Ranges 1–6 are off-screen; bar 15 must not leak into the "before" chart.
+const {reactionZones}=await import('../src/reaction-zones.js');
+const tapes=[...page.matchAll(/<div class="tape" aria-hidden="true" data-closed="(\d+)">([\s\S]*?)<\/div>\s*<p class="chart-foot">/g)];
+assert.deepEqual(tapes.map(m=>Number(m[1])),[12,15]);
+let prefix;
+for(const [,cut,html] of tapes){
+  const bars=Array.from({length:6},(_,i)=>[(i+1)*60,103,104,102,103]);
+  for(const [,i,o,h,l,c] of html.matchAll(/--bar:(\d+);--o:([\d.]+);--h:([\d.]+);--l:([\d.]+);--c:([\d.]+)/g)){
+    assert.equal(+i,bars.length+1);
+    bars.push([+i*60,+o,+h,+l,+c]);
+  }
+  assert.equal(bars.length,+cut);
+  if(prefix)assert.deepEqual(bars.slice(0,prefix.length),prefix);
+  prefix=bars;
+  const [z]=reactionZones(bars,+cut,60,(+cut+1)*60).zones;
+  assert.deepEqual([z.lower,z.formed,z.bottom,z.mid,z.top],[true,11,100,100.5,101]);
+  assert.match(html,/class="zone"/);
+  const tips=[...html.matchAll(/class="tip" style="--bar:(\d+);--price:([\d.]+)"/g)].map(m=>[+m[1],+m[2]]);
+  assert.equal(z.arrow,+cut===12?null:14);
+  assert.deepEqual(tips,z.arrow===null?[]:[[z.arrow+1,z.tip]]);
+  if(+cut===15)assert.deepEqual(bars.at(-1).slice(1),[103,103.2,100.1,102]);
+}
+assert.match(page,/When does the blue arrow appear\?/);
+assert.match(page,/Mavi ok ne zaman çıkar\?/);
+console.log('Illustrative reaction: fixed band at 12 closes, dot and arrow only at close 15.');

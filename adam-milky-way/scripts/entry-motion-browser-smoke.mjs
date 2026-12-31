@@ -51,7 +51,17 @@ try{
     const gate=url+'/public/';
     await page.goto(gate);
     assert(await page.locator('#access-password').isVisible());
-    await page.getByRole('link',{name:'See an example analysis'}).click();
+    const preview=page.getByRole('link',{name:'See an example analysis'});
+    assert((await preview.boundingBox()).height>=44);
+    if(width<=390){
+      assert((await page.locator('#access-language').boundingBox()).height>=44);
+      await page.setViewportSize({width:844,height:390});
+      assert((await preview.boundingBox()).height>=44);
+      assert((await page.locator('#access-language').boundingBox()).height>=44);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.setViewportSize({width,height:760});
+    }
+    await preview.click();
     assert.equal(page.url(),gate+'preview.html');
     assert(await page.getByRole('heading',{name:'See what ADAM marks on a chart.'}).isVisible());
     assert(await page.getByText('Illustrative data · Not live market data',{exact:true}).isVisible());
@@ -63,7 +73,29 @@ try{
     assert(fontSizes.length>0&&fontSizes.every(size=>size>=12),width+'px: preview labels must render at 12 px or larger');
     assert(await page.getByText('Look at similar past setups',{exact:true}).isVisible());
     assert(await page.getByText('Draw liquidity zones',{exact:true}).isVisible());
+    const checkReaction=async tr=>{
+      const example=page.getByRole('region',{name:tr?'Mavi ok ne zaman çıkar?':'When does the blue arrow appear?'});
+      assert.equal(await example.locator('figure:visible').count(),2);
+      assert.equal(await example.locator('figcaption .'+(tr?'en':'tr')+'-only:visible').count(),0);
+      const [before,after]=await example.locator('.tape').evaluateAll(charts=>charts.map(chart=>{
+        const rect=sel=>chart.querySelector(sel)?.getBoundingClientRect();
+        const box=chart.getBoundingClientRect(),band=rect('.zone'),wick=rect('.retest'),tip=rect('.tip');
+        const offset=el=>el.left+el.width/2;
+        const formed=rect('[style^="--bar:12;"]');
+        return {
+          band:[band.x-box.x,band.y-box.y,band.width,band.height].map(Math.round),
+          aligned:Math.abs(offset(formed)-band.x)<1,
+          tip:!!tip,wick:!!wick,
+          marked:!!tip&&!!wick&&Math.abs(offset(tip)-offset(wick))<1&&
+            Math.abs(tip.y+tip.height/2-wick.bottom)<1&&wick.bottom>band.y&&
+            wick.bottom<band.bottom&&tip.y+28<=box.bottom
+        };
+      }));
+      assert.deepEqual(before.band,after.band);
+      assert(before.aligned&&after.aligned&&!before.tip&&!before.wick&&after.marked);
+    };
     const checkHelp=async tr=>{
+      await checkReaction(tr);
       const help=page.locator('.guide section:visible details');
       const summary=help.locator('summary');
       const commands=help.locator('code:visible');

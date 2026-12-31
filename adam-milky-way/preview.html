@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Example analysis | ADAM Milky Way</title>
-<link rel="icon" href="media/adam-tab.svg?v=100004" type="image/svg+xml">
+<link rel="icon" href="media/adam-tab.svg?v=100005" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#141517;color:#edf0f2;--line:#353a40;--muted:#bec6cd;--accent:#a0dfd3}
 *{box-sizing:border-box}
@@ -65,11 +65,35 @@ body:has(#turkce:target) :is(header,footer) .en-only{display:none}
 @media(max-width:47rem){.guide dl div{grid-template-columns:1fr}}
 footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 @media(max-width:47rem){.grid{grid-template-columns:minmax(0,1fr)}}
+/* The two illustrative charts use identical axes. Each price unit is 1.25rem. */
+.reaction-example{margin-top:1.75rem;border-top:1px solid var(--line);padding-top:1.25rem}
+.reaction-example .kicker{margin:0 0 .4rem}
+.reaction-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1rem}
+.reaction-pair figcaption{align-items:baseline}
+.reaction-pair figcaption strong span{color:#edf0f2;font-size:.94rem}
+.reaction-pair .chart-foot{font-size:.92rem;padding-top:.5rem}
+.tape{--unit:1.25rem;--formation:55%;position:relative;height:calc(8 * var(--unit));margin:.8rem 4rem 0 1rem;font-variant-numeric:tabular-nums}
+.tape .level{position:absolute;left:0;right:0;top:calc((106.5 - var(--price)) * var(--unit));border-top:1px solid #313941}
+.tape .level b{position:absolute;left:calc(100% + .6rem);top:-1px;transform:translateY(-50%);color:var(--muted);font-size:.82rem;font-weight:500}
+.tape .zone{position:absolute;left:var(--formation);right:0;top:calc(5.5 * var(--unit));height:var(--unit);background:#acb3bf38}
+.tape .zone::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #bbc0ca99}
+.tape i{position:absolute;left:calc((var(--bar) - 6.5) * 10%);transform:translateX(-50%)}
+.tape .bar{top:calc((106.5 - var(--h)) * var(--unit));height:calc((var(--h) - var(--l)) * var(--unit));width:2px;background:currentColor;color:#86d4c2}
+.tape .down{color:#f1a3a8}
+.tape .flat{color:#adb8c3}
+.tape .bar::after{content:"";position:absolute;left:50%;transform:translateX(-50%);width:clamp(9px,5.5cqi,20px);
+ top:calc((var(--h) - max(var(--o),var(--c))) * var(--unit));min-height:2px;background:currentColor;
+ height:calc((max(var(--o),var(--c)) - min(var(--o),var(--c))) * var(--unit))}
+.tape .tip{top:calc((106.5 - var(--price)) * var(--unit) - 3.5px);width:7px;height:7px;border-radius:50%;background:#bec5cf;box-shadow:0 0 0 1px #191c20}
+.tape .tip::after{content:"";position:absolute;width:16px;height:18px;top:10px;left:50%;transform:translateX(-50%);background:#569aff;
+ clip-path:polygon(50% 0,100% 45%,87% 58%,59% 30%,59% 100%,41% 100%,41% 30%,13% 58%,0 45%)}
+@media(max-width:47rem){.reaction-pair{grid-template-columns:1fr}}
+@media(forced-colors:active){.tape{forced-color-adjust:none;background:#191c20}.tape .level b{background:#191c20}}
 </style>
 </head>
 <body>
 <header>
-<span><img src="media/adam-tab.svg?v=100004" alt="">ADAM / Milky Way</span>
+<span><img src="media/adam-tab.svg?v=100005" alt="">ADAM / Milky Way</span>
 <nav class="en-only" aria-label="Preview navigation"><a href="./">Back to sign-in</a></nav>
 <nav class="tr-only" lang="tr" aria-label="Önizleme bağlantıları"><a href="./">Girişe dön</a></nav>
 </header>
@@ -136,6 +160,49 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <p class="tr-only" lang="tr">VAH ve VAL, değer alanının üst ve alt sınırları. Bu seviyeler alım satım sinyali değil.</p>
 </section>
 </div>
+<section class="reaction-example" aria-labelledby="reaction-title">
+<p class="kicker"><span class="en-only">EXAMPLE 2 / SIMULATED 1 MIN</span><span class="tr-only" lang="tr">ÖRNEK 2 / TEMSİLİ 1 DK</span></p>
+<h2 id="reaction-title"><span class="en-only">When does the blue arrow appear?</span><span class="tr-only" lang="tr">Mavi ok ne zaman çıkar?</span></h2>
+<div class="reaction-pair">
+<figure>
+<figcaption><strong><span class="en-only">Grey area forms</span><span class="tr-only" lang="tr">Gri alan oluşuyor</span></strong><span class="en-only">Candle 12</span><span class="tr-only" lang="tr">12. mum</span></figcaption>
+<div class="tape" aria-hidden="true" data-closed="12">
+<div class="level" style="--price:105"><b>105</b></div>
+<div class="level" style="--price:102"><b>102</b></div>
+<div class="level" style="--price:100.5"><b><span class="en-only">100.5</span><span class="tr-only" lang="tr">100,5</span></b></div>
+<div class="zone"></div>
+<i class="bar flat" style="--bar:7;--o:103;--h:104;--l:102;--c:103"></i>
+<i class="bar flat" style="--bar:8;--o:103;--h:104;--l:102;--c:103"></i>
+<i class="bar flat" style="--bar:9;--o:103;--h:104;--l:102;--c:103"></i>
+<i class="bar flat" style="--bar:10;--o:101;--h:102;--l:100;--c:101"></i>
+<i class="bar up" style="--bar:11;--o:102;--h:104;--l:101.5;--c:103"></i>
+<i class="bar up" style="--bar:12;--o:104;--h:106;--l:103;--c:105"></i>
+</div>
+<p class="chart-foot"><span class="en-only">Price moved away from the low. The grey area spans 100 to 101, with a midpoint of 100.5. No retest yet, so there’s no arrow.</span><span class="tr-only" lang="tr">Fiyat dipten uzaklaştı. Gri alan 100 ile 101 arasında, orta çizgi 100,5’te. Fiyat henüz geri dönmediği için ok yok.</span></p>
+</figure>
+<figure>
+<figcaption><strong><span class="en-only">Reaction confirmed</span><span class="tr-only" lang="tr">Tepki teyit edildi</span></strong><span class="en-only">Candle 15</span><span class="tr-only" lang="tr">15. mum</span></figcaption>
+<div class="tape" aria-hidden="true" data-closed="15">
+<div class="level" style="--price:105"><b>105</b></div>
+<div class="level" style="--price:102"><b>102</b></div>
+<div class="level" style="--price:100.5"><b><span class="en-only">100.5</span><span class="tr-only" lang="tr">100,5</span></b></div>
+<div class="zone"></div>
+<i class="bar flat" style="--bar:7;--o:103;--h:104;--l:102;--c:103"></i>
+<i class="bar flat" style="--bar:8;--o:103;--h:104;--l:102;--c:103"></i>
+<i class="bar flat" style="--bar:9;--o:103;--h:104;--l:102;--c:103"></i>
+<i class="bar flat" style="--bar:10;--o:101;--h:102;--l:100;--c:101"></i>
+<i class="bar up" style="--bar:11;--o:102;--h:104;--l:101.5;--c:103"></i>
+<i class="bar up" style="--bar:12;--o:104;--h:106;--l:103;--c:105"></i>
+<i class="bar flat" style="--bar:13;--o:105;--h:106;--l:104;--c:105"></i>
+<i class="bar down" style="--bar:14;--o:104;--h:105;--l:102;--c:103"></i>
+<i class="bar down retest" style="--bar:15;--o:103;--h:103.2;--l:100.1;--c:102"></i>
+<i class="tip" style="--bar:15;--price:100.1"></i>
+</div>
+<p class="chart-foot"><span class="en-only">The wick reached 100.1 (grey dot). The candle closed at 102, above the same midpoint. Only then did the blue arrow appear.</span><span class="tr-only" lang="tr">Fitil 100,1’e indi (gri nokta). Mum aynı orta çizginin üzerinde, 102’de kapandı. Mavi ok ancak bu kapanıştan sonra belirdi.</span></p>
+</figure>
+</div>
+<p class="intro" style="margin-top:.7rem;max-width:none"><span class="en-only">The arrow marks a past reaction, not a trade signal.</span><span class="tr-only" lang="tr">Ok geçmişteki tepkiyi gösterir, işlem sinyali değildir.</span></p>
+</section>
 <div class="guide">
 <section class="en-only" aria-labelledby="start-en">
 <h2 id="start-en">Try these in ADAM chat</h2>
