@@ -22,7 +22,7 @@ function indicatorId(name){
 // EQH and EQL are a single native layer, not two independent filters.
 // Accept complete affirmative requests only; do not normalize away quotes,
 // negation, a second action, or an ambiguous question.
-const greyName='(?:gri(?:yi|ler(?:i)?| (?:bolge(?:yi|ler(?:i(?:ni)?)?)?|alan(?:i|lar(?:i(?:ni)?)?)?|bant(?:lar(?:i(?:ni)?)?)?|bandi))?|grey zones?|gray zones?)';
+const greyName='(?:snipe(?: bolgesi| zone)?|gri(?:yi|ler(?:i)?| (?:bolge(?:yi|ler(?:i(?:ni)?)?)?|alan(?:i|lar(?:i(?:ni)?)?)?|bant(?:lar(?:i(?:ni)?)?)?|bandi))?|grey zones?|gray zones?)';
 const liquidityName='(?:'+greyName+'|eqh (?:ve |and )?eql|eql (?:ve |and )?eqh|likidite(?: bolgeleri(?:ni)?)?|esit (?:dip ve tepe|tepe ve dip)(?:leri(?:ni)?|ler)|liquidity(?: zones)?|equal (?:highs and lows|lows and highs))';
 const isLiquidityName=name=>new RegExp('^'+liquidityName+'$').test(name);
 // Shortcut questions only describe the existing layer; they never toggle it.
@@ -46,10 +46,10 @@ export function readGreyZoneQuestion(value,sameGreyTurn=false){
     (sameGreyTurn===true&&greyShortcutFollowup.test(text)))return 'shortcut';
  if(new RegExp('^'+greyName+' (?:nasil (?:ciziliyor|ciziyorsun|ciziyor|olusuyor|hesaplaniyor)|ne demek|nedir|mantigi ne)(?: su ?a[nm])?$').test(text)||
    /^(?:how are gr[ae]y zones drawn|what are gr[ae]y zones)$/.test(text))return 'method';
- if(new RegExp('^(?:grafikte )?'+greyName+' (?:niye |neden )?(?:yok|gorunmuyor|gozukmuyor|cizilmedi)$').test(text)||
+ if(new RegExp('^(?:grafikte )?(?:eqh eql|eql eqh|likidite|'+greyName+') (?:niye |neden )?(?:yok|gorunmuyor|gozukmuyor|cizilmedi)$').test(text)||
     /^(?:why are gr[ae]y zones (?:missing|not visible)|where are the gr[ae]y zones)$/.test(text))return 'visibility';
  // Specific read-only follow-ups, never infer changes from colour words.
- const zone='(?:'+greyName+'|griye|gri (?:bolgeye|banda|alana))';
+ const zone='(?:eqh eql|eql eqh|likidite|'+greyName+'|griye|gri (?:bolgeye|banda|alana))';
  if(new RegExp('^(?:grafikteki |grafikte )?'+zone+' (?:detay(?:i|lar|lari|larini goster)?|bilgi|oku|anlat|kac (?:mum|bar) (?:once (?:olustu|teyit edildi)|oldu)|kac (?:mumluk|barlik)|ne zaman (?:olustu|teyit edildi)|kac (?:kez|kere|defa) (?:test edildi|denendi|dokundu|degdi)|test sayisi|yasi(?: ne)?)$').test(text)||
    /^(?:hangi gri (?:bolge|bant|alan) (?:yeni|en yeni|daha yeni)|en yeni gri (?:bolge|bant|alan) hangisi)$/.test(text)||
    /^(?:(?:show |read )?(?:the )?gr[ae]y zone (?:details|age|retests)|read (?:the )?gr[ae]y zones|how old (?:is (?:the )?gr[ae]y zone|are (?:the )?gr[ae]y zones)|which gr[ae]y zone is (?:the )?newest|how many times was (?:the )?gr[ae]y zone (?:tested|retested))$/.test(text))return 'detail';
@@ -62,19 +62,21 @@ export function readLiquidityLayerCommand(value){
  if(raw.includes('/')&&new RegExp('(?:^| )'+greyName+'(?: |$)').test(text))return null;
  // Standalone shorthand proposes the same scoped change. It never
  // toggles an active layer or treats a colour setting as a command.
- if(/^[\p{L}\p{M} \t]+[.!]?$/u.test(raw)&&/^(?:gri|gri bolge|gri bolgeler|gr[ae]y zones)$/.test(text))
-   return {id:'liquidity',enabled:true};
+ if(/^[\p{L}\p{M} \t]+[.!]?$/u.test(raw)&&/^(?:gri|snipe|gri alan|gri alanlar|gri bolge|gri bolgeler|gr[ae]y zones)$/.test(text))
+   return {id:'reaction',enabled:true};
  const tr=new RegExp('^(?:grafikte |grafige |ekrana )?'+liquidityName+' (?:grafikte |grafige |ekrana )?(ciz|goster|ekle|isaretle|yansit|ac|cizer misin|gosterir misin|ekler misin|kapat|gizle|kaldir)$').exec(text);
  const en=new RegExp('^(draw|show|add|turn on|hide|remove|turn off) (?:the )?'+liquidityName+'(?: layer)?(?: on the chart)?$').exec(text);
  const action=(tr??en)?.[1];
  if(!action||raw.endsWith('?')&&!action.endsWith(' misin'))return null;
- return {id:'liquidity',enabled:!['kapat','gizle','kaldir','hide','remove','turn off'].includes(action)};
+ const id=new RegExp('(?:^| )'+greyName+'(?: |$)').test(text)?'reaction':'liquidity';
+ return {id,enabled:!['kapat','gizle','kaldir','hide','remove','turn off'].includes(action)};
 }
 export function readAdamLayerStatus(value){
  const text=key(value).replace(/\bsma (20|50)\b/g,'sma$1').replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
  const tr=/^(?:grafikte )?(.+?)(?: gostergesi| indikatoru)? (?:acik|kapali|aktif) mi$/.exec(text);
  const en=/^is (?:the )?(.+?)(?: indicator| layer)? (?:on|off|enabled|active)$/.exec(text);
  const name=(tr??en)?.[1];
+ if(name&&new RegExp('^'+greyName+'$').test(name))return 'reaction';
  return name?(isLiquidityName(name)?'liquidity':indicatorId(name)??null):null;
 }
 export function isAdamLayerStatusFollowup(value){
@@ -163,6 +165,6 @@ export function readLayerState(button){
 }
 export function canApplyAdamLayer(plan,current){
  if(!plan||!current||typeof plan.before!=='boolean'||typeof plan.enabled!=='boolean'||plan.before===plan.enabled||
-   !Object.hasOwn(adamCatalogIndicatorAliases,plan.id))return false;
+   (plan.id!=='reaction'&&!Object.hasOwn(adamCatalogIndicatorAliases,plan.id)))return false;
  return current.ready===true&&!current.spotlight&&current.scope===plan.scope&&current.before===plan.before&&current.actual===plan.before;
 }

@@ -1,4 +1,4 @@
-import {readAdamLayerCommand} from './adam-layer-command.js?v=99987';
+import {readAdamLayerCommand} from './adam-layer-command.js?v=99992';
 
 const normalize = input => {
   const raw=String(input??'').trim();
@@ -49,7 +49,7 @@ export function readIndicatorDialogue(input,context=false){
       .replace(/ (?:grafikte |grafige |ekrana )?(?:goster|ekle|yansit|ciz|cizsin|ver|ac|bakalim)$/,'');
     if(context&&/^(?:rsi|atr)(?: ?\d{1,3})?$/.test(name))return {kind:'read-only',name:name.toUpperCase()};
     const layer=readAdamLayerCommand(name+' aç');
-    if(layer&&layer.id!=='levels')return {kind:'select',id:layer.id};
+    if(layer&&layer.id!=='levels'&&layer.id!=='reaction')return {kind:'select',id:layer.id};
     const average=/^(ema|sma|bb|bollinger) ?(\d{1,3})(?: ve (\d{1,3}))?$/.exec(name);
     if(average){
       const periods=[Number(average[2]),...(average[3]?[Number(average[3])]:[])].sort((a,b)=>a-b);

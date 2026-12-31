@@ -82,6 +82,6 @@ for(const raw of ['gri','FX çiz','FVG aç','SMA 20’yi çiz','EMA 20 çizer mi
 assert.equal(readAdamSavedDrawingIntent('Çizimlerimi “ICT çizgi” adıyla kaydet.',normalizeAdam).name,'ICT çizgi');
 assert.equal(readAdamSavedDrawingIntent('“ICT çizgi” setinde hangi çizimler var?',normalizeAdam).kind,'inspect');
 assert.equal(readIndicatorDialogue('Bollinger 20’yi grafikte göster').kind,'select');
-assert.deepEqual(readLiquidityLayerCommand('gri'),{id:'liquidity',enabled:true});
+assert.deepEqual(readLiquidityLayerCommand('gri'),{id:'reaction',enabled:true});
 assert(isAdamClearChart('temizle grafiği'));assert(isAdamAmbiguousClearChart('temizle grafiği?'));
 console.log('Quoted chart text: 1280 submit/draft checks; normal commands, Turkish suffixes and named drawings remain routed.');

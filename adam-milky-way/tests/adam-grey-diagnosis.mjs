@@ -21,7 +21,7 @@ const reply=new Function('liquidityZoneMarks','liquidityZones','phrase','timeLab
 const data=Array.from({length:32},(_,i)=>[(i+1)*300,92,94,90,92]);
 const label=t=>new Date(t*1000).toISOString()+' UTC';
 for(const tr of [true,false])for(const detail of [true,false]){
-  const q=detail?(tr?'gri detay':'grey zone details'):(tr?'gri neden yok?':'why are grey zones missing?');
+  const q=detail?(tr?'EQH/EQL detay':'EQL/EQH detay'):(tr?'EQH/EQL neden yok?':'EQL/EQH neden yok?');
   const phrase=(en,tu)=>tr?tu:en;
   const ask=(rows,end=rows.length,status='on',owner=1)=>{
     const question={greyHelp:readGreyZoneQuestion(q),greyOwner:owner};
