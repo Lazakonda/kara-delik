@@ -16,6 +16,9 @@ import {pinAdamFvgFollowup,recheckAdamFvgFollowup,formatAdamFvgFirstTouch} from 
 import {fvgEvidenceLabels} from '/src/adam-fvg-evidence.js';
 import {currentPinnedFvgRow,pinFvgRow} from '/src/adam-fvg-selection.js';
 import {verifiedFvgInventory} from '/src/adam-fvg-inventory.js';
+import {verifiedAdamBreakInventory,readAdamBreakInventory,isAdamMultiBreakInventory,formatAdamBreakInventory} from '/src/adam-break-inventory.js';
+import {readAdamBreakRow,readAdamBreakExplanation,pinAdamBreakRow,currentPinnedAdamBreak,recheckAdamFocusedBreak,formatAdamBreakExplanation} from '/src/adam-break-selection.js';
+import {describeBreakEvidence} from '/src/adam-break-evidence.js';
 const byId=id=>document.getElementById(id),chart=byId('chart'),phrase=(en,tr)=>location.search==='?tr'?tr:en;
 const view='bars',state='ready',source='biquote',chartBroker='fixture',loadedInterval=1,replayEnd=null;
 let chartOffset=0,chartRightSlots=5,hovered=null,keyboardCandle=null,chartFrame=null,chartQuestion=null,tab=1;
@@ -27,12 +30,18 @@ const timeLabel=String,priceText=String,chartWindow=()=>24,updateNavigation=()=>
 const chartReadingDock=mountChartReadingDock({chart:byId('panel'),launcherAnchor:byId('anchor'),
  form:byId('question-form'),answer:byId('answer'),phrase,getContext:()=>currentSymbol()[0]});
 ${take('const maximumOffset = ()','const setupMode =')}
-${take('function currentFvgList(request) {','function focusedBreakProofScope(')}
-${take('function focusAdamFvgCandle(', 'function adamStatisticScope(')}
+const chartReadinessEvidence=({last})=>({lastClosed:last+60,kind:'latest'});
+${take('function visibleCandleEnd() {','\n')}
+${take('function currentAdamBreakInventory(', 'function adamStatisticScope(')}
+${take('function hasAdamBreakReference(){','function getAdamDraftIntent(')}
+function ask(input){
+ ${take('  const breakExplanation=chartReadingDock?.isOpen()?readAdamBreakExplanation(input,','  const alertDraft=chartReadingDock?.isOpen()?readScopedAdamAlertDraft(')}
+ throw Error('Missed command: '+input);
+}
 function renderChartAnswer(){
  const present=text=>{byId('answer').textContent=text;};
  ${take('  if(chartQuestion.fvgFocus){','  if(chartQuestion.imageMarket){')}
- ${take('  if(chartQuestion.fvgFollowup){','  if(chartQuestion.fvgInventory){')}
+ ${take('  if(chartQuestion.breakFocus){','  if(chartQuestion.fvgInventory){')}
 }
 function draw(){
  const data=bars;
@@ -49,6 +58,13 @@ window.testFocus={
     {fvgFollowup:{kind,pin}};
   renderChartAnswer();
  },
+ setupBreak(down){
+  chartRightSlots=5;keyboardCandle=null;chartQuestion=null;
+  bars.splice(0,3,...(down?[[60,20,21,18,20],[120,20,21,19,19],[180,19,20,16,17]]:
+    [[60,10,12,9,10],[120,10,11,9,11],[180,11,14,10,13]]));
+  analysis.marks=[['breaks',down?18:12,down?'CHoCH ↓':'BOS ↑',0,null,2]];draw();
+ },
+ ask(input){ask(input);return byId('answer').textContent;},
  switchTab(){tab++;},
  read(){return [keyboardCandle,chartFrame.first,chartRightSlots,document.activeElement.id,chartReadingDock.isOpen()];}
 };
@@ -84,7 +100,26 @@ try{
    if(kind==='stale')assert.deepEqual(result.slice(0,3),[null,5,5]);
    else assert.deepEqual(result,[(at+1)*60,at,at,'chart',!mobile]);
   }
+  const reopen=async()=>{
+   if(await page.locator('#chart-reading-dock').isHidden())await page.locator('.chart-reading-launch').click();
+  };
+  const ask=message=>page.evaluate(text=>window.testFocus.ask(text),message);
+  const tr=lang==='tr',confirm=tr?'Bu kırılım teyitli mi?':'Was this break confirmed?';
+  for(const label of ['BOS','CHoCH']){
+   await reopen();
+   await page.evaluate(down=>window.testFocus.setupBreak(down),label==='CHoCH');
+   assert((await ask(tr?'Son 3 kırılımı listele':'List last 3 breaks')).includes(label));
+   assert((await ask(tr?'1. '+label+' mumuna git':'Focus '+label+' 1')).includes(label));
+   const button=page.getByRole('button',{name:tr?'Kırılım mumuna git':'Focus break candle',exact:true});
+   if(mobile)await button.tap();else await button.press('Enter');
+   assert.deepEqual(await page.evaluate(()=>window.testFocus.read()),[180,2,2,'chart',!mobile]);
+   await reopen();
+   assert.match(await ask(confirm),tr?/mum kapanışıyla teyit edildi/:/Confirmed by a candle close/);
+   await page.evaluate(()=>window.testFocus.switchTab());
+   assert.match(await ask(confirm),tr?/teyit kapanışını doğrulayamadım/:/cannot verify a confirming close/);
+  }
+  assert.deepEqual(errors,[]);
   await page.close();
-  console.log(width+'px '+lang+': FVG contact, formation, list and changed-tab refusal in chart dock.');
+  console.log(width+'px '+lang+': FVG contact, formation, BOS/CHoCH focus, confirmation and changed-tab refusal.');
  }
 }finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

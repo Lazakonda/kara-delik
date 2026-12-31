@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100018";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100019";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -257,23 +257,26 @@ const spider = byId('spider');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const markets = [
   { name: 'Crypto', tr: 'Kripto', position: [65, 28], symbols: [
-    ['BTC/USD', 'XBTUSD', 'KRAKEN:BTCUSD', undefined, ['Bitcoin','XBT','XBTUSD']],
-    ['ETH/USD', 'ETHUSD', 'KRAKEN:ETHUSD', undefined, ['Ethereum']],
-    ['SOL/USD', 'SOLUSD', 'KRAKEN:SOLUSD', undefined, ['Solana']],
+    ['BTC/USD', 'XBTUSD', 'KRAKEN:BTCUSD', undefined, sharedMarketLabel('Bitcoin','XBT','XBTUSD')],
+    ['ETH/USD', 'ETHUSD', 'KRAKEN:ETHUSD', undefined, sharedMarketLabel('Ethereum')],
+    ['SOL/USD', 'SOLUSD', 'KRAKEN:SOLUSD', undefined, sharedMarketLabel('Solana')],
   ] },
   { name: 'Forex', tr: 'Döviz', position: [84, 43], symbols: forexSymbols },
   { name: 'Metals', tr: 'Metaller', position: [74, 63], symbols: metalSymbols },
   { name: 'Indices', tr: 'Endeksler', position: [87, 73], symbols: [
-    ['S&P 500 CFD', '', 'SP:SPX', 'US500', ['S&P 500','SP500']],
-    ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC', ['NASDAQ 100','Nasdaq100']],
+    ['S&P 500 CFD', '', 'SP:SPX', 'US500', sharedMarketLabel('S&P 500','SP500')],
+    ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC', sharedMarketLabel('NASDAQ 100','Nasdaq100')],
   ] },
   { name: 'Stocks', tr: 'Hisseler', position: [57, 73], symbols: [
-    ['AAPL', '', 'NASDAQ:AAPL', undefined, ['Apple']],
-    ['NVDA', '', 'NASDAQ:NVDA', undefined, ['NVIDIA']],
-    ['MSFT', '', 'NASDAQ:MSFT', undefined, ['Microsoft']],
+    ['AAPL', '', 'NASDAQ:AAPL', undefined, sharedMarketLabel('Apple')],
+    ['NVDA', '', 'NASDAQ:NVDA', undefined, sharedMarketLabel('NVIDIA')],
+    ['MSFT', '', 'NASDAQ:MSFT', undefined, sharedMarketLabel('Microsoft')],
   ] },
   { name: 'Energy', tr: 'Enerji', position: [54, 49], filter: 'energy', symbols: energySymbols },
 ];
+// Catalog aliases reserve positions 0/1 for the English/Turkish display names.
+// The other names are for search, never a fallback for labels or tooltips.
+function sharedMarketLabel(name,...alternatives){return [name,name,...alternatives];}
 const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], breaks: ['BOS / CHoCH', 'BOS / CHoCH'], liquidity: ['Liquidity (EQH/EQL)', 'Likidite (EQH/EQL)'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
 const colors = { fib: '#b698eb', fvg: '#caa4ff', ob: '#ffb578', structure: '#e8dbf8', breaks: '#95d5ff', liquidity: '#f2ca8e', levels: '#77e5bf' };
 layerNames.smt = ['SMT', 'SMT'];
@@ -8587,8 +8590,9 @@ function currentAdamComparisonReport(){
 function currentAdamBreakInventory(request){
   const end=visibleCandleEnd(),interval=String(loadedInterval),symbol=currentSymbol()[0];
   const display=chartReadinessEvidence({last:bars[end-1]?.[0],minutes:Number(interval),showSource:true});
-  const scope=JSON.stringify([symbol,interval,source,view,state,replayEnd,chartOffset,display.kind]);
-  const result=view==='bars'&&state==='ready'&&analysis&&['Kraken','biquote'].includes(source)&&display.lastClosed!==null?
+  const scope=JSON.stringify([symbol,interval,source,view,state,replayEnd,chartOffset,display.kind,adamFxActiveTab(),chartBroker]);
+  const result=view==='bars'&&state==='ready'&&analysis&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&
+    ['Kraken','biquote'].includes(source)&&display.lastClosed!==null?
     verifiedAdamBreakInventory(analysis.marks,bars,{end,cadence:Number(interval)*60,now:Date.now()/1000,request}):null;
   return {request,scope,symbol,interval,source,replay:replayEnd!==null,headline:display.headline,result};
 }
@@ -8621,8 +8625,8 @@ function focusedBreakProofScope(openAt){
   const end=visibleCandleEnd(),last=bars[end-1]?.[0],interval=String(loadedInterval);
   const display=chartReadinessEvidence({last,minutes:Number(interval),showSource:true});
   return view==='bars'&&state==='ready'&&['Kraken','biquote'].includes(source)&&display.lastClosed!==null&&
-    Number.isSafeInteger(openAt)?
-    JSON.stringify([currentSymbol()[0],interval,source,display.kind,replayEnd,chartOffset,last,openAt]):null;
+    Number.isSafeInteger(openAt)&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open?
+    JSON.stringify([currentSymbol()[0],interval,source,display.kind,replayEnd,chartOffset,last,openAt,adamFxActiveTab(),chartBroker]):null;
 }
 function currentFocusedBreakProof(proof){
   if(!proof)return null;
@@ -8641,17 +8645,8 @@ function focusAdamBreakCandle(expected){
   const cadence=Number(loadedInterval)*60;
   const at=item?bars.findIndex((bar,index)=>index<end&&bar?.[0]+cadence===item.closedAt):-1;
   if(at<0){chartQuestion={breakFocus:'changed'};renderChartAnswer();return;}
-  const length=replayEnd??bars.length;
-  chartOffset=Math.max(0,Math.min(maximumOffset(),length-at-1-Math.floor(chartWindow()/2)));
-  hovered=null;keyboardCandle=bars[at][0];
-  chartQuestion={breakFocus:'focused'};
-  chartReadingDock.showChart();draw();
-  if(document.activeElement!==chart||keyboardCandle!==bars[at][0])chartQuestion={breakFocus:'unavailable'};
-  else{
-    const openAt=bars[at][0],scope=focusedBreakProofScope(openAt);
-    if(scope)chartQuestion.focusedBreakProof={scope,openAt,key:expected.pin.key};
-  }
-  renderChartAnswer();
+  const data=revealed();
+  revealAdamEvidenceCandle(data,at,data.length-at-1-Math.floor(chartWindow()/2),'focused',expected.pin);
 }
 function focusAdamFvgCandle(expected){
   if(chartQuestion?.fvgPick!==expected||!chartReadingDock?.isOpen())return;
@@ -8661,7 +8656,7 @@ function focusAdamFvgCandle(expected){
   if(at<0){
     chartQuestion={fvgFocus:'changed'};renderChartAnswer();return;
   }
-  revealAdamFvgCandle(visible,at,visible.length-at-1-Math.floor(chartWindow()/2),'focused');
+  revealAdamEvidenceCandle(visible,at,visible.length-at-1-Math.floor(chartWindow()/2),'focused');
 }
 function pinAdamListedFvgContact(list,index){
   if(!list?.request||list.owner!==chartTabOwner()||list.broker!==chartBroker||pairWorkspace?.isOpen())return null;
@@ -8690,9 +8685,10 @@ function focusAdamFvgFollowup(q,expectedContact=null){
   const openAt=expectedContact?(contact?.key===expectedContact.key?contact.at:null):q.pin.third;
   const at=evidence&&openAt!==null?data.findIndex(bar=>bar?.[0]===openAt):-1;
   if(at<0){q.focusInvalidated=true;renderChartAnswer();return;}
-  revealAdamFvgCandle(data,at,data.length-chartWindow()-at,expectedContact?'contact':'focused');
+  revealAdamEvidenceCandle(data,at,data.length-chartWindow()-at,expectedContact?'contact':'focused');
 }
-function revealAdamFvgCandle(data,at,offset,kind){
+function revealAdamEvidenceCandle(data,at,offset,kind,breakPin=null){
+  const focus=breakPin?'breakFocus':'fvgFocus';
   const owner=chartTabOwner(),tab=adamFxActiveTab(),broker=chartBroker,series=bars;
   const question=chartQuestion,openAt=data[at][0],capacity=chartWindow();
   const sameChart=()=>owner===chartTabOwner()&&tab===adamFxActiveTab()&&broker===chartBroker&&
@@ -8700,7 +8696,7 @@ function revealAdamFvgCandle(data,at,offset,kind){
   // Focusing the canvas can synchronously close the mobile reader or change the active chart.
   if(!chartReadingDock.showChart({protectDraft:true})||question!==chartQuestion||!sameChart())return;
   if(document.activeElement!==chart||chartWindow()!==capacity||bars[at]?.[0]!==openAt){
-    chartQuestion={fvgFocus:'unavailable'};renderChartAnswer();return;
+    chartQuestion={[focus]:'unavailable'};renderChartAnswer();return;
   }
   const old={offset:chartOffset,slots:chartRightSlots,hovered,keyboardCandle};
   chartOffset=Math.min(maximumOffset(),Math.max(0,offset));
@@ -8711,19 +8707,22 @@ function revealAdamFvgCandle(data,at,offset,kind){
   }
   const moved=chartOffset!==old.offset||chartRightSlots!==old.slots;
   hovered=null;keyboardCandle=openAt;
-  const result={fvgFocus:kind},previousFrame=chartFrame;
+  const result={[focus]:kind},previousFrame=chartFrame;
   chartQuestion=result;
   if(moved)updateNavigation();
   draw();
   if(!sameChart()||chartQuestion!==result)return;
   const index=at-chartFrame?.first;
+  // Only attach a follow-up to the original, uniquely verified break in the new window.
+  const proof=breakPin?{scope:focusedBreakProofScope(openAt),openAt,key:breakPin.key}:null;
   if(document.activeElement!==chart||keyboardCandle!==openAt||previousFrame===chartFrame||
-     !(index>=0&&index<chartFrame.closedCount&&chartFrame.times?.[index]===openAt)){
+     !(index>=0&&index<chartFrame.closedCount&&chartFrame.times?.[index]===openAt)||
+     (proof&&!currentFocusedBreakProof(proof))){
     chartOffset=old.offset;chartRightSlots=old.slots;hovered=old.hovered;keyboardCandle=old.keyboardCandle;
-    chartQuestion={fvgFocus:'unavailable'};
+    chartQuestion={[focus]:'unavailable'};
     if(moved)updateNavigation();
     draw();
-  }
+  }else if(proof)result.focusedBreakProof=proof;
   renderChartAnswer();
 }
 function adamStatisticScope(){

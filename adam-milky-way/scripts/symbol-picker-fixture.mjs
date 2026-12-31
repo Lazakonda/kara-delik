@@ -102,6 +102,7 @@ export async function checkPicker(browser,origin){
     await search.fill(query);
     assert.equal(await rows.count(),1,query);
     assert.equal(await rows.first().getAttribute('data-market-search-symbol'),name,query);
+    assert.equal(await rows.first().getAttribute('title'),query==='Nasdaq 100'?'NASDAQ 100':query);
     assert(await rows.first().evaluate(hit),query);
     await search.press('Enter');expected.push(name);
     assert.deepEqual(await page.evaluate(()=>window.picks),expected);

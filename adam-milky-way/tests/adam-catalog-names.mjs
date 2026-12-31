@@ -54,3 +54,26 @@ assert.equal(lookup('US500').direct.name,'S&P 500 CFD');
 assert.equal(instruments.length,167);
 for(const item of instruments)assert.equal(lookup(item.name).direct,item,item.name);
 console.log('Picker and explicit chart commands agree: 14 names, 42 commands and 167 canonical rows; ambiguous and unsupported targets kept separate.');
+
+// Names shown on the chart and in watch cards use the first two slots;
+// lookup-only spellings (such as XBT) must never become localized labels.
+const expected=new Map([['BTC/USD','Bitcoin'],['ETH/USD','Ethereum'],['SOL/USD','Solana'],
+ ['NASDAQ 100 CFD','NASDAQ 100'],['S&P 500 CFD','S&P 500'],['AAPL','Apple'],['NVDA','NVIDIA'],['MSFT','Microsoft']]);
+for(const language of [0,1]){
+ const field={replaceChildren(...options){this.list=options;}};
+ const context={markets,language,symbolIndex:0,byId:()=>field,Option:function(text){this.text=text;}};
+ const fill=runInNewContext(take('function fillSymbols() {','function selectInstrument(')+'fillSymbols',context);
+ let total=0;
+ for(const [groupIndex,group] of markets.entries()){
+  context.groupIndex=groupIndex;fill();
+  for(const [i,{text}] of field.list.entries()){
+   const name=group.symbols[i][0],alias=lookup(name).direct.aliases;
+   assert(!text.includes('undefined'),text);
+   if(alias.length)assert(alias[language]?.trim(),name);
+   if(expected.has(name))assert.equal(text,name+' · '+expected.get(name));
+   total++;
+  }
+ }
+ assert.equal(total,167);
+}
+console.log('Symbol selector and localized watch labels: all 167 rows in English and Turkish.');

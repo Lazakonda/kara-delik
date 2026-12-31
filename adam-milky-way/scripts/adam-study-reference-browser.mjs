@@ -22,7 +22,7 @@ let mark=drawing,chartQuestion,drawn=[],proof=true,paired=false;
 const chartReadinessEvidence=({last})=>({lastClosed:last?last+300:null,kind:'latest'});
 const currentAdamBreakInventory=()=>null;
 const hasAdamBreakReference=()=>Boolean(chartQuestion?.focusedBreakProof??chartQuestion?.breakExplanation?.focused);
-const revealed=()=>bars,currentSymbol=()=>[name],visibleCandleEnd=()=>bars.length-chartOffset;
+const adamFxActiveTab=()=>1,revealed=()=>bars,currentSymbol=()=>[name],visibleCandleEnd=()=>bars.length-chartOffset;
 const pairWorkspace={isOpen:()=>paired},chartReadingDock={isOpen:()=>true,showResearchAction(){}};
 const describeFvgEvidence=(...args)=>proof?actualFvg(...args):null,describeBreakEvidence=(...args)=>proof?actualBreak(...args):null;
 const activeAdamStudyMark=()=>mark;
