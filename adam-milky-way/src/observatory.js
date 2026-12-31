@@ -174,7 +174,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99994";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99995";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -4852,6 +4852,8 @@ function runAdamWorkspace(action){
       phrase('That interval is outside the loaded candle window.','Bu aralık yüklü mumların dışında.'));
     const gapMarks=gapsOnly&&selected.length>=2?chartDiscontinuities(selected,scope.interval):null;
     const lastGap=gapMarks?.at(-1);
+    const [openLabel,highLabel,lowLabel,closeLabel]=summary&&count?
+      candlePriceLabels([firstRow[1],high,low,lastRow[4]],value=>priceText(value,scope.symbol),phrase('en-US','tr-TR')):[];
     return [
       scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+label,
       anchored?(replay?phrase('Anchor: opening of the latest revealed closed candle in replay.',
@@ -4860,11 +4862,11 @@ function runAdamWorkspace(action){
           'Başlangıç noktası: şu anki saat değil, yüklü son kapanmış mumun açılışı.')):null,
       scopeLabel+': '+count+'.',
       summary?(count?[
-        phrase('First recorded open: ','İlk kayıt açılışı: ')+priceText(firstRow[1],scope.symbol)+' ('+timeLabel(firstRow[0])+')'+' · '+
-          phrase('Last recorded close: ','Son kayıt kapanışı: ')+priceText(lastRow[4],scope.symbol)+' ('+
+        phrase('First recorded open: ','İlk kayıt açılışı: ')+openLabel+' ('+timeLabel(firstRow[0])+')'+' · '+
+          phrase('Last recorded close: ','Son kayıt kapanışı: ')+closeLabel+' ('+
             phrase('candle open: ','mum açılışı: ')+timeLabel(lastRow[0])+').',
-        phrase('Highest recorded: ','En yüksek: ')+priceText(high,scope.symbol)+' · '+
-          phrase('Lowest recorded: ','En düşük: ')+priceText(low,scope.symbol)+'.'
+        phrase('Highest recorded: ','En yüksek: ')+highLabel+' · '+
+          phrase('Lowest recorded: ','En düşük: ')+lowLabel+'.'
       ].join('\n'):phrase('There are no closed records in this interval to summarize.',
         'Bu aralıkta fiyat özeti çıkarılacak kapanmış kayıt yok.')):null,
       start<first||end>last?phrase('Only part of the requested interval is covered by this local window.',
@@ -5129,7 +5131,8 @@ function runAdamWorkspace(action){
       rows.length<count?phrase('Requested: ','İstenen: ')+count+phrase('; only the available rows are listed.',
         '; yalnızca mevcut kayıtlar listelendi.'):null,
       phrase('UTC opening · Open / High / Low / Close','UTC açılış · Açılış / En yüksek / En düşük / Kapanış'),
-      ...rows.map(([time,...values])=>timeLabel(time)+' · '+values.slice(0,4).map(value=>priceText(value,scope.symbol)).join(' / '))
+      ...rows.map(([time,...values])=>timeLabel(time)+' · '+
+        candlePriceLabels(values.slice(0,4),value=>priceText(value,scope.symbol),phrase('en-US','tr-TR')).join(' / '))
     ].filter(Boolean).join('\n');
   }
   if(id==='closed-candle-utc-diagnosis'){
@@ -5192,12 +5195,13 @@ function runAdamWorkspace(action){
       return phrase('No loaded closed candle opens at that exact UTC time. I did not use a nearby candle.',
         'Bu UTC saatinde açılan yüklü ve kapanmış bir mum yok. Yakındaki mumu kullanmadım.');
     }
-    const [,open,high,low,close]=found.row;
+    const [open,high,low,close]=candlePriceLabels(found.row.slice(1,5),
+      value=>priceText(value,symbol),phrase('en-US','tr-TR'));
     return [
       symbol+' · '+interval+phrase('m',' dk')+' · '+(source==='CSV'?phrase('Local CSV','Yerel CSV'):source),
       phrase('Closed candle opening: ','Kapanmış mumun açılış zamanı: ')+timeLabel(stamp)+'.',
-      phrase('Open: ','Açılış: ')+priceText(open,symbol)+' · '+phrase('High: ','En yüksek: ')+priceText(high,symbol)+
-        ' · '+phrase('Low: ','En düşük: ')+priceText(low,symbol)+' · '+phrase('Close: ','Kapanış: ')+priceText(close,symbol)
+      phrase('Open: ','Açılış: ')+open+' · '+phrase('High: ','En yüksek: ')+high+
+        ' · '+phrase('Low: ','En düşük: ')+low+' · '+phrase('Close: ','Kapanış: ')+close
     ].join('\n');
   }
   if(id==='chart-horizontal-limits'){
@@ -7272,10 +7276,11 @@ function draw() {
         byId('quote').textContent=restingQuote();
       }else{
         const bar=closedBars[keyboardIndex];
+        const [open,high,low,close]=candlePriceLabels(bar.slice(1,5),priceText,phrase('en-US','tr-TR'));
         const reading=[phrase('Closed candle · ','Kapanmış mum · ')+timeLabel(bar[0]),
           ...(gapBeforeIndex(keyboardIndex)?[phrase('Time gap before','Öncesinde zaman boşluğu')]:[]),
-          phrase('Open ','Açılış ')+priceText(bar[1]),phrase('High ','En yüksek ')+priceText(bar[2]),
-          phrase('Low ','En düşük ')+priceText(bar[3]),phrase('Close ','Kapanış ')+priceText(bar[4])].join(' · ');
+          phrase('Open ','Açılış ')+open,phrase('High ','En yüksek ')+high,
+          phrase('Low ','En düşük ')+low,phrase('Close ','Kapanış ')+close].join(' · ');
         if(candleKeyboardStatus.textContent!==reading)candleKeyboardStatus.textContent=reading;
       }
     }

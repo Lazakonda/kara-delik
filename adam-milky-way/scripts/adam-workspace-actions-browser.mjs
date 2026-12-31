@@ -22,6 +22,7 @@ const fixture=`<!doctype html><meta charset=utf-8><meta name=viewport content="w
 <output id=pair-cursor></output><output id=pair-performance></output>
 </div><output id=pair-status></output></details></section>
 <script type=module>
+import {candlePriceLabels} from '/src/candle-data-view.js?v=99990';
 import {readWorkspaceAction,tools as adamTools} from '/src/adam-local.js';
 import {mountChartPeriods,isExtraChartPeriod,chartPeriodBaseMinutes} from '/src/chart-periods.js';
 import {isLiveInterval} from '/src/broker-data.js';

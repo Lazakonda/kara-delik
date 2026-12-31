@@ -7,6 +7,7 @@ const slice=(source,a,b)=>{
  const start=source.indexOf(a),end=source.indexOf(b,start+1);
  assert(start>=0&&end>start);return source.slice(start,end);
 };
+const labels=slice(await readFile('src/candle-data-view.js','utf8'),'export function candlePriceLabels','export function candleChangeText').replace('export ','');
 const handler=slice(js,"chart.addEventListener('keydown'", "chart.addEventListener('blur'");
 const effectiveSelection=slice(js,'    const keyboardIndex=document.activeElement','    let cursor=hovered;');
 const choose=slice(viewport,'export function keyboardCandleChoice','// The revealed series').replace('export ','');
@@ -27,6 +28,7 @@ try{
     chart.dataset.readout=String(keyboardCandle);
     if(keyboardIndex>=0)byId('quote').textContent='selected';
   }
+  ${labels}
   ${choose}
   ${handler}
   let escaped=0;document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented)escaped++;});
