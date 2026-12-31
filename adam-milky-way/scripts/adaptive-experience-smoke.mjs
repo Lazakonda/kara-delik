@@ -50,6 +50,31 @@ try{
   assert(bounds.x>=0 && bounds.x+bounds.width<=width+1);
   await page.keyboard.press('Escape');
   assert.equal(await links.isVisible(),false);
+  const active=()=>page.evaluate(()=>document.activeElement.id||document.activeElement.getAttribute('href'));
+  const moreFocused=()=>more.evaluate(node=>document.activeElement===node);
+  assert(await moreFocused());
+  await page.keyboard.press('Enter');
+  for(const hash of ['#history','#journal','#atlas']){
+    await page.keyboard.press('Tab');
+    assert.equal(await active(),hash);
+    assert(await links.isVisible());
+  }
+  await page.keyboard.press('Tab');
+  assert.equal(await active(),'note');
+  assert(!await links.isVisible(),'tabbing to the chart must dismiss More');
+  await page.keyboard.press('Escape');
+  assert.equal(await active(),'note','Escape belongs to the current field');
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await active(),'#lab');
+  assert(!await links.isVisible(),'leaving backwards must also dismiss More');
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  assert(await moreFocused(),'Escape within the links returns to More');
+  assert(!await links.isVisible());
   assert.equal(await page.locator('#mission-about').isVisible(),false);
   assert(await page.locator('#mission-about').evaluate(el=>el.inert));
   const jump=page.getByRole('button',{name:'Görseli grafikte aç'});
@@ -97,6 +122,16 @@ try{
   assert(!(await theater.screenshot()).equals(first),'the procedural scene renders different pixels without video');
   await page.getByRole('button',{name:'Sahneyi kapat',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('.mission-theater canvas'));
+  assert.equal(await active(),'#atlas','clicking Close restores the visible scene launcher');
+  assert(await links.isVisible());
+  await page.keyboard.press('Enter');
+  await theater.waitFor({timeout:7000});
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!document.querySelector('.mission-theater[open], .mission-theater canvas'));
+  assert.equal(await active(),'#atlas','Escape from the scene also returns to the launcher');
+  await page.keyboard.press('Escape');
+  assert(await moreFocused());
+  assert(!await links.isVisible());
   assert.equal(await page.locator('#chart-panel').isVisible(),true);
   assert.deepEqual(errors,[]);
   assert.deepEqual(remote,[]);

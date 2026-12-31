@@ -26,7 +26,30 @@ assert.equal(summary.focused,false,'the archive chart owns focus after a deliber
 menu.open=true;links[2].listeners.click({button:0});
 document.activeElement=links[2];drawer.listeners.close();
 assert.equal(summary.focused,true,'the link is hidden when the menu closes');
-menu.open=true;document.listeners.keydown({key:'Escape'});assert.equal(menu.open,false);
+summary.focused=false;
+menu.open=true;
+document.listeners.focusin({target:links[3]});
+assert(menu.open,'internal focus movement keeps links available');
+for(const event of [{key:'Tab'},{key:'Escape',defaultPrevented:true},{key:'Escape',isComposing:true}]){
+  menu.listeners.keydown(event);
+  assert(menu.open);
+  assert(!summary.focused);
+}
+const sceneClose={closest:s=>s==='dialog.mission-theater'?{}:null};
+document.listeners.focusin({target:sceneClose});
+document.listeners.click({button:0,target:sceneClose});
+assert(menu.open,'scene dismissal must not hide its launcher');
+const outsideLink={closest:s=>s==='a'?outsideLink:null,matches:()=>false};
+document.listeners.focusin({target:outsideLink});
+document.listeners.click({button:0,ctrlKey:true,target:outsideLink});
+assert(menu.open,'modified clicks outside preserve the menu');
+document.listeners.focusin({target:new E('input')});
+assert(!menu.open&&!summary.focused,'focus continues to the chart without moving back');
+assert(!document.listeners.keydown,'the menu cannot consume Escape from other controls');
+menu.open=true;
+let handled=false;
+menu.listeners.keydown({key:'Escape',preventDefault(){handled=true;}});
+assert(!menu.open&&summary.focused&&handled,'in-menu Escape restores focus');
 menu.open=true;document.listeners.click({button:0,target:new E('outside')});assert.equal(menu.open,false);
 refresh();assert.equal(summary.textContent,'Diğer');
 assert.equal(links[0]['aria-current'],'location');

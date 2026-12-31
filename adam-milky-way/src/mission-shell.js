@@ -1,4 +1,4 @@
-import {isWorkspaceLinkActivation} from './workspace-nav.js?v=99303';
+import {isWorkspaceLinkActivation} from './workspace-nav.js?v=100002';
 import {mountExperienceAtlas} from './experience-design.js?v=99580';
 import {mountGalaxyScene} from './galaxy-scene.js?v=99186';
 import {idleFlightBudget} from './galaxy-flight.js?v=99172';

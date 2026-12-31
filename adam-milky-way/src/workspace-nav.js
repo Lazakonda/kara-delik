@@ -40,13 +40,24 @@ export function simplifyWorkspaceNav(nav, drawer, phrase) {
     if(!active||active===document.body||drawer.contains(active)||items.contains(active))
       summary.focus({preventScroll:true});
   });
-  document.addEventListener('click',event=>{
-    if(menu.open&&!menu.contains(event.target)&&isPlainClick(event)&&!leavesThisPage(event.target.closest?.('a')))menu.open=false;
+  // The scene borrows focus from its link. Even the click that closes it
+  // must leave that link visible for the dialog's native focus return.
+  const outside=target=>menu.open&&!menu.contains(target)&&!target.closest?.('dialog.mission-theater');
+  document.addEventListener('focusin',event=>{
+    if(!outside(event.target))return;
+    // For pointer-activated links let the click handler check modifiers
+    // and the destination before deciding whether to dismiss the menu.
+    if(event.target.closest?.('a')&&!event.target.matches?.(':focus-visible'))return;
+    menu.open=false;
   });
-  document.addEventListener('keydown',event=>{
-    if(menu.open&&event.key==='Escape'){
-      menu.open=false;summary.focus({preventScroll:true});
-    }
+  document.addEventListener('click',event=>{
+    if(outside(event.target)&&isPlainClick(event)&&!leavesThisPage(event.target.closest?.('a')))menu.open=false;
+  });
+  menu.addEventListener('keydown',event=>{
+    if(!menu.open||event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;
+    event.preventDefault();
+    menu.open=false;
+    summary.focus({preventScroll:true});
   });
   const primary=['#terminal','#lab'].map(hash=>nav.querySelector('a[href="'+hash+'"]')).filter(Boolean);
   const refresh=()=>{summary.textContent=phrase('More','Diğer');};
