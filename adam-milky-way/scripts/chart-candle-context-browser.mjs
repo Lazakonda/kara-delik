@@ -16,7 +16,7 @@ try{
   <section class=chart-meta><dl id=chart-ohlc class=chart-ohlc hidden>
   ${['open','high','low','close','change'].map(k=>'<div><dt>'+k+'</dt><dd id=candle-'+k+'></dd></div>').join('')}
   </dl></section><script type=module>
-  import {mountCandleDataView,candlePriceLabels,candleChangeText} from './candle-data-view.js?v=99990';
+  import {mountCandleDataView,candlePriceLabels,candleChangeText} from './candle-data-view.js?v=100003';
   import {formatMarketPrice} from './quote-integrity.js';
   const byId=id=>document.getElementById(id),timeLabel=t=>t+' UTC';
   let view='image',replayEnd=null;
@@ -68,6 +68,14 @@ try{
     assert.equal(await move.getAttribute('data-direction'),up?'up':'down');
     const status=await page.locator('.mw-candle-data-status').innerText();
     assert.match(status,up?/Kapanmış mum|Closed candle/:/Açık mum|Open candle/);
+    const gap=tr?'Öncesinde zaman boşluğu':'Time gap before';
+    await paint(bar,{forming:!up,gapBefore:true},tr);
+    assert.equal(await context.locator('dd').textContent(),'300 UTC · '+gap);
+    assert.equal(await page.locator('.mw-candle-data-status').innerText(),status+' · '+gap);
+    assert.deepEqual((await fields.allTextContents()).slice(2,6),values);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await paint(bar,{forming:!up},tr);
+    assert.equal(await page.locator('.mw-candle-data-status').innerText(),status);
    }
    await paint([300,144.001,144.004,144,144.001],{},tr);
    assert.equal(await move.textContent(),tr?'%0':'0%');

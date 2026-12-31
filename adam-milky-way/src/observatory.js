@@ -25,7 +25,7 @@ import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,h
 import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99891';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99952';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
-import {mountCandleDataView,candlePriceLabels,candleChangeText} from './candle-data-view.js?v=99990';
+import {mountCandleDataView,candlePriceLabels,candleChangeText} from './candle-data-view.js?v=100003';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99959';
 import {renderWatchListCards} from './watch-list-cards.js?v=99961';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
@@ -174,7 +174,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100002";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100003";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2693,14 +2693,14 @@ function candleWindowScope(){
      !loadedInterval||String(byId('lens')?.value)!==String(loadedInterval))return null;
   return {view,source,interval:String(loadedInterval),symbol:currentSymbol()[0]};
 }
-function saveCandleWindowReading(bar,forming){
+function saveCandleWindowReading(bar,forming,gapBefore=false){
   const scope=bar?candleWindowScope():null;
   const period=scope?Number(scope.interval)*60:0;
   const cutoff=replayEnd===null?Date.now()/1000:(revealed().at(-1)?.[0]??0)+period;
   const verifiedVolume=scope?.source==='Kraken'&&!forming&&bar[0]+period<=cutoff?
     candleVolume(bar)?.volume??derivedCandleVolume(bar,{cadence:period,now:cutoff}):null;
   candleWindowReading=scope&&period>0&&cutoff>0?{...scope,request,replayEnd,
-    cutoff,closed:!forming,ohlc:bar.slice(0,5),verifiedVolume}:null;
+    cutoff,closed:!forming,gapBefore:gapBefore===true,ohlc:bar.slice(0,5),verifiedVolume}:null;
   candleWindow?.refresh();
 }
 function makeCandleWindow(){
@@ -2718,7 +2718,7 @@ function makeCandleWindow(){
 }
 
 function showOHLC(bar,{forming=false,gapBefore=false}={}) {
-  saveCandleWindowReading(bar,forming);
+  saveCandleWindowReading(bar,forming,gapBefore);
   const container = byId('chart-ohlc');
   container.hidden = !bar;
   if (!bar) return;

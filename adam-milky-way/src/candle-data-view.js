@@ -34,11 +34,14 @@ export function mountCandleDataView(doc,{phrase,formatPrice,formatDate,formatTim
  let key='';
  function update(scope,observed){
   const reading=chartDataWindow(scope,observed);
-  const signature=JSON.stringify([reading,phrase('Data window','Veri penceresi')]);
+  // A backfill can repair the gap without changing this candle's prices.
+  const gapBefore=reading!==null&&observed.gapBefore===true;
+  const signature=JSON.stringify([reading,gapBefore,phrase('Data window','Veri penceresi')]);
   if(signature===key)return;key=signature;
   facts.hidden=!reading;
-  status.textContent=reading?.closed===true?phrase('Closed candle','Kapanmış mum'):
+  const label=reading?.closed===true?phrase('Closed candle','Kapanmış mum'):
    reading?phrase('Open candle · values can change','Açık mum · değerler değişebilir'):phrase('No verified candle in this view.','Bu görünümde doğrulanmış mum yok.');
+  status.textContent=gapBefore?label+phrase(' · Time gap before',' · Öncesinde zaman boşluğu'):label;
   if(!reading){facts.replaceChildren();meta.textContent='';return;}
   meta.textContent=[reading.symbol,reading.source,reading.minutes+phrase('m',' dk')].join(' · ');
   const [open,high,low,close]=candlePriceLabels([reading.open,reading.high,reading.low,reading.close],

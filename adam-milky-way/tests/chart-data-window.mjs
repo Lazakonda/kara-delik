@@ -27,6 +27,15 @@ const e={Date:{now:()=>900000},source:'Kraken',request:1,replayEnd:null,candleWi
 runInNewContext(src.slice(start,end)+';this.save=saveCandleWindowReading;',e);
 e.save(raw,false);
 assert.equal(chartDataWindow(e.candleWindowScope(),e.candleWindowReading).volume,2.75);
+assert.equal(e.candleWindowReading.gapBefore,false);
+e.save(raw,false,true);
+assert.equal(e.candleWindowReading.gapBefore,true);
+assert.equal(chartDataWindow(e.candleWindowScope(),e.candleWindowReading).volume,2.75);
+e.save(raw,true,true);
+assert.equal(e.candleWindowReading.gapBefore,true);
+assert.equal(chartDataWindow(e.candleWindowScope(),e.candleWindowReading).volume,null);
+e.save(null,false,true);
+assert.equal(e.candleWindowReading,null);
 for(const [bar,forming,provider] of [[raw,true,'Kraken'],[[...raw],false,'Kraken'],[raw,false,'CSV'],[raw,false,'biquote']]){
  e.source=provider;e.save(bar,forming);
  assert.equal(chartDataWindow(e.candleWindowScope(),e.candleWindowReading).volume,null);
@@ -46,6 +55,24 @@ for(const [lang,expected] of [['tr','0,00001234'],['en','0.00001234']]){
  assert.equal(render(0),'0');
  assert.equal(render(null),'—');
  assert.equal(render(0.1+0.2),lang==='tr'?'0,3':'0.3');
+ const status=()=>view.element.children[0].textContent;
+ const gap=lang==='tr'?'Öncesinde zaman boşluğu':'Time gap before';
+ for(const closed of [true,false]){
+  const item={...observed,closed,verifiedVolume:2.75};
+  view.update(scope,item);
+  const plain=status();
+  view.update(scope,{...item,gapBefore:true});
+  assert.equal(status(),plain+' · '+gap);
+  view.update(scope,{...item,gapBefore:false});
+  assert.equal(status(),plain,'same OHLC after a gap is filled');
+  view.update(scope,{...item,gapBefore:'false'});
+  assert.equal(status(),plain);
+  for(const bad of [{...item,interval:'60'},{...item,ohlc:[300,30,25,20,31]}]){
+   view.update(scope,{...bad,gapBefore:true});
+   assert(!status().includes(gap));
+   assert(view.element.children[1].hidden);
+  }
+ }
 }
 
 // Use the real chart labels, not a formatter stub: small moves used to look flat.

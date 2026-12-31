@@ -14,6 +14,8 @@ const html=`<!doctype html><html lang=tr class="mission-shell mw-focus"><meta ch
 <script type=module>
 import {mountWorkbench} from '/src/workbench-shell.js';
 import {mountCandleDataView} from '/src/candle-data-view.js';
+import {candleVolume} from '/src/adam-volume-profile.js?v=99904';
+import {derivedCandleVolume} from '/src/adam-volume-profile-derived.js?v=99978';
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,priceText=String;
 let language=1,view='bars',state='ready',source='Kraken',loadedInterval='5',request=10,replayEnd=null,symbol='BTC/USD';
 const real=[[1799999400,73,79,70,75],[1799999700,75,90,60,81],[1800000000,81,88,77,85]];
@@ -28,6 +30,7 @@ window.fixture={
   if(type==='forming')showOHLC(real[2],{forming:true});
   if(type==='heikin')showOHLC(real[0]);
   if(type==='old')showOHLC(real[1]);
+  if(type==='gap')showOHLC(real[1],{gapBefore:true});
   if(type==='wrongtime')byId('lens').value='60';
   if(type==='same')byId('lens').value='5';
   if(type==='replay')replayEnd=1;
@@ -61,9 +64,14 @@ try{
   const move=kind=>page.evaluate(kind=>window.fixture.candle(kind),kind);
   assert.deepEqual((await fields.allTextContents()).slice(2),['75','90','60','81','—']);
   assert.match(await status.innerText(),/Kapanmış mum/);
+  await move('gap');assert.equal(await status.innerText(),'Kapanmış mum · Öncesinde zaman boşluğu');
+  await move('old');assert.equal(await status.innerText(),'Kapanmış mum');
   await move('forming');assert.match(await status.innerText(),/Açık mum/);assert.equal((await fields.allTextContents())[5],'85');
+  await move('gap');
   await move('wrongtime');assert.equal(await dialog.locator('dl').isVisible(),false);
+  assert.doesNotMatch(await status.innerText(),/zaman boşluğu/);
   await move('same');await move('replay');assert.match(await status.innerText(),/veri|mum yok/);
+  assert.doesNotMatch(await status.innerText(),/zaman boşluğu/);
   await move('heikin');assert.deepEqual((await fields.allTextContents()).slice(2),['73','79','70','75','—']);
   await move('image');assert.equal(await dialog.locator('dl').isVisible(),false);
   await move('new');assert.match(await dialog.locator('.mw-candle-data-source').innerText(),/XAU\/USD · biquote/);
