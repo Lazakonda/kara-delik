@@ -25,13 +25,35 @@ for(const key of ['lo','hi','first','last','size'])assert.equal(vp[key],baseline
 assert.notDeepEqual(vp.bins,baseline.bins);
 assert.equal(run(data,{now:end-1}),null);
 assert.equal(run(data,{pair:'ETHUSD'}),null);
+// The last row only marks the uncommitted boundary. Do not use its
+// volume or demand that it immediately follow a historical chart window.
+const later=structuredClone(data);
+later.result.XXBTZUSD.at(-1)[0]=end+120;
+assert.deepEqual(run(later),vp);
+assert.equal(run(later,{now:end+119.99}),null);
+assert.deepEqual(run(data,{now:end}),vp);
 for(const damage of [
   a=>a.splice(12,1),a=>a.push(a[2]),a=>a.splice(18,1,a[17]),
   a=>a[4][6]='1.01',a=>a[5][2]='105',a=>a[6][5]='100000',a=>a[0][5]='104.0',a=>a[0][5]='101',
   a=>a[2][1]='1,01',a=>a[7][7]=0,a=>a.at(-1)[0]=end-60,
-  a=>a.pop()
+  a=>a.pop(),a=>a.at(-1)[0]=end+1,a=>a.at(-1)[0]=end+86400,
+  a=>a[a.length-1]={0:end},a=>a[a.length-1]=[end]
 ]){
   const bad=structuredClone(data);damage(bad.result.XXBTZUSD);assert.equal(run(bad),null);
+}
+// Redistribute one child's volume to a sibling with identical VWAP.
+// Totals and parent OHLC still agree, even when the empty child is bad.
+const flat=structuredClone(data),children=flat.result.XXBTZUSD;
+children[2]=[first+120,'102','102','102','102','0.0','0',0];
+children[4][6]='2';
+const good=run(flat);
+assert.deepEqual(good,vp);
+for(const prices of [['101','104','100','102'],['102','103','102','102'],['102','102','101','102']]){
+  const corrupt=structuredClone(flat);
+  corrupt.result.XXBTZUSD[2].splice(1,4,...prices);
+  assert.equal(run(corrupt),null,'an empty minute cannot have a price range');
+  assert.deepEqual(buildCandleVolumeProfile(base,{cadence:300,now}),baseline);
+  assert.equal(readMinuteVolumeSubview(good,base,now),good);
 }
 const oldHigh=base[5][2];
 base[5][2]=oldHigh+.1;

@@ -39,8 +39,11 @@ export function buildMinuteVolumeProfile(parent,payload,{pair,now,binCount=24}={
   const first=parent[0]?.[0],end=parent.at(-1)?.[0]+300;
   if(!Number.isSafeInteger(first)||first<=0||first%300||!Number.isSafeInteger(end)||
     end-first!==parent.length*300||end>now)return null;
-  const forming=all.at(-1)?.[0];
-  if(!Number.isSafeInteger(forming)||forming<end)return null;
+  // The uncommitted row is a boundary, not volume evidence. It may
+  // follow a historical window, but not start after the request time.
+  const last=all.at(-1),forming=last?.[0];
+  if(!Array.isArray(last)||last.length!==8||!Number.isSafeInteger(forming)||
+    forming%60||forming<end||forming>now)return null;
   const minute=new Map();let quantum=null;
   for(let i=0;i<all.length-1;i++){
     const r=all[i],t=r?.[0];
@@ -49,6 +52,9 @@ export function buildMinuteVolumeProfile(parent,payload,{pair,now,binCount=24}={
     const [o,h,l,c,w,v]=r.slice(1,7).map((n,j)=>positiveNumber(n,j===4||j===5));
     if(![o,h,l,c,w,v].every(Number.isFinite)||h<Math.max(o,c)||l>Math.min(o,c)||
       (v>0&&(w<l||w>h))||!Number.isSafeInteger(r[7])||r[7]<0||((v===0)!==(r[7]===0)))return null;
+    // With no trades there cannot be a range, even when the other four
+    // minutes still reconcile to the five-minute candle on their own.
+    if(v===0&&h!==l)return null;
     if(v>0){
       // Kraken returns fixed-decimal VWAP strings for a pair. Preserve the
       // published resolution rather than guessing a tick size or rounding.

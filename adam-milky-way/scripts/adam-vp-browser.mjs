@@ -15,7 +15,7 @@ import {readExtraChartBars,combineChartBars,chartPeriodBaseMinutes} from '/src/c
 import {buildDerivedVolumeProfile,refreshDerivedVolume} from '/src/adam-volume-profile-derived.js?v=99978';
 import {readAdamVolumeProfile,buildCandleVolumeProfile,refreshCandleVolumes} from '/src/adam-volume-profile.js?v=99904';
 import {paintCandleVolumeProfile} from '/src/adam-volume-profile-paint.js?v=99931';
-import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99948';
+import {loadMinuteVolumeProfile as loadMinute,readMinuteVolumeSubview} from '/src/adam-volume-profile-minute.js?v=99986';
 const loadMinuteVolumeProfile=(rows,pair)=>loadMinute(rows,pair,1700005000);
 const phrase=(_,tr)=>tr,priceText=n=>Number(n).toFixed(2),timeLabel=String;
 let draftProtected=false,chartQuestion=null;
@@ -104,7 +104,14 @@ try{
     assert.match(route.request().url(),/pair=XBTUSD&interval=1/);
     const bars=Array.from({length:80},(_,i)=>[1700000100+i*60,i%5?'102':'101','104','100','102',i%2?'101.0':'103.0','0.4',1]);
     if(mode==='vwap-mismatch')bars[0][5]='100.0';
+    if(mode==='empty-flat'||mode==='empty-range'){
+      bars[2].splice(5,3,'0.0','0',0);
+      bars[4][6]='0.8';
+      if(mode==='empty-flat')bars[2].fill('102',1,5);
+    }
     bars.push([1700004900,'101','104','100','102','102','0.4',9]);
+    if(mode==='off-grid')bars.at(-1)[0]++;
+    if(mode==='future')bars.at(-1)[0]+=120;
     await route.fulfill({json:{error:[],result:{XXBTZUSD:bars,last:'1700004900'}},headers:{'access-control-allow-origin':'*'}});
   });
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -139,6 +146,15 @@ try{
   mode='vwap-mismatch';
   await ask('VP çiz',/Grafik mumlarından yaklaşık/,true);
   assert.equal(await page.evaluate(()=>window.vpReading().res),undefined);
+  for(const input of ['empty-range','off-grid','future','empty-flat']){
+    await page.evaluate(()=>window.resetVp());
+    mode=input;
+    const fine=input==='empty-flat',before=calls;
+    await ask('VP çiz',fine?/80 doğrulanmış 1 dakikalık/:/Grafik mumlarından yaklaşık/,true);
+    assert.equal(calls,before+1);
+    assert.equal(await page.evaluate(()=>window.vpReading().res),fine?1:undefined);
+    if(!fine)assert.doesNotMatch(await page.locator('#answer').textContent(),/doğrulanmış 1 dakikalık/);
+  }
   mode='fine';
   await page.evaluate(()=>window.change('two'));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
