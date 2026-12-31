@@ -1,6 +1,5 @@
 import {liquidityZones} from './liquidity-zones.js?v=99974';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
-import {describeReading,readingAnswer} from './adam-reading-copy.js?v=99988';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99988';
 import {ruleName,netRatio,recipes,draftBoundary} from './adam-scenario-study.js?v=99958';
 
@@ -8,6 +7,41 @@ import {scenarioRuleVersion,validBar} from './market.js?v=99958';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
 import {describeFvgEvidence} from './adam-fvg-evidence.js?v=99543';
 import {measuredPatterns} from './scenario-structures.js?v=99184';
+
+// The wording of a chart reading isn't a startup dependency. A failed static
+// import poisons the whole module graph for this document, even after a 503
+// clears. Load the same pinned local copy separately; only its URL may retry.
+const copyURL=new URL('./adam-reading-copy.js?v=99988',import.meta.url);
+let readingCopy=null,copyPending=true;
+const copyStarted=Date.now();
+async function loadReadingCopy(){
+  const delays=[400,1300];
+  for(let attempt=0;attempt<=delays.length;attempt++){
+    const url=new URL(copyURL);
+    if(attempt)url.searchParams.set('copyRetry',String(attempt));
+    try{
+      const mod=await import(url.href);
+      if(typeof mod.describeReading==='function'&&typeof mod.readingAnswer==='function')readingCopy=mod;
+      break;
+    }catch(error){
+      // Never re-execute a module which downloaded but threw, or retry a
+      // missing file. Without HTTP timing, only recognize a failed fetch.
+      let status;
+      try{status=globalThis.performance?.getEntriesByName?.(url.href,'resource')?.at(-1)?.responseStatus;}catch{}
+      const transient=status?[408,500,502,503,504].includes(status):
+        error instanceof TypeError&&/failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed/i.test(error.message);
+      if(!transient||attempt===delays.length)break;
+      await new Promise(resolve=>setTimeout(resolve,delays[attempt]));
+    }
+  }
+  copyPending=false;
+}
+// Bound the first wait even on a hanging connection. A late response may
+// improve future replies, but must never re-run a study or replay a command.
+const copyReady=loadReadingCopy();
+let copyTimer;
+await Promise.race([copyReady,new Promise(resolve=>{copyTimer=setTimeout(resolve,300);})]);
+clearTimeout(copyTimer);
 
 const reasons={
   ready:['eligible','uygun'],trend:['mixed structure','yapı karışık'],range:['no range','yatay bant yok'],
@@ -535,6 +569,14 @@ function layeredRead(base,depth,reading,heading,lens,env){
 
 export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,lens}){
   const evidence=contextCopy(s,focus==='read'?null:p,{price,time,t});
+  if(!readingCopy){
+    const note=copyPending&&Date.now()-copyStarted<10000?
+      t('The detailed reading is loading. Try again in a moment.','Ayrıntılı yorum yükleniyor. Biraz sonra tekrar dene.'):
+      t('The detailed reading is unavailable. Reload the page to retry.','Ayrıntılı yorum yüklenemedi. Tekrar denemek için sayfayı yenile.');
+    return {text:[symbol+' · '+interval+t('m',' dk')+' · '+source,note,evidence.summary,evidence.band].filter(Boolean).join('\n'),
+      details:evidence.details.filter(Boolean).join('\n')};
+  }
+  const {describeReading,readingAnswer}=readingCopy;
   const reading=describeReading(s,{price,time,t,interval});
   const {levels:l,kind}=p, confirmed=kind==='confirmed',name=ruleName(p.mode,t);
   const intro=symbol+' · '+interval+t('m',' dk')+' · ';

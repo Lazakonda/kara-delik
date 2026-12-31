@@ -1,8 +1,32 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {prepareTerminalBoot} from '../src/release.js';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const fixture='<!doctype html><html><head><script type="module" src="src/observatory.js?v=100"></script></head><body><main>Grafik hazır</main></body></html>';
+// Exercise the production reading dependency through its real parent, not a
+// standalone import. Serve only public modules and synthetic closed candles.
+const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+function specifier(name){
+ const spec=source.match(/from ['"](\.\/[^'"]+\.js\?v=\d+)['"]/g).map(x=>x.slice(6,-1)).find(x=>x.startsWith('./'+name+'.js?'));
+ assert(spec,name);
+ return JSON.stringify(spec);
+}
+const readerFixture=`
+import {studyAnswer} from ${specifier('adam-scenario-view')};
+import {createScenarioScan} from ${specifier('adam-scenario-study')};
+import {finishTerminalBoot} from ${specifier('release')};
+const start=1800000000;
+const rows=Array.from({length:60},(_,i)=>[start+300*i,100,105,95,100]);
+rows[59]=[start+300*59,100,108,99,107];
+const scan=createScenarioScan(rows,{cadence:300,now:start+60*300}).advance(720).result;
+window.getReading=lang=>studyAnswer(scan,{kind:'read',levels:null},{
+  t:lang==='tr'?(_,tr)=>tr:en=>en,symbol:'FIX',source:'fixture',interval:5,
+  focus:'read',lens:'break',price:String,time:String
+});
+window.mounts=(window.mounts||0)+1;
+finishTerminalBoot();`;
+let requests=[],mountRequests=0,releaseHeld;
 let respondSlow=()=>{},onceRoot=0,onceDependency=0;
 const server=createServer((request,response)=>{
  const url=new URL(request.url,'http://localhost');
@@ -13,6 +37,21 @@ const server=createServer((request,response)=>{
  }
  if(url.pathname.endsWith('.css'))return response.setHeader('Content-Type','text/css').end('');
  const mode=request.headers.cookie?.match(/fixture-mode=([a-z-]+)/)?.[1];
+ if(mode?.startsWith('copy-')&&/^\/src\/[a-z0-9-]+\.js$/.test(url.pathname)){
+  response.setHeader('Cache-Control','no-store');
+  response.setHeader('Content-Type','text/javascript');
+  if(url.pathname==='/src/observatory.js'){mountRequests++;return response.end(readerFixture);}
+  const body=readFileSync(new URL('..'+url.pathname,import.meta.url));
+  if(url.pathname==='/src/adam-reading-copy.js'){
+   requests.push(url.search);
+   if(mode==='copy-late'){releaseHeld=()=>response.end(body);return;}
+   if(mode==='copy-missing')return response.writeHead(404).end();
+   if(mode==='copy-error')return response.end('throw new TypeError("fixture-secret");');
+   if(mode==='copy-fail'||mode==='copy-once'&&requests.length===1||mode==='copy-twice'&&requests.length<3)
+    return response.writeHead(503).end();
+  }
+  return response.end(body);
+ }
  if(url.pathname.endsWith('dependency.js')){
   if(mode==='dependency-once'){
    if(++onceDependency===1)return response.writeHead(503,{'Cache-Control':'no-store'}).end();
@@ -53,6 +92,37 @@ try{
    assert(await retry.evaluate(element=>element===document.activeElement));
    assert.equal(await page.getByText('Grafik hazır').isVisible(),false);
   }
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  for(const [mode,count] of [['normal',1],['once',2],['twice',3],['fail',3],['missing',1],['late',1],['error',1]]){
+   requests=[];mountRequests=0;releaseHeld=null;
+   await page.goto(url+'/?mode=copy-'+mode,{waitUntil:'commit'});
+   await page.getByText('Grafik hazır').waitFor();
+   if(mode==='late'){
+    assert.equal(typeof releaseHeld,'function');
+    assert.match((await page.evaluate(()=>window.getReading('tr'))).text,/yükleniyor/);
+    releaseHeld();
+   }
+   if(['fail','missing','error'].includes(mode)){
+    await page.waitForFunction(()=>window.getReading('tr').text.includes('yüklenemedi'));
+    for(const lang of ['tr','en']){
+     const answer=await page.evaluate(lang=>window.getReading(lang),lang);
+     assert.match(answer.text,lang==='tr'?/yüklenemedi/:/unavailable/);
+     assert.doesNotMatch(answer.text+answer.details,/fixture-secret|http:|NaN|undefined|TP |SL /);
+    }
+   }else{
+    await page.waitForFunction(()=>window.getReading('tr').text.includes('Önceki 20 mum'));
+    assert.match((await page.evaluate(()=>window.getReading('en'))).text,/Prior 20/);
+   }
+   assert.equal(requests.length,count,mode);
+   assert.match(requests[0],/^\?v=\d+$/);
+   assert.deepEqual(requests,[requests[0],requests[0]+'&copyRetry=1',requests[0]+'&copyRetry=2'].slice(0,count));
+   assert.equal(await page.evaluate(()=>window.mounts),1);
+   assert.equal(mountRequests,1);
+   assert.equal(await page.locator('#adam-entry-wait').count(),0);
+   assert.deepEqual(errors,[]);
+  }
+  console.log('Reading copy: clean, one/two 503s, permanent outage, 404, hanging and runtime error at '+width);
   onceRoot=onceDependency=0;
   await page.goto(url+'/?mode=dependency-once',{waitUntil:'commit'});
   await page.waitForSelector('#adam-entry-status[data-phase=files]');
