@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100013';
-export const releaseLabel = '5.1.278';
+export const releaseVersion = '100014';
+export const releaseLabel = '5.1.279';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.
@@ -81,12 +81,14 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     files:'Grafik yüklenemedi (AÇ-01). Bağlantını kontrol edip giriş ekranından tekrar dene.',
     recovering:'Grafik dosyaları yeniden yükleniyor',
     startup:'Grafik açılırken uygulama hatası oluştu (AÇ-02).',
+    styles:'Grafik düzeni yüklenemedi (AÇ-05). Giriş ekranına dönüp tekrar dene.',
     offline:'Bağlantı kesildi. Bağlantı gelirse açılış yeniden kontrol edilecek (AÇ-04).',
     offlineFailed:'Bağlantı kesildi ve açılış dosyası alınamadı. Bağlantı geldikten sonra tekrar dene (AÇ-04).',
   } : {
     files:'The chart could not load (BOOT-01). Check your connection and try again from sign-in.',
     recovering:'Retrying chart files',
     startup:'The application encountered an error while starting the chart (BOOT-02).',
+    styles:'The chart layout could not load (BOOT-05). Return to sign-in and try again.',
     offline:'Connection lost. Startup will be checked again when you are back online (BOOT-04).',
     offlineFailed:'Connection lost and a startup file did not load. Retry after reconnecting (BOOT-04).',
   };
@@ -111,11 +113,11 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
       if(!loading())return;
       const offline=navigator.onLine===false;
       const recovering=failure==='files'&&waiting;
-      const phase=offline?(failure==='files'&&!recovering?'offline-failed':'offline'):
+      const phase=offline?((failure==='files'&&!recovering)||failure==='styles'?'offline-failed':'offline'):
         recovering?'recovering':failure||elapsed;
       const messages={loading:${JSON.stringify(message)},slow:${JSON.stringify(slow)},stalled:${JSON.stringify(stalled)},
         recovering:copy.recovering+' · '+(attempts+1)+'/'+delays.length+'…',
-        files:copy.files+detail,startup:copy.startup,offline:copy.offline,'offline-failed':copy.offlineFailed};
+        files:copy.files+detail,styles:copy.styles,startup:copy.startup,offline:copy.offline,'offline-failed':copy.offlineFailed};
       if(status.dataset.phase===phase&&status.textContent===messages[phase])return;
       if(phase==='loading')delete status.dataset.phase;else status.dataset.phase=phase;
       status.textContent=messages[phase];
@@ -183,6 +185,55 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
       if(kind==='startup')detach();
       if(failure!=='startup')failure=kind;
       sync(!waiting);
+    };
+    // A failed stylesheet does not block module execution. Remember actual
+    // failures before the entry module arrives, ignoring preload hints.
+    const gateScript=document.currentScript;
+    const failedSheets=new WeakSet();
+    const noteSheet=event=>{
+      const link=event.target;
+      if(event.isTrusted&&link?.tagName==='LINK'&&link.rel==='stylesheet')failedSheets.add(link);
+    };
+    document.addEventListener('error',noteSheet,true);
+    let styleGate;
+    status.waitForChartStyles=()=>{
+      if(styleGate)return styleGate;
+      document.removeEventListener('error',noteSheet,true);
+      const allowed=new Set(['observatory','classic-quality','mission-shell'].map(
+        name=>new URL('src/'+name+'.css?v=${version}',location.href).href));
+      const pending=[];
+      for(let node=gateScript.nextElementSibling;node?.tagName==='LINK';){
+        const link=node;node=link.nextElementSibling;
+        if(link.rel!=='stylesheet'||link.attributes.length!==2||!allowed.delete(link.href))break;
+        if(link.disabled||link.sheet&&!failedSheets.has(link))continue;
+        const original=link.href;
+        pending.push(new Promise(ready=>{
+          const observe=(node,recover)=>{
+            const settle=event=>{
+              if(!event.isTrusted)return;
+              node.removeEventListener('load',settle);
+              node.removeEventListener('error',settle);
+              if(event.type==='load'&&node.sheet)ready();else recover();
+            };
+            node.addEventListener('load',settle);
+            node.addEventListener('error',settle);
+          };
+          // Park initialization on a permanent error. The only action is
+          // the existing return to sign-in, not a background retry loop.
+          const stop=()=>recordFailure('styles');
+          const retrySheet=()=>{
+            if(link.href!==original||!link.isConnected){stop();return;}
+            // Isolate late events from the original node; preserve CSS order.
+            const replacement=link.cloneNode(false);
+            replacement.href=original+'&styleRetry=1';
+            observe(replacement,stop);
+            link.replaceWith(replacement);
+          };
+          if(failedSheets.has(link))retrySheet();else observe(link,retrySheet);
+        }));
+      }
+      styleGate=Promise.all(pending);
+      return styleGate;
     };
     document.addEventListener('error',event=>{
       const asset=event.target;

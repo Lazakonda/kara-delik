@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100013";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100014";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -224,6 +224,8 @@ const fetchBars = (symbol, interval, signal) => isExtraChartPeriod(interval)?fet
 import { clampImageCursor, createScanViewport, defaultScanViewport, imagePosition, safeScenarioPlot, scanClipRect, scanModes,
   scanViewportBounds, scenarioLevelIsVisible, stepScanViewport } from './scan-viewport.js?v=99339';
 
+// Wait before mounting controls, opening linked dialogs or starting scans.
+await document.getElementById('adam-entry-status')?.waitForChartStyles?.();
 const byId = (id) => document.getElementById(id);
 mountBrokerControls(byId);
 const importUI = mountDataAudit(byId, {

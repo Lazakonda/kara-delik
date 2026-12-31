@@ -12,6 +12,7 @@ const chromium=testedBrowserModule.chromium??testedBrowserModule.default?.chromi
 const root = dirname(fileURLToPath(new URL('../index.html', import.meta.url)));
 const [index, launcher, release, accessStyles, missionStyles] = await Promise.all(['index.html','src/access.js','src/release.js','src/access.css','src/mission-shell.css'].map(x=>readFile(join(root,x),'utf8')));
 const version = release.match(/releaseVersion = '(\d+)'/)[1];
+const classicStyles=await readFile(join(root,'src/classic-quality.css'),'utf8');
 const clear = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="src/observatory.css?v=31"><script type="module" src="./src/observatory.js?v=31"></script></head><body><main><h1>Fixture terminal</h1><div id="watch-anchor"></div><output id="fixture-chart" aria-label="Fixture chart"></output></main></body></html>';
 const password = randomBytes(20).toString('hex');
 const salt = randomBytes(16), iv = randomBytes(12), key = pbkdf2Sync(password,salt,600000,32,'sha256');
@@ -177,6 +178,7 @@ const server=http.createServer((request,response)=>{
   '/':['text/html',index.replace(/<link[^>]+fonts\.googleapis[^>]*>/,'')],
   '/src/access.css':['text/css',accessStyles],
   '/src/mission-shell.css':['text/css',missionStyles],
+  '/src/classic-quality.css':['text/css',classicStyles],
   '/src/galaxy-photo.css':['text/css',''],
   '/src/access.js':['text/javascript',launcher],
   '/src/release.js':['text/javascript',release],
