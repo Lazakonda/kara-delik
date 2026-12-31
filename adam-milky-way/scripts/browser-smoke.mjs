@@ -1,6 +1,7 @@
 // Optional engineering smoke test. Use a local Playwright installation and a
 // throwaway encrypted fixture; no production credentials or private uploads.
 import assert from 'node:assert/strict';
+import {leaves} from './build-chart-pack.mjs';
 import http from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { randomBytes, pbkdf2Sync, createCipheriv } from 'node:crypto';
@@ -275,12 +276,20 @@ try {
      assert.equal(await page.evaluate(()=>window.chartMountCount),1);
      assert.equal(files.filter(p=>p==='/src/chart-core-pack.js').length,1);
      assert.equal(files.includes('/src/reaction-zones.js'),offlinePack);
+     assert.equal(files.filter(p=>p==='/src/observatory.js').length,1,'entry must run from one download');
+     // No extra per-leaf requests on success. If the pack is unavailable,
+     // each exact source must still be reachable through the original graph.
+     for(const spec of leaves){
+       const path='/src/'+spec.split('?')[0];
+       assert.equal(files.filter(p=>p===path).length,Number(offlinePack),path);
+     }
      assert.equal(await page.locator('script[type=importmap]').count(),offlinePack?0:1);
      assert.deepEqual(errors,[]);
      sizes.push(new Set(files).size);
      await graph.close();
    }
-   assert(sizes[0]+90<=sizes[1],'pack should remove at least 90 separate requests');
+   assert(leaves.length>=108,'do not silently shrink the reviewed pack');
+   assert.equal(sizes[1]-sizes[0],leaves.length,'every packed file should save one request');
    console.log('Authenticated chart graph with pack vs 503 fallback:',sizes);
    // A dropped entry file must recover once inside the same sealed session.
    const rescueContext=await browser.newContext({viewport:{width,height:760},locale:'en-US'});
