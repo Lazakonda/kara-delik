@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100027';
+import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100028';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -53,10 +53,17 @@ function updateLabels() {
   languageButton.textContent = phrase('TR', 'EN');
   languageButton.setAttribute('aria-label', phrase('Türkçe', 'English'));
   document.getElementById('access-preview')?.setAttribute('href',phrase('preview.html','preview.html#turkce'));
+  updateReveal();
+  updateStatus();
+}
+
+function updateReveal() {
   const shown = passwordInput.type === 'text';
   reveal.textContent = shown ? phrase('Hide', 'Gizle') : phrase('Show', 'Göster');
   reveal.setAttribute('aria-label', shown ? phrase('Hide password', 'Parolayı gizle') : phrase('Show password', 'Parolayı göster'));
+}
 
+function updateStatus() {
   const messages = {
     loading: phrase('Opening the terminal…', 'Terminal açılıyor…'),
     invalid: phrase('Incorrect password.', 'Parola yanlış.'),
@@ -76,12 +83,12 @@ languageButton.addEventListener('click', () => {
 });
 function maskPassword(){
   if(passwordInput.type!=='text')return;
-  passwordInput.type='password';updateLabels();
+  passwordInput.type='password';updateReveal();
 }
 reveal.addEventListener('click', () => {
   const start=passwordInput.selectionStart,end=passwordInput.selectionEnd;
   passwordInput.type = passwordInput.type === 'password' ? 'text' : 'password';
-  updateLabels();
+  updateReveal();
   passwordInput.focus({preventScroll:true});
   if(Number.isInteger(start)&&Number.isInteger(end))passwordInput.setSelectionRange(start,end);
 });
@@ -91,16 +98,18 @@ form.addEventListener('keydown',event=>{
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden)maskPassword();});
 globalThis.addEventListener?.('pagehide',maskPassword);
 passwordInput.addEventListener('input', () => {
+  if (pending || code === 'unsupported') return;
   passwordInput.removeAttribute('aria-invalid');
-  if (!pending) {
-    // One speculative request per page. After an outage, only an explicit
-    // submit should retry, not each edit to the password field.
-    if (!warmupAttempted && passwordInput.value && globalThis.crypto?.subtle && navigator.onLine !== false) {
-      warmupAttempted = true;
-      void readPayload().catch(()=>{});
-    }
+  // One speculative request per page. After an outage, only an explicit
+  // submit should retry, not each edit to the password field.
+  if (!warmupAttempted && passwordInput.value && globalThis.crypto?.subtle && navigator.onLine !== false) {
+    warmupAttempted = true;
+    void readPayload().catch(()=>{});
+  }
+  // Ordinary typing changes neither the static copy nor the live region.
+  if (code) {
     code = '';
-    updateLabels();
+    updateStatus();
   }
 });
 
@@ -170,7 +179,8 @@ form.addEventListener('submit', async (event) => {
   unlock.disabled = true;
   form.setAttribute('aria-busy', 'true');
   code = 'loading';
-  updateLabels();
+  updateReveal();
+  updateStatus();
   try {
     if (navigator.onLine === false && !payloadPromise) throw new Error('Offline');
     const payload = await readPayload();
@@ -190,7 +200,7 @@ form.addEventListener('submit', async (event) => {
       passwordInput.value = '';
       passwordInput.setAttribute('aria-invalid', 'true');
     }
-    updateLabels();
+    updateStatus();
   } finally {
     pending = false;
     passwordInput.readOnly = false;
@@ -209,5 +219,15 @@ form.addEventListener('submit', async (event) => {
 });
 
 if (globalThis.crypto?.subtle) unlock.disabled = false;
-else code = 'unsupported';
+else {
+  code = 'unsupported';
+  passwordInput.disabled = true;
+  reveal.disabled = true;
+  unlock.disabled = true;
+  const intro = document.querySelector('.access-intro');
+  if (intro) {
+    intro.dataset.en = 'You can still view the example analysis.';
+    intro.dataset.tr = 'Örnek analizi yine de görebilirsin.';
+  }
+}
 updateLabels();

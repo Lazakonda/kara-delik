@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {checkEntryLabels} from './entry-labels-browser.mjs';
 import {shadowEyeFrame} from '../src/access-eye.js';
 assert(shadowEyeFrame(0).opening<.04);
 assert(shadowEyeFrame(520).opening>.9);
@@ -126,5 +127,6 @@ try{
  await accessible.locator('#access-eye').waitFor({state:'hidden'});
  assert(await accessible.locator('#access-password').isVisible());
  await accessible.close();
+ await checkEntryLabels(browser);
  console.log('Locked entry: actual rendered iris movement, four movement directions, touch, reduced motion, short viewport and password form at 320/390/1440.');
 }finally{await browser.close();server.close();}

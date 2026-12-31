@@ -35,10 +35,10 @@ class Node {
 const elements = new Map(['access-form','access-password','access-submit','access-reveal','access-language','access-status','access-preview'].map(id=>[id,new Node()]));
 const input = elements.get('access-password');
 input.type = 'password';
-let written;
+let written, labelPasses=0;
 globalThis.document = {
   documentElement: {},
-  querySelectorAll: () => [],
+  querySelectorAll: () => {labelPasses++;return [];},
   getElementById: id => elements.get(id),
   open(){this.opened=true;},
   write(html){assert(this.opened);written=html;},
@@ -75,7 +75,11 @@ assert.equal(elements.get('access-status').textContent,'Terminal yüklenemedi. B
 assert.equal(input.attrs.has('aria-invalid'),false);
 input.value = 'incorrect';
 assert.equal(fetched,1);
+const beforeEdit=labelPasses;
 input.listeners.get('input')();
+assert.equal(elements.get('access-status').textContent,'','edit clears the prior load error');
+assert.equal(elements.get('access-status').attrs.get('data-state'),'');
+assert.equal(labelPasses,beforeEdit,'edits should not rebuild the translated labels');
 assert.equal(fetched,2,'typing warms only the encrypted payload');
 assert.equal(written,undefined);
 await submit({preventDefault(){}});
@@ -83,6 +87,10 @@ assert.equal(written,undefined);
 assert.equal(input.attrs.get('aria-invalid'),'true');
 assert.equal(elements.get('access-status').textContent,'Parola yanlış.');
 input.value = password;
+input.listeners.get('input')();
+assert.equal(input.attrs.has('aria-invalid'),false);
+assert.equal(elements.get('access-status').textContent,'');
+assert.equal(labelPasses,beforeEdit,'submit and error should update the status only');
 await submit({preventDefault(){}});
 assert.equal(fetched,2);
 assert(document.closed);
