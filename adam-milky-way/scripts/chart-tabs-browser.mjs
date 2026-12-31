@@ -163,3 +163,6 @@ try{
  console.log('Chart tabs: actual search and scope adapter, cancel, wrong-source, fetch error, isolation, stale request, protected archive/replay, keyboard and touch at 320/390/1440.');
  await checkPicker(browser,'http://127.0.0.1:'+service.address().port);
 }finally{await browser.close();await new Promise(resolve=>service.close(resolve));}
+
+// Check the same catalog through the ADAM command path.
+await import("./adam-symbol-switch-browser.mjs");

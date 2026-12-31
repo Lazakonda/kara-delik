@@ -79,9 +79,40 @@ export async function checkPicker(browser,origin){
    await launch.press('Enter');
    assert(await groups.first().evaluate(hit),'All visible on reopen');
    assert.equal(await groups.first().getAttribute('aria-pressed'),'true');
-   await search.fill('XAU/USD');await search.press('Enter');
+   // The dialog dispatches close later. A quick reopen may already own a new query.
+   await search.fill('eur');
+   const reopened=await page.evaluate(()=>new Promise(resolve=>{
+    const dlg=document.querySelector('#workspace-symbol-search'),input=document.querySelector('#market-search');
+    let initial;
+    dlg.addEventListener('close',()=>resolve([initial,input.value,dlg.open,document.activeElement===input]),{once:true});
+    dlg.close();
+    document.querySelector('#workspace-symbol-launch').click();
+    initial=input.value;
+    input.value='XAU/USD';input.dispatchEvent(new Event('input',{bubbles:true}));
+   }));
+   assert.deepEqual(reopened,['','XAU/USD',true,true],'old close must not clear the new search');
+   assert.equal(await rows.count(),1);
+   await search.press('Enter');
    assert.deepEqual(await page.evaluate(()=>window.picks),['XAU/USD']);
    assert(await page.locator('#chart').evaluate(n=>n===document.activeElement));
+   const expected=['XAU/USD'];
+   for(const [query,name] of [['Bitcoin','BTC/USD'],['Ethereum','ETH/USD'],['Solana','SOL/USD'],
+       ['Nasdaq 100','NASDAQ 100 CFD'],['S&P 500','S&P 500 CFD'],['Microsoft','MSFT']]){
+    await launch.press('Enter');
+    await search.fill(query);
+    assert.equal(await rows.count(),1,query);
+    assert.equal(await rows.first().getAttribute('data-market-search-symbol'),name,query);
+    assert(await rows.first().evaluate(hit),query);
+    await search.press('Enter');expected.push(name);
+    assert.deepEqual(await page.evaluate(()=>window.picks),expected);
+   }
+   await launch.press('Enter');
+   for(const query of ['BTC/USDT','XBT/USDT','NQ','MNQ']){
+    await search.fill(query);await search.press('Enter');
+    assert.equal(await rows.count(),0,query);
+    assert.deepEqual(await page.evaluate(()=>window.picks),expected);
+   }
+   await search.press('Escape');
    assert.deepEqual(errors,[]);
    console.log(lang+' '+width+'px: picker focus, first result, ambiguity, categories, reopening and exact match.');
   }finally{await page.close();}

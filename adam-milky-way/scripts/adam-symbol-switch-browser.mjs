@@ -5,26 +5,26 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const take=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i+1);assert(i>=0&&j>i);return source.slice(i,j);};
 const html=`<!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
-<form><label>ADAM <input id=message></label><button>Gönder</button></form>
+<form><label>ADAM <input id=question-input></label><button>Gönder</button></form>
 <input id=market-search><select id=lens><option value=15 selected>15 dk</option><option value=240>4 saat</option><option value=1440>1 gün</option></select><p id=answer role=status></p>
 <script type=module>
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from '/src/adam-symbol-intent.js';
 import {readAdamExplicitChartPeriod} from '/src/adam-explicit-chart-period.js';
 import {resolveChartQuestion} from '/src/market-search.js';
-import {metalSymbols,symbolCode} from '/src/instruments.js';
+import {forexSymbols,metalSymbols,energySymbols,symbolCode,copperReference} from '/src/instruments.js';
+import {adamChatPhrase,isAdamQuotedMessage,isAdamEditQuestion} from '/src/adam-chat-phrases.js';
+import {isAdamAmbiguousClearChart} from '/src/adam-guided-plot.js';
+import {correctChartText} from '/src/adam-dialogue.js';
 import {createMarketDrawingState} from '/src/manual-market-drawings.js';
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr;
-const instruments=[{name:'XAU/USD',code:'XAUUSD',symbol:0,group:0,aliases:['altın']},{name:'EUR/USD',code:'EURUSD',symbol:1,group:0,aliases:[]},{name:'BTC/USD',code:'XBTUSD',symbol:2,group:0,aliases:[]},{name:'XAU/EUR',code:'XAUEUR',symbol:3,group:0,aliases:['altın']},{name:'COPPERUSDT',code:'COPPERUSDT',symbol:4,group:0,aliases:['bakır']},{name:'XCU/USD',code:'XCUUSD',symbol:5,group:0,aliases:['OTC bakır']},
- {name:'XAG/USD',code:'XAGUSD',symbol:6,group:0,aliases:['Gümüş']},
- {name:'XAG/EUR',code:'XAGEUR',symbol:7,group:0,aliases:['Gümüş']},
- ...metalSymbols.filter(row=>['XAU/GBP','XAU/AUD','XAG/GBP','XAG/AUD','XAG/JPY'].includes(row[0]))
-   .map((row,i)=>({name:row[0],code:symbolCode(row),symbol:i+8,group:0,aliases:row[4]}))];
-const instrumentsByName=new Map(instruments.map(i=>[i.name,i]));
+${take('const markets = [','const layerNames =')}
+${take('const majorCurrencies =','const knownWorkspaceSymbol')}
+const initial=instrumentsByName.get('XAU/USD');
 const enabled=new Set(['sessions','sma20']),chartType='line';let loadedInterval='15';
 const isChartMarketPeriod=x=>['15','240','1440'].includes(x);
-let groupIndex=0,symbolIndex=0,chartQuestion=null,view='bars',replayEnd=null,state='ready',source='biquote',bars=[[1]],loads=0,chartShown=0;
+let groupIndex=initial.group,symbolIndex=initial.symbol,chartQuestion=null,view='bars',replayEnd=null,state='ready',source='biquote',bars=[[1]],loads=0,chartShown=0;
 const drawing=createMarketDrawingState();drawing.setScope('XAU/USD');drawing.select('horizontal');drawing.point({time:300,price:7});
-const currentSymbol=()=>[instruments[symbolIndex].name],refreshLabels=()=>{};
+const currentSymbol=()=>markets[groupIndex].symbols[symbolIndex],refreshLabels=()=>{};
 function loadMarket(){loads++;loadedInterval=byId('lens').value;state='loading';bars=[];renderChartAnswer();}
 const chartReadingDock={isOpen:()=>true};let feedIssue=null,paired=false;
 const pairWorkspace={isOpen:()=>paired};
@@ -38,11 +38,14 @@ function renderChartAnswer(){
 ${take('function selectInstrument(instrument) {','function adamStudyScope(){')}
 ${take('const adamChartSymbolShortcuts=','function getAdamDraftIntent(input){')}
 document.querySelector('form').addEventListener('submit',event=>{
- event.preventDefault();const input=byId('message').value,submitted=input;
+ event.preventDefault();
+ ${take("  const rawMessage=byId('question-input').value;",'  const choiceTurn=chartQuestion,drawChoice=')}
+ const input=chartReadingDock.commandText?correctChartText(submitted):submitted;
  ${take('  const metalCatalog=','  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){')}
  ${take('    const period=readAdamPeriodSwitch(input,{allowTransition:true});','    const overlayRemoval=')}
  present('Başka araç');
 });
+window.usePhrases=()=>{chartReadingDock.commandText=adamChatPhrase;};
 window.finish=(ok)=>{state=ok?'ready':'error';bars=ok?[[2]]:[];renderChartAnswer();};
 window.removeCatalog=(name)=>instrumentsByName.delete(name);
 window.restoreCatalog=(name)=>instrumentsByName.set(name,instruments.find(row=>row.name===name));
@@ -69,7 +72,7 @@ try{
   await page.locator('body[data-ready=yes]').waitFor();
   const answer=page.locator('#answer');
   const ask=async (value,expected)=>{
-   await page.locator('#message').fill(value);await page.getByRole('button',{name:'Gönder'}).click();
+   await page.locator('#question-input').fill(value);await page.getByRole('button',{name:'Gönder'}).click();
    assert.match(await answer.textContent(),expected,value);
   };
   const catalogScope=await page.evaluate(()=>window.scope());
@@ -165,8 +168,27 @@ try{
    await page.evaluate(()=>window.finish(true));
    assert((await answer.textContent()).includes('açıldı: '+name));
   }
+  await page.evaluate(()=>window.usePhrases());
+  for(const [input,name] of [
+   ['Bitcoin aç','BTC/USD'],['open Ethereum chart','ETH/USD'],['XBT/USD aç','BTC/USD'],
+   ['Solana grafiğine geç','SOL/USD'],['Nasdaq 100 4 saat aç','NASDAQ 100 CFD'],
+   ['S&P 500 aç','S&P 500 CFD'],['Apple aç','AAPL'],['Microsoft aç','MSFT'],['NVIDIA aç','NVDA']
+  ]){
+   const before=await page.evaluate(()=>window.scope());
+   await ask(input,/yükleniyor/);
+   assert.deepEqual(await page.evaluate(()=>window.scope()),{...before,symbol:name,loads:before.loads+1,
+    interval:input.includes('4 saat')?'240':before.interval},input);
+   await page.evaluate(()=>window.finish(true));
+   assert((await answer.textContent()).includes('açıldı: '+name),input);
+  }
   const beforeReplay=await page.evaluate(()=>window.scope());
+  for(const input of ['Bitcoin aç?','Nasdaq 100 15 dk aç？','Open Microsoft?','“Solana aç”',
+   'Bitcoin açma','Nasdaq 100 ve Ethereum aç','BTC/USDT aç','NQ aç','MNQ aç','sol kenarı göster']){
+   await ask(input,/soru işareti|örnek olarak|Başka araç|bulunamadı/);
+   assert.deepEqual(await page.evaluate(()=>window.scope()),beforeReplay,input);
+  }
   await page.evaluate(()=>window.replay());
+  await ask('Bitcoin aç',/mum tekrarından çık/);
   await ask('15 dakikadan 4 saate geç',/mum tekrarından çık/);
   await ask('EURUSD’ye geç',/mum tekrarından çık/);
   assert.equal((await page.evaluate(()=>window.scope())).loads,beforeReplay.loads);

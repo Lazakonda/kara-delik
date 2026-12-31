@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100017";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100018";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -256,11 +256,22 @@ let capture = byId('capture');
 const spider = byId('spider');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const markets = [
-  { name: 'Crypto', tr: 'Kripto', position: [65, 28], symbols: [['BTC/USD', 'XBTUSD', 'KRAKEN:BTCUSD'], ['ETH/USD', 'ETHUSD', 'KRAKEN:ETHUSD'], ['SOL/USD', 'SOLUSD', 'KRAKEN:SOLUSD']] },
+  { name: 'Crypto', tr: 'Kripto', position: [65, 28], symbols: [
+    ['BTC/USD', 'XBTUSD', 'KRAKEN:BTCUSD', undefined, ['Bitcoin','XBT','XBTUSD']],
+    ['ETH/USD', 'ETHUSD', 'KRAKEN:ETHUSD', undefined, ['Ethereum']],
+    ['SOL/USD', 'SOLUSD', 'KRAKEN:SOLUSD', undefined, ['Solana']],
+  ] },
   { name: 'Forex', tr: 'Döviz', position: [84, 43], symbols: forexSymbols },
   { name: 'Metals', tr: 'Metaller', position: [74, 63], symbols: metalSymbols },
-  { name: 'Indices', tr: 'Endeksler', position: [87, 73], symbols: [['S&P 500 CFD', '', 'SP:SPX', 'US500'], ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC']] },
-  { name: 'Stocks', tr: 'Hisseler', position: [57, 73], symbols: [['AAPL', '', 'NASDAQ:AAPL'], ['NVDA', '', 'NASDAQ:NVDA'], ['MSFT', '', 'NASDAQ:MSFT']] },
+  { name: 'Indices', tr: 'Endeksler', position: [87, 73], symbols: [
+    ['S&P 500 CFD', '', 'SP:SPX', 'US500', ['S&P 500','SP500']],
+    ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC', ['NASDAQ 100','Nasdaq100']],
+  ] },
+  { name: 'Stocks', tr: 'Hisseler', position: [57, 73], symbols: [
+    ['AAPL', '', 'NASDAQ:AAPL', undefined, ['Apple']],
+    ['NVDA', '', 'NASDAQ:NVDA', undefined, ['NVIDIA']],
+    ['MSFT', '', 'NASDAQ:MSFT', undefined, ['Microsoft']],
+  ] },
   { name: 'Energy', tr: 'Enerji', position: [54, 49], filter: 'energy', symbols: energySymbols },
 ];
 const layerNames = { fib: ['Fibonacci', 'Fibonacci'], fvg: ['FVG', 'FVG'], ob: ['Order block', 'Emir bloğu'], structure: ['Structure', 'Yapı'], breaks: ['BOS / CHoCH', 'BOS / CHoCH'], liquidity: ['Liquidity (EQH/EQL)', 'Likidite (EQH/EQL)'], levels: ['Entry / SL / TP', 'Giriş / SL / TP'] };
@@ -10592,6 +10603,7 @@ function getAdamPlanEvidence(input,study){
     note.label+' '+priceText(note.level))+' · '+phrase('Candle close: ','Mum kapanışı: ')+timeLabel(note.closedAt)};
 }
 const adamChartSymbolShortcuts=Object.freeze({btc:'BTC/USD',xbt:'BTC/USD',bitcoin:'BTC/USD',eth:'ETH/USD',
+  xbtusd:'BTC/USD','xbt/usd':'BTC/USD','xbt usd':'BTC/USD',
   ethereum:'ETH/USD',sol:'SOL/USD',solana:'SOL/USD',altin:'XAU/USD',altina:'XAU/USD',gold:'XAU/USD',
   'altinin dolar':'XAU/USD','altinin usd':'XAU/USD','dolar cinsinden altin':'XAU/USD','usd cinsinden altin':'XAU/USD',
   'altinin euro':'XAU/EUR','altinin eur':'XAU/EUR','euro cinsinden altin':'XAU/EUR','eur cinsinden altin':'XAU/EUR',
@@ -10602,8 +10614,12 @@ const adamChartSymbolShortcuts=Object.freeze({btc:'BTC/USD',xbt:'BTC/USD',bitcoi
   'gumusun sterlin':'XAG/GBP','gumusun gbp':'XAG/GBP','sterlin cinsinden gumus':'XAG/GBP','gbp cinsinden gumus':'XAG/GBP',
   'gumusun avustralya dolari':'XAG/AUD','gumusun aud':'XAG/AUD','avustralya dolari cinsinden gumus':'XAG/AUD','aud cinsinden gumus':'XAG/AUD',
   'gumusun yen':'XAG/JPY','gumusun japon yeni':'XAG/JPY','gumusun jpy':'XAG/JPY','yen cinsinden gumus':'XAG/JPY','japon yeni cinsinden gumus':'XAG/JPY','jpy cinsinden gumus':'XAG/JPY'});
+// Keep the index name intact before the command parser separates punctuation.
+function adamIndexName(input){
+  return String(input??'').replace(/\bs\s*&\s*p\s*500\b/gi,'SP500');
+}
 function readAdamMarketSwitch(input){
-  return readAdamSymbolSwitch(input,target=>{
+  return readAdamSymbolSwitch(adamIndexName(input),target=>{
     const shortcut=Object.hasOwn(adamChartSymbolShortcuts,target)?adamChartSymbolShortcuts[target]:null;
     if(shortcut){
       const item=instrumentsByName.get(shortcut);
@@ -10631,7 +10647,7 @@ function adamSymbolSwitchContext(){
 function readAdamPeriodSwitch(input,{allowTransition=false}={}){
   const liveIntervals=[...byId('lens').options].filter(option=>!option.disabled)
     .map(option=>String(option.value)).filter(isChartMarketPeriod);
-  return readAdamExplicitChartPeriod(input,{resolveSymbol:readAdamMarketSwitch,liveIntervals,allowTransition});
+  return readAdamExplicitChartPeriod(adamIndexName(input),{resolveSymbol:readAdamMarketSwitch,liveIntervals,allowTransition});
 }
 function currentAdamFvgReference(){
   return chartQuestion?.focusedFvg??chartQuestion?.fvgFollowup?.pin??null;
@@ -13470,6 +13486,11 @@ byId('question-form').addEventListener('submit', (event) => {
     const period=readAdamPeriodSwitch(input,{allowTransition:true});
     const symbolSwitch=period??readAdamMarketSwitch(input);
     if(symbolSwitch){
+      // Check the original punctuation before an alias can turn a question into a chart edit.
+      if(/[?？]/u.test(rawMessage)&&!/(?:^|\s)m[ıiuü]s[ıiuü]n\s*[?？]+[.!…]*\s*$/iu.test(rawMessage)){
+        replyAdam(phrase('The chart is unchanged. Send the switch command without a question mark.',
+          'Grafiği değiştirmedim. Geçiş için komutu soru işareti olmadan gönder.'));return;
+      }
       if(symbolSwitch.kind==='period-ambiguous'||symbolSwitch.kind==='period-unsupported'){
         chartQuestion={workspaceReply:symbolSwitch.kind==='period-ambiguous'?
           phrase('Which one timeframe should I open?','Hangi tek zaman dilimini açayım?'):
@@ -17713,6 +17734,8 @@ function refreshWorkspaceChrome() {
 }
 refreshWorkspaceChrome();
 function openWorkspaceSymbolSearch(add=null){
+  // A previous close event may still be queued when a fresh search opens.
+  if(!symbolDialog.open)symbolSearch.value='';
   chartTabSearch=add;
   symbolDialog.dataset.category='';
   symbolPills.forEach(([pill],i)=>pill.setAttribute('aria-pressed',String(i===0)));
@@ -17725,7 +17748,8 @@ function openWorkspaceSymbolSearch(add=null){
 symbolLaunch.addEventListener('click',()=>openWorkspaceSymbolSearch());
 symbolClose.addEventListener('click',()=>symbolDialog.close());
 symbolDialog.addEventListener('close',()=>{
-  if(!symbolDialog.open)chartTabSearch=null;
+  if(symbolDialog.open)return;
+  chartTabSearch=null;
   symbolSearch.value='';
   renderMarketSearch();
   if(document.activeElement===document.body)symbolLaunch.focus({preventScroll:true});
