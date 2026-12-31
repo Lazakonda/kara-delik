@@ -7,21 +7,26 @@ const html=`<!doctype html><meta name="viewport" content="width=device-width,ini
 <script type=module>
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
 import {createLiveMarketView} from '/src/live-market-view.js';
+import {formatMarketPrice} from '/src/quote-integrity.js';
+const language=location.search==='?en'?0:1;
 let clock=1800000000000;Date.now=()=>clock;
-let enabled=false,tones=0;
-const p=mountPriceAlertPanel(document.getElementById('chart-context'),{phrase:(_,tr)=>tr,
-  tone:{mute(){enabled=false;},enable(){enabled=true;return true;},play(){if(enabled)tones++;return enabled;}}});
 let ctx={key:'gold',source:'biquote',symbol:'XAU/USD',interval:'5',ready:true};
+let enabled=false,tones=0;
+const p=mountPriceAlertPanel(document.getElementById('chart-context'),{phrase:(en,tr)=>language?tr:en,
+  // Match the terminal: an omitted symbol falls back to the active chart.
+  format:(value,symbol=ctx.symbol)=>formatMarketPrice(value,symbol,value,language?'tr-TR':'en-US'),
+  tone:{mute(){enabled=false;},enable(){enabled=true;return true;},play(){if(enabled)tones++;return enabled;}}});
 window.refresh=(ready=true,different=false)=>{ctx={...ctx,ready,key:different?'other':'gold',symbol:different?'EUR/USD':'XAU/USD'};
- p.update(ctx,{language:1});p.boundaries({roof:101,floor:95});};
+ p.update(ctx,{language});p.boundaries({roof:101,floor:95});};
 const token={};
+window.fxTick=price=>p.feed({...ctx,kind:'quote',verified:true,basis:'mid',price,at:++clock},token);
 window.tick=(price,delay=100)=>{
  clock+=delay;p.feed({...ctx,key:'gold',symbol:'XAU/USD',kind:'quote',verified:true,basis:'mid',price,at:clock},token);
 };
 window.moved=()=>p.boundaries({roof:105,floor:96});
 window.prepareClose=()=>{clock=Math.ceil(clock/300000)*300000+5000;
  const prev=clock-5000,fields={...ctx,kind:'closed',basis:'provider-close',verified:true,accepted:true};
- p.update({...ctx,baseline:{...fields,price:100,at:prev}},{language:1});
+ p.update({...ctx,baseline:{...fields,price:100,at:prev}},{language});
  window.publishClose=()=>{clock=prev+300000+1200;p.feed({...fields,at:prev+300000,price:102});};
 };
 let reconnectView,quoteCallbacks,oldAt,reconnectJob;
@@ -126,6 +131,55 @@ try{
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);
   console.log(width+' px: fixed boundary, one-shot, active/paused/fired tabs, real tab log, visual-only and delete.');
+  await page.close();
+ }
+ // A tab can show a paused level or a historical crossing from another
+ // instrument. Use two FX prices which would both round to 1.083 on gold.
+ for(const width of [320,390,1440])for(const lang of ['tr','en']){
+  const page=await browser.newPage({isMobile:width<500,hasTouch:width<500,viewport:{width,height:760}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?'+lang);
+  await page.locator('body[data-ready=yes]').waitFor();
+  const tr=lang==='tr',level=tr?'1,08346':'1.08346',crossing=tr?'1,08349':'1.08349';
+  const panel=page.locator('.price-alert'),out=panel.locator('output');
+  const dash=panel.locator('.mw-alarm-dashboard'),row=dash.locator('.mw-alarm-row');
+  const tab=name=>dash.getByRole('button',{name,exact:true});
+  const checkRow=async(fired=false)=>{
+   assert.equal(await row.count(),1);
+   const title=await row.locator('strong').innerText();
+   assert(title.startsWith('EUR/USD')&&title.endsWith(' · '+level),title);
+   if(fired){
+    const evidence=await row.locator('small').last().innerText();
+    assert(evidence.endsWith(' · '+crossing),evidence);
+   }
+  };
+  await panel.locator('summary').click();
+  await page.evaluate(()=>window.refresh(true,true));
+  await panel.getByLabel(tr?'Fiyat':'Price',{exact:true}).fill(level);
+  await panel.getByLabel(tr?'Koşul':'Condition').selectOption('touch');
+  await page.evaluate(()=>window.fxTick(1.08340));
+  await panel.getByRole('button',{name:tr?'Alarmı kur':'Set alarm',exact:true}).click();
+  await checkRow();
+  await page.evaluate(()=>{window.refresh();window.tick(102);});
+  assert.equal(await tab(tr?'Bekleyen 1':'Paused 1').getAttribute('aria-pressed'),'true');
+  assert((await out.innerText()).includes(level),'paused threshold must retain EUR/USD precision');
+  await checkRow();
+  assert.equal(await page.evaluate(()=>window.count()),0);
+  await page.evaluate(()=>{window.refresh(true,true);window.fxTick(1.08340);window.fxTick(1.08349);});
+  assert.equal(await page.evaluate(()=>window.count()),1);
+  await checkRow(true);
+  await page.evaluate(()=>window.refresh());
+  assert((await out.innerText()).includes(level),'fired threshold must retain EUR/USD precision');
+  await tab(tr?'Kayıt 1':'Log 1').click();
+  await checkRow(true);
+  await panel.getByRole('button',{name:tr?'Alarmı sil':'Delete alarm',exact:true}).click();
+  assert.equal(await out.textContent(),'');
+  await checkRow(true);
+  assert.equal(await page.evaluate(()=>window.count()),1);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(errors,[]);
+  console.log(width+'px '+lang+': EUR/USD threshold and crossing retain separate digits in paused, fired and deleted alarm history on XAU/USD.');
   await page.close();
  }
 }finally{await browser.close();await new Promise(r=>server.close(r));}

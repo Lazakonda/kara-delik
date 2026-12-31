@@ -1,5 +1,5 @@
 import {createTabAlarmEvents,priceAlarmCard} from './price-alarm-activity.js?v=99570';
-import {mountPriceAlarmDashboard} from './price-alarm-dashboard.js?v=99570';
+import {mountPriceAlarmDashboard} from './price-alarm-dashboard.js?v=100021';
 import {closedAlarmReference} from './adam-alert-preview-reference.js?v=99520';
 import {captureAlarmFormScope,differentAlarmFormScope,staleUntouchedAlarmCopy} from './adam-alert-form-scope.js?v=99517';
 import {summarizePriceAlertStatus} from './adam-alert-status.js?v=99512';
@@ -83,7 +83,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
       set(floor,phrase('Use floor','Zemini seç')+' · '+format(band.floor));
     }
     set(arm,current?phrase('Set again','Yeniden kur'):phrase('Set alarm','Alarmı kur'));
-    const where=current?current.symbol+' · '+current.interval+phrase('m',' dk')+' · '+format(current.level):'';
+    const where=current?current.symbol+' · '+current.interval+phrase('m',' dk')+' · '+format(current.level,current.symbol):'';
     const message=!current?'':fired?
       phrase('Alarm fired: ','Alarm çaldı: ')+where+(unavailableTone?phrase(' (visual only)',' (yalnız görsel)'):''):
       !matching()||!permitted?phrase('Alarm paused: ','Alarm bekliyor: ')+where:phrase('Alarm set: ','Alarm kurulu: ')+where+

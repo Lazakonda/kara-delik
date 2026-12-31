@@ -42,11 +42,11 @@ export function mountPriceAlarmDashboard(form,{phrase,format,formatTime,onNew}){
   }
   rows.replaceChildren(...list.map(item=>{
    const row=make('article','mw-alarm-row'),name=make('strong',''),details=make('small',''),evidence=make('small','');
-   name.textContent=item.symbol+' · '+item.interval+text('m',' dk')+' · '+format(item.level);
+   name.textContent=item.symbol+' · '+item.interval+text('m',' dk')+' · '+format(item.level,item.symbol);
    const mode=item.mode==='touch'?text('On touch','Temas'):text('Candle close','Mum kapanışı');
    const dir=item.direction==='up'?text('Up','Yukarı'):text('Down','Aşağı');
    details.textContent=[item.source,mode,dir,item.visualOnly?text('Visual only','Yalnız görsel'):null].filter(Boolean).join(' · ');
-   if(item.evidence)evidence.textContent=formatTime(item.evidence.at)+' · '+format(item.evidence.price);
+   if(item.evidence)evidence.textContent=formatTime(item.evidence.at)+' · '+format(item.evidence.price,item.symbol);
    else if(item.reason)evidence.textContent=item.reason==='other-chart'?text('Open its chart to resume.','Devamı için bağlı grafiği aç.'):
     text('Waiting for verified chart data.','Doğrulanmış grafik verisi bekleniyor.');
    row.append(name,details);if(evidence.textContent)row.append(evidence);return row;

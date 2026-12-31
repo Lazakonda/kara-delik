@@ -18,8 +18,8 @@ export function formatAdamScanSnapshot(report,{phrase=(en)=>en,price=String}={})
  if(c.pending)rows.push(phrase(c.pending+' pending; shortlist is provisional.',c.pending+' piyasa bekliyor; liste geçici.'));
  if(c.expiredAssessments)rows.push(phrase(c.expiredAssessments+' expired results are not ranked.',c.expiredAssessments+' eski sonuç sıralamaya alınmadı.'));
  if(!report.results.length)rows.push(phrase('No confirmed scenario in the assessed markets.','Değerlendirilen piyasalarda teyitli senaryo yok.'));
- for(const item of report.results) rows.push(item.symbol+' · '+(item.target>item.entry?'LONG':'SHORT')+' · '+phrase('Entry ','Giriş ')+price(item.entry)+
-   ' · TP '+price(item.target)+' · SL '+price(item.stop));
+ for(const item of report.results) rows.push(item.symbol+' · '+(item.target>item.entry?'LONG':'SHORT')+' · '+phrase('Entry ','Giriş ')+price(item.entry,item.symbol)+
+   ' · TP '+price(item.target,item.symbol)+' · SL '+price(item.stop,item.symbol));
  rows.push(phrase('Based on closed candles. No order was sent.','Kapanmış mumlara dayanır. Emir gönderilmedi.'));
  return rows.join('\n');
 }
