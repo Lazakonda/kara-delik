@@ -1,3 +1,4 @@
+import {candlePriceLabels} from '../src/candle-data-view.js';
 import assert from 'node:assert/strict';
 import {liquidityZones,liquidityZoneMarks} from '../src/liquidity-zones.js';
 const prices=[95,96,100,96,95,94,96,100.1,96,95];
@@ -161,8 +162,8 @@ for(const mirror of [false,true]){
  const {readFileSync}=await import('node:fs');
  const src=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
  const code=src.slice(src.indexOf('function greyZoneDetails('),src.indexOf('function activeAdamLayerControl('));
- const details=(tr=false,format=v=>v.toFixed(2))=>new Function('liquidityZones','phrase','timeLabel','priceText',
-   code+'return greyZoneDetails')(liquidityZones,(en,t)=>tr?t:en,t=>t+' UTC',format);
+ const details=(tr=false,format=v=>v.toFixed(2))=>new Function('liquidityZones','phrase','timeLabel','priceText','candlePriceLabels',
+   code+'return greyZoneDetails')(liquidityZones,(en,t)=>tr?t:en,t=>t+' UTC',format,candlePriceLabels);
  const show=details(),turkish=details(true);
  for(const n of [40,950])for(const mirror of [false,true])for(const wick of [false,true]){
    const sample=[...Array.from({length:n},(_,i)=>bar(i-n,93,95,91,93)),...rows,visit,

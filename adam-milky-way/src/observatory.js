@@ -174,7 +174,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99992";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99993";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3002,9 +3002,12 @@ async function runAdamVolumeProfile(command){
       else {delete record.minute;record.profile=applied;draw();}
     }
   }
+  // Use the profile that actually painted (possibly the verified finer view).
+  const [pocLabel,highLabel,lowLabel]=candlePriceLabels([applied.pocPrice,applied.vah,applied.val],
+    priceText,phrase('en-US','tr-TR'));
   replyAdam(phrase('Approximate Volume Profile drawn · ','Yaklaşık Hacim Profili çizildi · ')+
     applied.count+phrase(' closed candles · ',' kapanmış mum · ')+currentSymbol()[0]+' · Kraken\n'+
-    'POC '+priceText(applied.pocPrice)+' · VAH '+priceText(applied.vah)+' · VAL '+priceText(applied.val),
+    'POC '+pocLabel+' · VAH '+highLabel+' · VAL '+lowLabel,
     timeLabel(applied.first)+' → '+timeLabel(applied.last)+'\n'+
     (applied.resolution===1?phrase('Estimated from '+applied.sampleCount+' verified 1-minute candles, not individual trades. The value area covers at least 70%.',
       applied.sampleCount+' doğrulanmış 1 dakikalık mumdan yaklaşık hesaplandı, tek tek işlemlerden değil. Değer alanı hacmin en az %70’ini kapsar.'):
@@ -8888,9 +8891,7 @@ function greyZoneDetails(data,end,minutes,hits){
   const labels=visible.map(z=>{
     const tag=z.side==='high'?'EQH':'EQL',ended=z.end!==null;
     const elapsed=(z.end??(rows.length-1))-z.formed;
-    const lo=priceText(z.bottom),hi=priceText(z.top);
-    const band=lo===hi?[z.bottom,z.top].map(v=>v.toLocaleString(phrase('en-US','tr-TR'),
-      {maximumSignificantDigits:17})).join(' – '):lo+' – '+hi;
+    const band=candlePriceLabels([z.bottom,z.top],priceText,phrase('en-US','tr-TR')).join(' – ');
     const latest=visible.length>1&&z.formed===visible[0].formed?phrase(' · Newest',' · En yeni'):'';
     const state=!ended?phrase('Active','Aktif'):z.state==='broken'?phrase('Breakout','Kırıldı'):
       z.twoSided?phrase('Two-sided sweep','Çift yönlü süpürme'):phrase('Sweep','Süpürüldü');

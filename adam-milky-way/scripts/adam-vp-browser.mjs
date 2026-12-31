@@ -10,6 +10,7 @@ assert(paint.includes('volumeProfilePainted=key;'));
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <form><label>ADAM <input id=q></label><button>Gönder</button></form><p id=answer role=status></p><canvas id=plot></canvas>
 <script type=module>
+import {candlePriceLabels} from '/src/candle-data-view.js?v=99990';
 import {parseMarketCandles} from '/src/market.js';
 import {readExtraChartBars,combineChartBars,chartPeriodBaseMinutes} from '/src/chart-periods.js?v=99978';
 import {buildDerivedVolumeProfile,refreshDerivedVolume} from '/src/adam-volume-profile-derived.js?v=99978';
@@ -48,6 +49,11 @@ const fixture=(kind)=>{
 };
 window.change=(s)=>{tab=s;draw();};
 window.feed=(s,kind)=>{source=s;bars=fixture(kind);draw();};
+window.narrowProfile=()=>{
+ const rows=Array.from({length:17},(_,i)=>[1700000100+i*300,'102.03','102.1','102','102.06','102.051','1',1]);
+ source='Kraken';loadedInterval='5';bars=parseMarketCandles({result:{XXBTZUSD:rows}},'5',true).series;
+ draw();
+};
 window.feedExtra=(minutes)=>{
  const step=Number(minutes)*60,end=Math.floor(Date.now()/1000/step)*step;
  const rows=Array.from({length:17},(_,i)=>[end-(16-i)*step,'101','104','100','102','101.42',i===16?'99999':'2',3]);
@@ -253,6 +259,11 @@ try{
     await ask('VP gizle',/kaldırdım/i,false);
   }
   assert.equal(calls,minuteCalls,'extra intervals do not fetch 1-minute data');
+  mode='bad';
+  await page.evaluate(()=>window.narrowProfile());
+  await ask('VP çiz',/POC 102,05208 · VAH 102,05417 · VAL 102,05\b/,true);
+  assert.match(await page.locator('#answer').textContent(),/Grafik mumlarından yaklaşık/);
+  await ask('VP gizle',/kaldırdım/i,false);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM VP Chromium 390/1440: submit, real canvas, closed Kraken rows, invalid volume/gap, tab isolation, show/hide, and delayed replies cannot overwrite newer chat.');
