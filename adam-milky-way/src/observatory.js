@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100015";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100016";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3881,21 +3881,33 @@ function adamLoadedEdgeScope(){
   return {window,target,offset:chartOffset,oldest,newest,owner:chartTabOwner(),source,data:bars,length:bars.length,
     manual:manualPriceRange};
 }
+// Bind a pending jump to the rendered window, not just the series. Other pan
+// and zoom commands capture their own state and can intentionally resize it.
+function adamLoadedEdgeActionScope(){
+  const edge=adamLoadedEdgeScope();
+  if(!edge||!adamVerifiedClosedChartWindow(chartFrame)||
+     !Number.isSafeInteger(chartRightSlots)||chartRightSlots<0)return null;
+  const padding=edge.offset?0:Math.min(chartRightSlots,Math.floor(Math.min(edge.window,edge.length)*.35));
+  if(chartFrame.rightSlots!==padding)return null;
+  return {...edge,tab:adamFxActiveTab(),broker:chartBroker,padding};
+}
 function runAdamLoadedEdge(initial,newest=false){
   const refused=()=>phrase('I could not verify the loaded chart window. I did not move it.',
     'Yüklü grafik penceresini doğrulayamadım. Grafiği kaydırmadım.');
-  const same=(a,b,ignoreOffset=false)=>a&&b&&Object.keys(a).every(key=>ignoreOffset&&key==='offset'||a[key]===b[key]);
-  const before=adamLoadedEdgeScope();
+  const same=(a,b)=>a&&b&&Object.keys(a).every(key=>a[key]===b[key]);
+  const before=adamLoadedEdgeActionScope();
   if(!same(initial,before))return refused();
-  if(!chartReadingDock.showChart({protectDraft:true})||!same(before,adamLoadedEdgeScope()))return refused();
-  const target=newest?0:before.target,already=before.offset===target;
+  if(!chartReadingDock.showChart({protectDraft:true})||!same(before,adamLoadedEdgeActionScope()))return refused();
+  // On short series both offsets can be zero while padding hides the oldest candle.
+  const target=newest?0:before.target,already=before.offset===target&&(newest||before.padding===0);
   if(!already)moveChart(target);
-  const after=adamLoadedEdgeScope();
+  const after=adamLoadedEdgeActionScope();
+  const expected=already?before:{...before,offset:target,padding:0};
   const atEdge=newest?
     Number.isSafeInteger(chartFrame?.closedCount)&&chartFrame.closedCount>0&&
       chartFrame.times?.[chartFrame.closedCount-1]===before.newest:
     chartFrame?.first===0&&chartFrame.times?.[0]===before.oldest;
-  if(!same(before,after,true)||after.offset!==target||!atEdge)
+  if(!same(expected,after)||!atEdge)
     return newest?phrase('I could not verify the latest loaded candle in the resulting window.',
       'Sonuçtaki grafik penceresinde en son yüklü mumu doğrulayamadım.'):
       phrase('I could not verify the oldest loaded candle in the resulting window.',
@@ -12966,7 +12978,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const chartHeightScope=scopedAction?.id==='chart-height-set'?adamChartHeightScope():null;
   const replaySpeedScope=scopedAction?.id==='replay-speed-set'?adamReplaySpeedScope():null;
   const loadedEdgeActions=['chart-oldest-loaded','chart-newest-loaded'];
-  const loadedEdgeScope=loadedEdgeActions.includes(scopedAction?.id)?adamLoadedEdgeScope():null;
+  const loadedEdgeScope=loadedEdgeActions.includes(scopedAction?.id)?adamLoadedEdgeActionScope():null;
   const relativePanScope=scopedAction?.id==='chart-relative-pan'?adamRelativePanScope():null;
   const horizontalZoomScope=['chart-horizontal-reset','chart-horizontal-set'].includes(scopedAction?.id)?adamHorizontalResetScope():null;
   const priceAxisEditScope=scopedAction?.id==='chart-price-axis-set'?adamPriceAxisEditScope():null;
@@ -14750,7 +14762,11 @@ function updateNavigation(retryLocalContext = false) {
   syncLiveMarketView();
   const older=byId('chart-older'),newer=byId('chart-newer'),edge=byId('chart-edge');
   const focused=document.activeElement;
-  older.disabled=chartOffset>=maximumOffset();
+  // Match the renderer even when the entire series would fit without a right margin.
+  const end=visibleCandleEnd(),count=Math.min(end,chartWindow());
+  const padding=chartOffset||replayEnd!==null?0:Math.min(chartRightSlots,Math.floor(count*.35));
+  const firstIndex=end-count+padding;
+  older.disabled=!(firstIndex>0);
   newer.disabled=edge.disabled=chartOffset===0;
   // Mobile hides the disabled forward controls; keyboard focus must not fall to body.
   if ((focused===older||focused===newer||focused===edge)&&focused.disabled) {
@@ -14758,14 +14774,14 @@ function updateNavigation(retryLocalContext = false) {
     if (!next.disabled&&next.getClientRects().length) next.focus({preventScroll:true});
     else if (chart.getClientRects().length) chart.focus({preventScroll:true});
   }
-  const end=visibleCandleEnd(),minutes=Number(loadedInterval),last=bars[end-1]?.[0];
+  const minutes=Number(loadedInterval),last=bars[end-1]?.[0];
   const hidden=renderQuoteReadiness(end,minutes,last);
   byId('chart-period').hidden=hidden||!end;
   if (hidden||!end) {
     updateProvenance(importUI, null, null, phrase, timeLabel, priceText);
     return;
   }
-  const first=bars[Math.max(0,end-chartWindow())+(chartOffset||replayEnd!==null?0:Math.min(chartRightSlots,Math.floor(end*.35)))][0];
+  const first=bars[firstIndex][0];
   const window = new Intl.DateTimeFormat(language ? 'tr-TR' : 'en-GB', {
     timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short',
   }).formatRange(first * 1000, last * 1000);

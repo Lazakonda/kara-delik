@@ -149,6 +149,7 @@ window.periodFixture=enabled=>{
  }
 };
 
+const adamFxActiveTab=()=>activeTab;
 const chartTabOwner=()=>JSON.stringify([request,view,replayEnd,symbol,byId('lens').value,chartType]);
 ${take('function canFollow() {','const liveViewScope=')}
 async function loadMarket(options){
@@ -188,11 +189,11 @@ window.configureHorizontalFixture=(preset,override,offset)=>{
 };
 window.horizontalFixtureState=()=>({manualChartWindow,chartOffset,window:chartWindow(),frame:chartFrame,
   vertical:manualPriceRange,objects:items,chartShows,fetches:retryOptions.length});
-window.startOldestFixture=(capacity=16)=>{
+window.startOldestFixture=(capacity=16,padding=0)=>{
   for(const id of ['quote','validation','history','journal']){
     if(!byId(id)){const el=document.createElement('output');el.id=id;document.body.append(el);}
   }
-  fixtureEdgeWindow=capacity;chartOffset=0;draw();
+  fixtureEdgeWindow=capacity;chartOffset=0;chartRightSlots=padding;draw();
 };
 window.panFixtureChart=offset=>moveChart(offset);
 window.endOldestFixture=()=>{fixtureEdgeWindow=null;manualChartWindow=null;chartOffset=0;draw();};
@@ -212,8 +213,10 @@ window.oldestSnapshot=()=>({offset:chartOffset,first:chartFrame.first,time:chart
 function draw(){
  if(skipNextDraw){skipNextDraw=false;return;}
  if(tabOnNextDraw){activeTab=activeTab==='primary'?'second':'primary';tabOnNextDraw=false;}
- const scale=manualPriceRange??{min:6,max:12},candleRight=215,plotRight=candleRight,rightSlots=0,bottom=300;
- const end=(replayEnd??bars.length)-chartOffset,firstVisible=fixtureEdgeWindow?Math.max(0,end-chartWindow()):0;
+ const scale=manualPriceRange??{min:6,max:12},candleRight=215,plotRight=candleRight,bottom=300;
+ const end=(replayEnd??bars.length)-chartOffset;
+ const rightSlots=chartOffset||replayEnd!==null?0:Math.min(chartRightSlots,Math.floor(Math.min(end,chartWindow())*.35));
+ const firstVisible=fixtureEdgeWindow?Math.max(0,end-chartWindow())+rightSlots:0;
  const closedBars=sample?.closed??(fixtureEdgeWindow?bars.slice(firstVisible,end):bars);
  const forming=sample?.open??(fixtureEdgeWindow&&chartOffset===0&&replayEnd===null?
    [bars.at(-1)[0]+300,9,90,1,9]:null);
@@ -297,7 +300,7 @@ document.querySelector('form').addEventListener('submit',event=>{
  const chartHeightScope=scopedAction?.id==='chart-height-set'?adamChartHeightScope():null;
  const replaySpeedScope=scopedAction?.id==='replay-speed-set'?adamReplaySpeedScope():null;
  const loadedEdgeActions=['chart-oldest-loaded','chart-newest-loaded'];
- const loadedEdgeScope=loadedEdgeActions.includes(scopedAction?.id)?adamLoadedEdgeScope():null;
+ ${take('  const loadedEdgeScope=loadedEdgeActions.', '  const relativePanScope=')}
  const relativePanScope=scopedAction?.id==='chart-relative-pan'?adamRelativePanScope():null;
  const horizontalZoomScope=['chart-horizontal-reset','chart-horizontal-set'].includes(scopedAction?.id)?adamHorizontalResetScope():null;
  const priceAxisEditScope=scopedAction?.id==='chart-price-axis-set'?adamPriceAxisEditScope():null;
@@ -2043,7 +2046,18 @@ try{
   await askLimits(/değişikliğini doğrulayamıyorum/);
   await ask(resetHorizontal);assert.match(await answer(),/Sıfırlamadım/);
   assert.deepEqual(await horizontalState(),staleHorizontal);
-  await page.evaluate(()=>{window.setVisibleRangeScale(null);window.endOldestFixture();});
+  await page.evaluate(()=>{window.setVisibleRangeScale(null);window.endOldestFixture();window.startOldestFixture(60,12);});
+  const padded=await oldestSnapshot();
+  assert.equal(padded.first,12);assert.equal(padded.offset,0);
+  await ask(latestRequest);assert.match(await answer(),/zaten en son/);
+  assert.equal((await oldestSnapshot()).first,12,'latest keeps intentional space');
+  await page.evaluate(()=>window.fixture.shiftNextShow());
+  await ask(oldestRequest);assert.match(await answer(),/Grafiği kaydırmadım/);
+  assert.equal((await oldestSnapshot()).first,12,'same symbol, different tab');
+  await page.evaluate(()=>window.fixture.shiftTab());
+  await ask(oldestRequest);assert.match(await answer(),/en eski yüklü muma kaydırdım/);
+  assert.deepEqual(await oldestSnapshot(),{...padded,first:0,time:padded.earliest,chartShows:padded.chartShows+3});
+  await page.evaluate(()=>window.endOldestFixture());
   await page.evaluate(type=>window.setRangeFixtureType(type),priorRangeType);
   const readReplay=()=>page.evaluate(()=>window.fixture.replayReadState());
   const expectReplay=async(prompt,pattern)=>{
