@@ -47,3 +47,50 @@ for(const [lang,expected] of [['tr','0,00001234'],['en','0.00001234']]){
  assert.equal(render(null),'—');
  assert.equal(render(0.1+0.2),lang==='tr'?'0,3':'0.3');
 }
+
+// Use the real chart labels, not a formatter stub: small moves used to look flat.
+const {candlePriceLabels,candleChangeText}=await import('../src/candle-data-view.js');
+const {formatMarketPrice}=await import('../src/quote-integrity.js');
+const begin=src.indexOf('function showOHLC('),stop=src.indexOf('function priceTickStep(',begin);
+assert(begin>=0&&stop>begin);
+for(const language of [true,false]){
+ const locale=language?'tr-TR':'en-US',phrase=(en,tr)=>language?tr:en;
+ const fields=['open','high','low','close'],els={};
+ const byId=id=>els[id]??={children:[{},{}],dataset:{}};
+ const format=(n,symbol)=>formatMarketPrice(n,symbol,n,locale);
+ const card=mountCandleDataView(document,{phrase,formatPrice:format,formatDate:String,formatTime:String});
+ let symbol;
+ const ctx={byId,ohlcFields:fields,priceText:n=>format(n,symbol),language,timeLabel:String,
+  phrase,saveCandleWindowReading(){},candlePriceLabels,candleChangeText};
+ runInNewContext(src.slice(begin,stop)+';this.paint=showOHLC;',ctx);
+ function show(name,values,forming=false){
+  symbol=name;
+  const bar=Object.freeze([300,...values]);
+  ctx.paint(bar,{forming});
+  const current={symbol,source:'CSV',interval:5,view:'bars'};
+  card.update(current,{...current,ohlc:bar,cutoff:600,closed:!forming});
+  const labels=fields.map(k=>els[k].textContent);
+  assert.deepEqual(labels,card.element.children[1].children.filter((_,i)=>i%2).slice(2,6).map(c=>c.textContent));
+  assert.equal(new Set(labels).size,new Set(values).size);
+  assert(!labels.includes('0'));
+  return [labels,els['candle-change'].textContent,els['candle-change'].dataset.direction];
+ }
+ const bound=language?'<%0,01':'<0.01%';
+ for(const up of [true,false]){
+  const prices=up?[144.001,144.004,144,144.003]:[144.003,144.004,144,144.001];
+  assert.deepEqual(show('SOL/USD',prices,!up),[
+   prices.map(x=>String(x).replace('.',language?',':'.')),(up?'+':'−')+bound,up?'up':'down']);
+ }
+ const tiny=show('CSV',[1e-6,1.2e-6,8e-7,1.1e-6]);
+ assert.equal(tiny[0][2],language?'0,0000008':'0.0000008');
+ assert.deepEqual(show('CSV',[1e-9,1e-9,1e-9,1e-9]).slice(1),[language?'%0':'0%','']);
+ const usual=[2987.012,2988.11,2981.233,2982.98];
+ assert.deepEqual(show('XAU/USD',usual),[usual.map(n=>format(n,'XAU/USD')),language?'-%0,13':'-0.13%','down']);
+ assert.equal(candleChangeText(10000,10001,locale),language?'+%0,01':'+0.01%');
+ assert.equal(candleChangeText(0,1,locale),'—');
+ assert.equal(candleChangeText(NaN,1,locale),'—');
+ show('SOL/USD',[10,10.000000000000002,9.999999999999998,10]);
+ ctx.paint(null);
+ assert.equal(els['chart-ohlc'].hidden,true);
+}
+console.log('Candle header and data window agree on tiny, flat and ordinary prices in both languages.');

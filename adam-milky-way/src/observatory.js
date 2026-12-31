@@ -24,7 +24,7 @@ import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,h
 import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99891';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99952';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
-import {mountCandleDataView} from './candle-data-view.js?v=99951';
+import {mountCandleDataView,candlePriceLabels,candleChangeText} from './candle-data-view.js?v=99990';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99959';
 import {renderWatchListCards} from './watch-list-cards.js?v=99961';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
@@ -173,7 +173,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99989";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99990";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2733,17 +2733,17 @@ function showOHLC(bar,{forming=false,gapBefore=false}={}) {
   const when=timeLabel(bar[0])+(gapBefore?phrase(' · Time gap before',' · Öncesinde zaman boşluğu'):'');
   if(label.textContent!==kind)label.textContent=kind;
   if(stamp.textContent!==when)stamp.textContent=when;
+  const locale=language?'tr-TR':'en-US';
+  const labels=candlePriceLabels([bar[1],bar[2],bar[3],bar[4]],priceText,locale);
   ohlcFields.forEach((id, index) => {
     const item = byId(id);
-    const text = priceText(bar[index + 1]);
+    const text = labels[index];
     if (item.textContent !== text) item.textContent = text;
   });
   const change = byId('candle-change');
   const difference = bar[4] - bar[1];
   change.dataset.direction = difference > 0 ? 'up' : difference < 0 ? 'down' : '';
-  const text = bar[1] === 0 ? '—' : new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
-    style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero',
-  }).format(difference / Math.abs(bar[1]));
+  const text = candleChangeText(bar[1],bar[4],locale);
   if (change.textContent !== text) change.textContent = text;
 }
 

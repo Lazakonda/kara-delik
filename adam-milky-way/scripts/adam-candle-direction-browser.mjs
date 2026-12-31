@@ -14,7 +14,7 @@ import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,ad
 import {describeMarketReadiness} from '/src/market-readiness.js';
 import {scenarioReadDataBlock} from '/src/adam-scenario-study.js';
 import {createLiveMarketView,visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
-import {mountCandleDataView} from '/src/candle-data-view.js?v=99951';
+import {mountCandleDataView} from '/src/candle-data-view.js?v=99990';
 import {attachCandleVolume,candleVolume} from '/src/adam-volume-profile.js?v=99904';
 import {derivedCandleVolume} from '/src/adam-volume-profile-derived.js?v=99978';
 import {combineChartBars} from '/src/chart-periods.js?v=99978';
@@ -457,3 +457,5 @@ console.log('Natural closed candle OHLC requests passed.');
 console.log('Natural close time correction stays read-only and verified.');
 
 console.log('Natural close price correction excludes timestamps and live quotes.');
+
+await import('./chart-candle-context-browser.mjs');
