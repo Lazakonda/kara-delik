@@ -12,7 +12,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=100006';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=99998';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=100015';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -58,7 +58,7 @@ import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from 
 import {rsiText} from './adam-rsi-display.js?v=99988';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99981';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99981';
-import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=99998';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=100015';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=99908';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
@@ -103,8 +103,8 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=99998';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=99998';
+import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=100015';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=100015';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100014";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100015";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -13019,13 +13019,16 @@ byId('question-form').addEventListener('submit', (event) => {
   const priorGreyOwner=chartQuestion?.greyOwner??
     (['liquidity','reaction'].includes(chartQuestion?.layerCommand?.id)?chartQuestion.layerCommand.owner:
       ['liquidity','reaction'].includes(chartQuestion?.namedLayerStatus?.id)?chartQuestion.namedLayerStatus.status.owner:null);
-  const priorReaction=chartQuestion?.reactionHelp===true||chartQuestion?.layerCommand?.id==='reaction'||
-    chartQuestion?.namedLayerStatus?.id==='reaction';
-  const greyHelp=chartReadingDock?.isOpen()?readGreyZoneQuestion(rawMessage,
-    !!priorGreyOwner&&priorGreyOwner===adamLayerOwner(),priorReaction):null;
+  const sameGreyTurn=!!priorGreyOwner&&priorGreyOwner===adamLayerOwner();
+  const priorReaction=sameGreyTurn&&(chartQuestion?.reactionHelp===true||chartQuestion?.layerCommand?.id==='reaction'||
+    chartQuestion?.namedLayerStatus?.id==='reaction');
+  const greyHelp=chartReadingDock?.isOpen()?readGreyZoneQuestion(rawMessage,sameGreyTurn,priorReaction):null;
   if(greyHelp){
-    const native=/\b(?:eqh|eql|likidite)\b/i.test(rawMessage);
-    const reactionHelp=!native&&(/gri|gr[ae]y|snipe/i.test(rawMessage.toLocaleLowerCase('tr').replace(/ı/g,'i'))||priorReaction);
+    // Fold dotted/undotted I and combining marks just as the question parser
+    // does. An explicit layer always takes precedence over a prior answer.
+    const subject=normalizeAdam(rawMessage);
+    const native=/\b(?:eqh|eql|likidite|liquidity)\b/.test(subject);
+    const reactionHelp=!native&&(/\b(?:gri|gr[ae]y|snipe)/.test(subject)||priorReaction);
     chartQuestion={greyHelp,greyOwner:adamLayerOwner(),reactionHelp};renderChartAnswer();return;
   }
   if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart(rawMessage)){

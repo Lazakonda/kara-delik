@@ -3,7 +3,9 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {reactionZones} from '../src/reaction-zones.js';
 import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion} from '../src/adam-layer-command.js';
-import {adamChatPhrase} from '../src/adam-chat-phrases.js';
+import {adamChatPhrase,isAdamEditQuestion} from '../src/adam-chat-phrases.js';
+import {candlePriceLabels} from '../src/candle-data-view.js';
+import {normalizeAdam} from '../src/adam-conversation.js';
 
 for(const q of ['gri alanları ve okları çiz','videodaki gri alanlar ve oklar','Gri bölgeleri ve okları göster','gri alanları oklarla göster',
  'Gri dönüş alanlarını çiz','ADAM gri alanları oklarıyla çizer misin?','Snipe çiz','grey reaction areas',
@@ -38,11 +40,94 @@ for(const q of ['gri alanlar ve oklar?', 'gri alanları ve okları çizme','gri 
 }
 assert.deepEqual(readAdamLayerCommand('EQH/EQL çiz'),{id:'liquidity',enabled:true});
 const source=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+// Run the actual submit branch. A pending layer preview is context only;
+// this harness deliberately has no apply, toggle, drawing or order actions.
+const from=source.indexOf('  const priorGreyOwner=');
+const to=source.indexOf('  if(chartReadingDock?.isOpen()&&isAdamAmbiguousClearChart',from);
+assert(from>0&&to>from);
+const submit=runInNewContext('(rawMessage,chartQuestion,render,open)=>{'+
+ 'const renderChartAnswer=()=>render(chartQuestion),adamLayerOwner=()=>"A",chartReadingDock={isOpen:()=>open};'+
+ source.slice(from,to)+'}',{readGreyZoneQuestion,normalizeAdam});
+function route(message,prior=null,open=true){
+ let result=null;
+ submit(message,prior,answer=>{assert.equal(result,null);result={...answer};},open);
+ return result;
+}
+const previous=(id,owner)=>[{greyOwner:owner,reactionHelp:id==='reaction'},
+ {layerCommand:{id,owner,enabled:true}},{namedLayerStatus:{id,status:{owner}}}];
+const reaction=previous('reaction','A'),native=previous('liquidity','A');
+const stale=previous('reaction','B');
+const detail={greyHelp:'detail',greyOwner:'A',reactionHelp:true};
+for(const [type,questions] of [
+ ['visibility',['LİKİDİTE neden yok?', 'likidite niye görünmüyor?', 'EQH/EQL neden yok?', 'Why are liquidity zones missing?']],
+ ['detail',['LİKİDİTE detayları', 'LİKİDİTE detayları'.normalize('NFD'), 'LİKİDİTE\tdetay', 'LIKIDITE detay',
+   'EQH/EQL detay','Liquidity zone details','Show liquidity details']]
+])for(const q of questions)for(const prior of [...reaction,...native,...stale,null]){
+ assert.deepEqual(route(q,prior),{...detail,greyHelp:type,reactionHelp:false},q);
+ assert.equal(readAdamLayerCommand(adamChatPhrase(q)),null,q);
+}
+const explicit=['Gri alan var mı?', 'Gri bölge var mı?', 'griye temas var mı?', 'Fiyat gri alana girdi mi?',
+ 'Griye girdi mi?', 'Gri ok çıktı mı?', 'Gri ok geldi mi?', 'Gri alanda ok var mı?', 'Gri alan ok verdi mi?',
+ 'Snipe ok geldi mi?', 'FİYAT GRİYE TEMAS ETTİ Mİ?'.normalize('NFD'), 'Did the grey zone get tested?',
+ 'Is there a gray zone?', 'Did a grey arrow appear?', 'Did price enter the gray area?'];
+const followups=['Ok geldi mi?', 'ok çıktı mı?', 'ok var mı?', 'Peki temas var mı?', 'temas etti mi?',
+ 'Ok oluştu mu?', 'Did an arrow appear?', 'Was it touched?', 'Is there an arrow?'];
+for(const q of [...explicit,...followups]){
+ for(const text of new Set([q,adamChatPhrase(q)])){
+  assert(!isAdamEditQuestion(text),text);
+  assert.equal(readAdamLayerCommand(text),null,text);
+  assert.equal(readLiquidityLayerCommand(text),null,text);
+  for(const prior of reaction){
+   assert.deepEqual(route(text,prior),detail,text);
+   assert.equal(route(text,prior,false),null,text);
+  }
+  for(const prior of [null,{},...native,...stale,{reactionHelp:true},{namedLayerStatus:{id:'sma20',status:{owner:'A'}}}])
+   assert.deepEqual(route(text,prior),explicit.includes(q)?detail:null,text);
+ }
+}
+for(const q of ['“ok geldi mi?”','"gri ok çıktı mı?"','ok geldi mi ve FX çiz', 'temas var mı?\ngri çiz',
+ 'gri alan var mı yok mu çiz', 'ok gelirse al', 'griye girince sat', 'ok çizme', 'ok var mı? kapat',
+ 'FVG ok çıktı mı?', 'Did an arrow appear and sell?', 'gri ok geldi mi'.repeat(12)]){
+ assert.equal(route(q,reaction[0]),null,q);
+ assert.equal(readAdamLayerCommand(q),null,q);
+}
+assert.equal(route('Kısayolu ne?',route('LİKİDİTE detayları',reaction[0])).reactionHelp,false);
+assert.equal(route('Kısayolu ne?',stale[0]),null);
+assert.equal(route('Ok geldi mi?',route('LİKİDİTE detayları',reaction[0])),null);
+
 const start=source.indexOf('function greyReactionReason('),stop=source.indexOf('function greyZoneAbsence(',start);
 assert(start>=0&&stop>start);
 const reason=runInNewContext(source.slice(start,stop)+';greyReactionReason');
 const prefix=[...Array.from({length:9},()=>[103,104,102,103]),[101,102,100,101],[102,104,101.5,103],[104,106,103,105],
  [105,106,104,105],[104,105,102,103]];
+// Actual answer path: the last close may confirm an arrow, but the same
+// question one candle earlier must not reveal it or change the chart.
+const renderStart=source.indexOf('  if(chartQuestion.greyHelp){');
+const renderEnd=source.indexOf('  if(chartQuestion.layerCommandResult){',renderStart);
+assert(renderStart>0&&renderEnd>renderStart);
+const render=runInNewContext('(chartQuestion,rows,chartOffset,phrase,present)=>{'+
+ 'const chartReadingDock={showResearchAction(action){if(action!==null)throw Error("edit");}},'+
+ 'adamLayerOwner=()=>"A",greyViewportKey=()=>"view",revealed=()=>rows,replayEnd=null,loadedInterval=5,'+
+ 'currentAdamNamedLayerStatus=id=>({kind:id==="reaction"?"on":"off"}),priceText=String,timeLabel=String,'+
+ 'reactionReading=(data,end)=>reactionZones(data,end,300,1800000000);'+source.slice(renderStart,renderEnd)+'}',
+ {reactionZones,greyReactionReason:reason,candlePriceLabels});
+for(const tr of [true,false]){
+ const rows=[...prefix,[103,103.2,100.1,102]].map((b,i)=>[(i+1)*300,...b]);
+ const before=structuredClone(rows);
+ const answer=(message,offset)=>{
+  const lines=[];
+  render(route(message,reaction[0]),rows,offset,(en,local)=>tr?local:en,text=>lines.push(text));
+  assert.equal(lines.length,1);
+  return lines[0];
+ };
+ const question=tr?'Ok çıktı mı?':'Did an arrow appear?';
+ assert.match(answer(question,0),tr?/↑ Dönüş kapanışı: 4800/:/↑ Rejection close: 4800/);
+ assert.match(answer(question,1),tr?/Henüz test edilmedi/:/Not yet tested/);
+ assert.doesNotMatch(answer(question,1),/↑|4800/);
+ assert.match(answer(tr?'LİKİDİTE neden yok?':'Liquidity details',0),
+   tr?/Likidite katmanı kapalı/:/liquidity layer is off/);
+ assert.deepEqual(rows,before);
+}
 const mirror=([o,h,l,c])=>[206-o,206-l,206-h,206-c];
 const outside=[102,105,101.5,104];
 for(const tr of [false,true])for(const lower of [true,false]){

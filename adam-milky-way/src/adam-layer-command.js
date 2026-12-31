@@ -31,9 +31,21 @@ const greyName='(?:'+withArrows+'|'+areaTR+'|'+areaEN+'|snipe(?: bolgesi| zone)?
 const reactionPair=new RegExp('^'+withArrows+'$');
 const arrowTR='(?:(?:(?:neden |niye )?ok(?:lar)?|ok(?:lar)? (?:neden|niye)) (?:yok|cikmadi|gelmedi|gorunmuyor|gozukmuyor|olusmadi)|(?:neden|niye) ok (?:vermedi|cizmedi|cikarmadi))';
 const arrowEN='(?:why (?:is there no (?:reversal |reaction )?arrow|no arrow|did no arrow appear)|where is the arrow)';
-const askReactionTR=new RegExp('^(?:(?:fiyat )?(?:griye|gri (?:alana|bolgeye|banda)|snipe bolgesine) (?:degdi|dokundu|temas etti)(?: m[iu]| (?:ama )?'+arrowTR+')|(?:gri|snipe|snipe bolgesi|'+areaTR+') (?:'+arrowTR+'|test edildi mi|temas var mi|ok (?:var mi|verdi mi)))$');
-const askReactionEN=new RegExp('^(?:(?:why (?:is there )?no|where is the) (?:gr[ae]y|snipe) (?:zone |area )?arrow|'+arrowEN+' (?:in|on|at|for) (?:the )?'+areaEN+'|(?:was|has) (?:the )?'+areaEN+' (?:been )?(?:tested|touched)|did (?:the )?price (?:touch|test) (?:the )?'+areaEN+')$');
-const arrowFollowup=new RegExp('^(?:'+arrowTR+'|'+arrowEN+'|test edildi mi|degdi mi|dokundu mu|was it tested)$');
+// Presence and contact are questions, never requests to add an arrow.
+// Keep bare forms separate: only the immediately preceding reaction turn
+// on the same chart may supply their missing subject.
+const arrowStatusTR='ok (?:var mi|geldi mi|cikti mi|olustu mu|verdi mi)';
+const contactTR='(?:(?:degdi|dokundu|temas etti) m[iu]|temas var mi|girdi mi)';
+const askReactionTR=new RegExp('^(?:(?:fiyat )?(?:griye|gri (?:alana|bolgeye|banda)|snipe bolgesine) '+
+ '(?:'+contactTR+'|(?:degdi|dokundu|temas etti)(?: ama)? '+arrowTR+')|'+
+ '(?:gri|snipe|snipe bolgesi|gri (?:alanda|bolgede|bantta)|'+areaTR+') (?:'+arrowTR+'|test edildi mi|temas var mi|'+arrowStatusTR+')|'+
+ '(?:grafikte )?(?:'+areaTR+'|snipe bolgesi) var mi)$');
+const askReactionEN=new RegExp('^(?:(?:why (?:is there )?no|where is the) (?:gr[ae]y|snipe) (?:zone |area )?arrow|'+
+ arrowEN+' (?:in|on|at|for) (?:the )?'+areaEN+'|(?:was|has) (?:the )?'+areaEN+' (?:been )?(?:tested|touched)|'+
+ 'did (?:the )?price (?:touch|test|enter) (?:the )?'+areaEN+'|did (?:the )?'+areaEN+' get (?:tested|touched)|'+
+ 'is there a gr[ae]y (?:reaction )?(?:area|zone|arrow)|did (?:a|the) gr[ae]y arrow appear)$');
+const arrowFollowup=new RegExp('^(?:'+arrowTR+'|'+arrowEN+'|'+arrowStatusTR+'|'+contactTR+'|test edildi mi|'+
+ 'was it (?:tested|touched)|did (?:an|the) arrow appear|is there an arrow)$');
 const liquidityName='(?:'+greyName+'|eqh (?:ve |and )?eql|eql (?:ve |and )?eqh|likidite(?: bolgeleri(?:ni)?)?|esit (?:dip ve tepe|tepe ve dip)(?:leri(?:ni)?|ler)|liquidity(?: zones)?|equal (?:highs and lows|lows and highs))';
 const isLiquidityName=name=>new RegExp('^'+liquidityName+'$').test(name);
 // Shortcut questions only describe the existing layer; they never toggle it.
@@ -53,6 +65,8 @@ export function readGreyZoneQuestion(value,sameGreyTurn=false,sameReaction=false
  const raw=input.replace(/,[ \t]*(?=neden |niye |why )/i,' ').replace(/\b(EQH|EQL)[ \t]*\/[ \t]*(EQL|EQH)\b/i,'$1 $2');
  if(!/^[\p{L}\p{M} \t]+[.?]?$/u.test(raw))return null;
  const text=key(raw).replace(/^(?:adam |peki )+/,'');
+ if(/^(?:why are liquidity zones (?:missing|not visible)|where are the liquidity zones)$/.test(text))return 'visibility';
+ if(/^(?:(?:show|read) )?(?:the )?liquidity (?:zone )?details$/.test(text))return 'detail';
  if(askReactionTR.test(text)||askReactionEN.test(text)||
     (sameGreyTurn===true&&sameReaction===true&&arrowFollowup.test(text)))return 'detail';
  if(greyShortcutTR.test(text)||greyShortcutEN.test(text)||
