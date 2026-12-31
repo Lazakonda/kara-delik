@@ -174,7 +174,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99995";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99996";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -11350,15 +11350,16 @@ function visibleOhlcReadingCopy(scan,scope){
       phrase('Gap intervals: ','Boşluk aralıkları: '))+
       recentGaps.map(({from,to})=>timeLabel(from)+' → '+timeLabel(to)).join(' · '),
   ]:[];
-  const level=n=>priceText(n,scope.symbol);
+  const [firstLabel,lastLabel,lowLabel,highLabel]=candlePriceLabels([first,last,low,high],
+    value=>priceText(value,scope.symbol),phrase('en-US','tr-TR'));
   return [
     scope.symbol+' · '+scope.interval+phrase('m',' dk')+' · '+source,
     ...(gapCount?gaps:[phrase('Short range: price movements in these candles only. A full technical read needs at least 24 consecutive closed candles.',
       'Kısa pencere: Yalnız bu mumlardaki fiyat hareketi. Tam teknik okuma için en az 24 kesintisiz kapanmış mum gerekir.')]),
     phrase('Up ','Yükselen ')+counts.up+' · '+phrase('Down ','Düşen ')+counts.down+' · '+phrase('Flat ','Yatay ')+counts.flat,
-    (inputBars===1?phrase('Close: ','Kapanış: ')+level(last):
-      phrase('First and last close: ','İlk ve son kapanış: ')+level(first)+' → '+level(last))+
-      ' · '+phrase('Low–high: ','En düşük–en yüksek: ')+level(low)+' – '+level(high),
+    (inputBars===1?phrase('Close: ','Kapanış: ')+lastLabel:
+      phrase('First and last close: ','İlk ve son kapanış: ')+firstLabel+' → '+lastLabel)+
+      ' · '+phrase('Low–high: ','En düşük–en yüksek: ')+lowLabel+' – '+highLabel,
   ].join('\n');
 }
 function fullReadingReceipt(){
@@ -11893,10 +11894,17 @@ function replyRulerReading(previous=null){
   const key=JSON.stringify(rows.map(row=>row.slice(0,5)));
   if(previous&&key!==previous.rows)return reject();
   const symbol=currentSymbol()[0],open=rows[0][1],close=rows.at(-1)[4];
-  const pct=new Intl.NumberFormat(phrase('en-US','tr-TR'),{
-    style:'percent',signDisplay:'exceptZero',maximumFractionDigits:3
-  }).format((close-open)/open);
   const high=Math.max(...rows.map(row=>row[2])),low=Math.min(...rows.map(row=>row[3]));
+  const locale=phrase('en-US','tr-TR'),change=(close-open)/open;
+  const [openLabel,highLabel,lowLabel,closeLabel]=candlePriceLabels([open,high,low,close],
+    value=>priceText(value,symbol),locale);
+  const percent=new Intl.NumberFormat(locale,{style:'percent',signDisplay:'exceptZero',maximumFractionDigits:3});
+  let pct=Number.isFinite(change)?percent.format(change):'—';
+  // Preserve the direction when a real change would otherwise read as zero.
+  if(change!==0&&pct===percent.format(0)){
+    const bound=new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:3}).format(.00001);
+    pct=(change>0?'+':'−')+'<'+bound;
+  }
   const up=rows.filter(row=>row[4]>row[1]).length,down=rows.filter(row=>row[4]<row[1]).length;
   const result=continuous&&!short?studyAnswer(scan,{kind:'read',levels:null},{
     symbol,interval:loadedInterval,source,focus:'read',lens:'visible',price:priceText,time:timeLabel,t:phrase
@@ -11907,8 +11915,8 @@ function replyRulerReading(previous=null){
   replyAdam([previous?phrase('I rechecked the same selection.','Aynı seçimi yeniden kontrol ettim.'):'',
     symbol+' · '+loadedInterval+phrase('m',' dk')+' · '+source,
     phrase('Selected range · ','Seçili aralık · ')+count+phrase(' closed candles',' kapanmış mum'),
-    phrase('Open → close  ','Açılış → kapanış  ')+priceText(open)+' → '+priceText(close)+'  ('+pct+')',
-    phrase('Low ','Dip ')+priceText(low)+phrase(' · High ',' · Tepe ')+priceText(high),
+    phrase('Open → close  ','Açılış → kapanış  ')+openLabel+' → '+closeLabel+'  ('+pct+')',
+    phrase('Low ','Dip ')+lowLabel+phrase(' · High ',' · Tepe ')+highLabel,
     scan.gapCount?phrase('Time gaps · ','Zaman boşluğu · ')+scan.gapCount+phrase(' · OHLC summary only',' · Yalnızca mum özeti'):
       short?phrase('A technical read needs 24 consecutive closes.','Teknik okuma için 24 kesintisiz kapanış gerekiyor.'):
       phrase('Technical reading in details.','Teknik okuma ayrıntılarda.'),

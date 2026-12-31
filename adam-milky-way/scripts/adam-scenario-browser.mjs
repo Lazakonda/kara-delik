@@ -11,6 +11,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <button id=pan-history>Pan into history</button><button id=clear-history-pan>Back to live</button><button id=revise-history>Revise a visible candle</button><button id=short-fixture>Modify short test sample</button><button id=clip>Clip canvas</button><button id=forget>Unrelated chat</button><button id=stop>Stop</button><button id=next>Another close</button><button id=other>Another chart</button>
 <button id=outcome>Load outcome fixture</button><button id=ambiguous>Load ambiguity fixture</button><button id=observation>Load observation fixture</button><button id=retest>Load retest fixture</button><button id=data-gap>Load data fixture</button><button id=readiness>Load review fixture</button><dialog id=pair-compare></dialog><select id=lens><option>5</option><option>15</option><option>30</option><option>60</option></select>
 <script type=module>
+import {candlePriceLabels} from '/src/candle-data-view.js?v=99990';
 import {readAdamVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
 import {readLiquidityLayerCommand,readGreyZoneQuestion} from '/src/adam-layer-command.js';
 import {liquidityZoneMarks} from '/src/liquidity-zones.js';
@@ -455,6 +456,10 @@ byId('clear-history-pan').onclick=()=>{
    tab='NASDAQ 100 CFD';source='biquote';
    bars=gap==='short'||gap==='short-invalid'?makeBars(14).filter((b,i)=>i!==7&&i!==11):makeBars(280).filter((b,i)=>i!==277);
    if(gap==='short-invalid')bars[2]=[bars[2][0],100,99,98,101];
+   marketRevision++;
+ }
+ if(byId('clear-history-pan').dataset.tiny==='yes'){
+   bars=makeBars(2).map(([at],i)=>[at,144,144.000025,143.999987,i?144.000003:144.000002]);
    marketRevision++;
  }
  if(byId('clear-history-pan').dataset.flat==='true')bars=bars.map(([at])=>[at,4000,4001,3999,4000]);
@@ -2080,6 +2085,20 @@ try{
     await send(language==='tr'?'Ekrandaki mumları oku':'Read the visible candles');
     await wait(language==='tr'?/Zaman boşluğu: 1/:/Time gaps: 1/);
   }
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  // This selection is separate from the chart-window and replay tests below.
+  await page.locator('#clear-history-pan').evaluate(el=>el.dataset.tiny='yes');
+  await page.locator('#clear-history-pan').click();
+  await canvas.evaluate(el=>el.dataset.sample='2');
+  await send('Seçtiğim aralığı oku');await wait(/Seçili aralık · 2 kapanmış mum/);
+  assert.match(await answer.innerText(),/144 → 144,000003 \(\+<%0,001\)/);
+  assert.match(await answer.innerText(),/Dip 143,999987 · Tepe 144,000025/);
+  await send('Emin misin?');await wait(/Aynı seçimi yeniden kontrol ettim/);
+  assert.match(await answer.innerText(),/\+<%0,001/);
+  await canvas.evaluate(el=>delete el.dataset.sample);
+  await send('Ekrandaki mumları oku');await wait(/İlk ve son kapanış: 144,000002 → 144,000003/);
+  assert.doesNotMatch(await answer.innerText(),/TP |SL |Giriş koşulu/);
+  console.log('Small moves stay distinct in selected and visible closed ranges at '+width);
   await page.goto('http://127.0.0.1:'+server.address().port);
   const visibleBounds='Bu özetteki ilk ve son mum ne zaman kapandı?';
   const visibleGaps='Bu özette veri boşluğu var mı?';
