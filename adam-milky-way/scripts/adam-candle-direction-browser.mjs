@@ -14,11 +14,13 @@ import {isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,ad
 import {describeMarketReadiness} from '/src/market-readiness.js';
 import {scenarioReadDataBlock} from '/src/adam-scenario-study.js';
 import {createLiveMarketView,visibleLiveQuote,visibleOpenCandle} from '/src/live-market-view.js';
-import {mountCandleDataView} from '/src/candle-data-view.js?v=99990';
+import {formatMarketPrice} from '/src/quote-integrity.js?v=99896';
+import {mountCandleDataView,candlePriceLabels} from '/src/candle-data-view.js?v=99990';
 import {attachCandleVolume,candleVolume} from '/src/adam-volume-profile.js?v=99904';
 import {derivedCandleVolume} from '/src/adam-volume-profile-derived.js?v=99978';
-import {combineChartBars} from '/src/chart-periods.js?v=99978';
-const phrase=(_,tr)=>tr,priceText=String,timeLabel=String;
+import {combineChartBars,chartPeriodBaseMinutes} from '/src/chart-periods.js?v=99978';
+const phrase=(_,tr)=>tr,timeLabel=String;
+const priceText=(value,name=symbol,scale=value)=>formatMarketPrice(value,name,scale,'tr-TR');
 const chartOffset=0,currentSymbol=()=>[symbol];
 let view='bars',loadedInterval=5,lensInterval=5,state='ready',chartUpload=0;
 const byId=()=>({value:lensInterval});
@@ -75,6 +77,7 @@ document.querySelector('form').onsubmit=e=>{
 window.fixture={
  set(open,close,verified=600){lastClosed=verified;bars=[[300,open,10,1,close]];},
  pair(rows,closed){bars=rows;lastClosed=closed;},
+ volume(n){attachCandleVolume(bars.at(-1),bars.at(-1)[4],n);},
  configure(q){
    if('source' in q)source=q.source;
    if('timing' in q)timing=q.timing;
@@ -281,6 +284,22 @@ try{
   await config({lens:5});await set(4,5,900);await ask(rangeQuestion);
   assert.match(await answer.textContent(),/doğrulanmış kapanmış mum yok/);
   const volQuestion='Son kapanan mumun hacmi kaç?';
+  await config({symbol:'SOL/USD',now:600000,interval:5,lens:5,source:'Kraken'});
+  await page.evaluate(()=>window.fixture.pair([[300,144.001,144.004,144,144.003]],600));
+  await ask('Son mum hangi renk?');
+  assert.match(await answer.textContent(),/Yukarı.*Açılış: 144,001 · Kapanış: 144,003/s);
+  await ask('Son kapanış kaç?');
+  assert.match(await answer.textContent(),/Son kapanış: 144,003 · Mum kapanış zamanı: 600/);
+  await ask('Son kapanan mumu oku');
+  assert.match(await answer.textContent(),/Açılış: 144,001 · En yüksek: 144,004 · En düşük: 144 · Kapanış: 144,003/);
+  await page.evaluate(()=>window.fixture.volume(2.75));
+  await ask(volQuestion);
+  assert.match(await answer.textContent(),/Kapanan mumun hacmi: 2,75 SOL\nMum kapanış zamanı: 600/);
+  await page.evaluate(()=>{window.fixture.volume(0);window.fixture.redraw();});
+  assert.match(await answer.textContent(),/Görünen mum değişti/);
+  await ask('Last closed candle volume');
+  assert.match(await answer.textContent(),/Kapanan mumun hacmi: 0 SOL/);
+  await config({symbol:'BTC/USD'});
   await set(4,5);await ask(volQuestion);
   assert.match(await answer.textContent(),/BTC\/USD · 5 dk.*\n.*Kraken.*\n.*doğrulanmış hacim değeri yok.*sıfır olduğu anlamına gelmez.*\n.*kapanış zamanı: 600/);
   await config({newRequest:true});await page.evaluate(()=>window.fixture.redraw());
@@ -302,7 +321,7 @@ try{
   const fresh={price:12.34,timestamp:599000};
   await config({source:'biquote',quote:fresh});await ask('Şu an fiyat kaç?');
   assert.match(await answer.textContent(),/BTC\/USD · biquote/);
-  assert.match(await answer.textContent(),/Son canlı orta fiyat: 12.34 · Kotasyon zamanı: 599/);
+  assert.match(await answer.textContent(),/Son canlı orta fiyat: 12,34 · Kotasyon zamanı: 599/);
   await config({now:630001,quote:{price:99,timestamp:630000}});await page.evaluate(()=>window.fixture.redraw());
   assert.match(await answer.textContent(),/doğrulanmış canlı kotasyon yok/);
   assert.doesNotMatch(await answer.textContent(),/12.34|99/);
@@ -436,12 +455,12 @@ try{
       bars:[[mode==='forming'?21600:14400,2000,2010,1990,2005]],closed:28800};
     await page.evaluate(x=>window.fixture.finish(x),packet);
     if(mode==='ready'){
-      await answer.getByText(/En yüksek: 2010/).waitFor();
+      await answer.getByText(/En yüksek: 2\.010/).waitFor();
       assert.match(await answer.textContent(),/XAU\/USD · 240 dk\s+biquote/);
-      assert.match(await answer.textContent(),/Açılış: 2000.*En yüksek: 2010.*En düşük: 1990.*Kapanış: 2005/s);
+      assert.match(await answer.textContent(),/Açılış: 2\.000.*En yüksek: 2\.010.*En düşük: 1\.990.*Kapanış: 2\.005/s);
     }else{
       await answer.getByText(/Kalan adımları/).waitFor();
-      assert.doesNotMatch(await answer.textContent(),/Açılış:|Kapanış: 2005/);
+      assert.doesNotMatch(await answer.textContent(),/Açılış:|Kapanış: 2\.005/);
     }
   }
   assert.deepEqual(await page.evaluate(()=>window.runDataWindowVolume()),{native:'2,75',unverified:'—',forming:'—',tiny:'0,00001234',zero:'0',csv:'—',biquote:'—',aggregate:'6'});

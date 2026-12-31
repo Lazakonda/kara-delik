@@ -173,7 +173,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99990";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99991";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8177,7 +8177,9 @@ async function followCandles() {
     if(revision==='unchanged'){
       if(refreshVolumeMetadata(result.series)){
         volumeDataEpoch++;
-        if(volumeProfiles.size||chartQuestion?.studyVolumeVersion!==undefined)draw();
+        // Refresh the stored data-window reading even when its panel is closed.
+        // Chat can also own a volume answer with no active VP or VWAP.
+        draw();
       }
       repaintClosedFeedState(wasWarning,previousIssue);
       // The peer can catch up independently of an unchanged main feed.
@@ -9502,8 +9504,11 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const current=chartReadinessEvidence({last:row?.[0],minutes:Number(loadedInterval),showSource:true});
     if(q.kind!==current.kind||q.symbol!==currentSymbol()[0]||q.interval!==String(loadedInterval)||q.feed!==source||
         q.view!==view||q.replay!==replayEnd||q.offset!==chartOffset||q.row!==JSON.stringify(row?.slice(0,5)??null)||
-        q.fieldOwner&&(q.fieldOwner!==chartTabOwner()||state!=='ready'||pairWorkspace?.isOpen()||
+        q.fieldOwner&&(q.fieldOwner!==chartTabOwner()||state!=='ready'||pairWorkspace?.isOpen()||byId('pair-compare')?.open||
           String(byId('lens')?.value)!==String(loadedInterval))||
+        q.rows&&(q.closedAt!==current.lastClosed||q.closedAt>Date.now()/1000)||
+        q.volumeCheck&&q.rows&&q.verifiedVolume!==adamClosedVolume(row,readAdamClosedCandle(row,{
+          interval:q.interval,verifiedClosedAt:current.lastClosed,now:Date.now()/1000}),q.symbol)||
         q.comparison&&q.prior!==JSON.stringify(bars[end-2]?.slice(0,5)??null)){
       present(phrase('The displayed candle changed. Ask again for this chart.',
         'Görünen mum değişti. Bu grafik için tekrar sor.'));return;
@@ -10549,10 +10554,21 @@ function adamCandlePairChoiceKey(){
   const pair=compareAdamClosedCandles(row,prior,{interval,verifiedClosedAt:display.lastClosed,now:Date.now()/1000});
   return pair?JSON.stringify([chartTabOwner(),source,chartBroker,chartOffset,display.kind,pair]):null;
 }
+// Only the provider's verified sidecar on this exact closed row may supply volume.
+// A rollup must have every closed child; a sixth CSV field is never evidence.
+function adamClosedVolume(row,candle,symbol){
+  if(!candle||source!=='Kraken'||!['BTC/USD','ETH/USD','SOL/USD'].includes(symbol)||candle.low<=0)return null;
+  const cadence=candle.closedAt-candle.openedAt;
+  if(candle.openedAt%cadence!==0)return null;
+  const amount=chartPeriodBaseMinutes(cadence/60)===null?candleVolume(row)?.volume:
+    derivedCandleVolume(row,{cadence,now:candle.closedAt});
+  return Number.isFinite(amount)&&amount>=0?amount:null;
+}
 function answerAdamClosedCandle(actionReceipt='',detail='ohlc'){
-  const scopedField=detail==='ohlc'||isAdamScopedCandleField(detail);
+  const showPrices=['ohlc','direction','open','high','low','bounds','close','close-price-only'].includes(detail);
+  const scopedField=showPrices||isAdamScopedCandleField(detail);
   if(scopedField&&(view!=='bars'||state!=='ready'||!['Kraken','biquote','CSV'].includes(source)||
-      pairWorkspace?.isOpen()||String(byId('lens')?.value)!==String(loadedInterval))){
+      pairWorkspace?.isOpen()||byId('pair-compare')?.open||String(byId('lens')?.value)!==String(loadedInterval))){
     replyAdam(detail==='volume'?phrase('I could not verify a closed candle for a volume check in this view.',
       'Bu görünümde hacim için kapanmış bir mumu doğrulayamadım.'):
       phrase('There is no verified closed candle in this view.','Bu görünümde doğrulanmış kapanmış mum yok.'));return;
@@ -10575,10 +10591,23 @@ function answerAdamClosedCandle(actionReceipt='',detail='ohlc'){
   const comparison=['body','range','opening-gap'].includes(detail),prior=bars[end-2];
   const price=detail==='opening-gap'?value=>priceText(value,symbol,Math.max(Math.abs(row?.[1]),Math.abs(prior?.[4]))):priceText;
   const opts={phrase,price,time:timeLabel,detail};
-  const rows=comparison?formatAdamClosedCandleComparison(compareAdamClosedCandles(row,prior,ctx),opts):
-    formatAdamClosedCandle(readAdamClosedCandle(row,ctx),opts);
+  const candle=comparison?null:readAdamClosedCandle(row,ctx);
+  const volumeCheck=detail==='volume',verifiedVolume=volumeCheck?adamClosedVolume(row,candle,symbol):null;
+  if(candle&&showPrices){
+    const values=[candle.open,candle.high,candle.low,candle.close];
+    const labels=candlePriceLabels(values,priceText,phrase('en-US','tr-TR'));
+    opts.price=value=>labels[values.indexOf(value)]??priceText(value);
+  }
+  let rows;
+  if(verifiedVolume!==null){
+    const amount=new Intl.NumberFormat(phrase('en-US','tr-TR'),{maximumSignificantDigits:15}).format(verifiedVolume);
+    rows=[phrase('Closed candle volume: ','Kapanan mumun hacmi: ')+amount+' '+symbol.split('/')[0],
+      ...formatAdamClosedCandle(candle,{...opts,detail:'close-time'})];
+  }else rows=comparison?formatAdamClosedCandleComparison(compareAdamClosedCandles(row,prior,ctx),opts):
+    formatAdamClosedCandle(candle,opts);
   const feedName=source==='CSV'?phrase('Local CSV','Yerel CSV'):source;
   chartQuestion={actionReceipt,closedCandleReading:{symbol,interval,feed:source,view,replay:replayEnd,offset:chartOffset,
+    volumeCheck,verifiedVolume,closedAt:display.lastClosed,
     row:JSON.stringify(row?.slice(0,5)??null),fieldOwner:scopedField?chartTabOwner():null,comparison,prior:comparison?JSON.stringify(prior?.slice(0,5)??null):null,
     kind:display.kind,headline:[feedName,display.headline].filter(Boolean).join(' · '),rows:feedName?rows:null}};
   renderChartAnswer();
