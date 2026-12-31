@@ -7,6 +7,7 @@ const source=await readFile('src/observatory.js','utf8');
 const take=(from,to)=>{const i=source.indexOf(from),j=source.indexOf(to,i+1);assert(i>=0&&j>i);return source.slice(i,j);};
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><main><canvas width="300" height="260"></canvas><form><label>Mesaj <input></label><button>Sor</button></form><button id="apply" hidden>Katman değişikliğini uygula</button><p id="answer" role="status"></p><input id="lens" value="5" type="hidden"><div id="layers"></div></main>
 <script type="module">
+import {normalizeAdam} from '/src/adam-conversation.js';
 import {reactionZones,paintReactionZones} from '/src/reaction-zones.js';
 import {candlePriceLabels} from '/src/candle-data-view.js';
 import {mountChartTabs} from '/src/chart-tabs-view.js';
@@ -113,7 +114,7 @@ document.body.dataset.ready='yes';
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://fixture').pathname;
  if(path==='/')return res.setHeader('content-type','text/html; charset=utf-8').end(html);
- if(!['/src/chart-data-window.js','/src/reaction-zones.js','/src/candle-data-view.js','/src/adam-layer-command.js','/src/chart-tabs-view.js','/src/chart-tabs-state.js','/src/chart-tab-transition.js','/src/liquidity-zones.js'].includes(path))return res.writeHead(404).end();
+ if(!['/src/adam-conversation.js','/src/chart-data-window.js','/src/reaction-zones.js','/src/candle-data-view.js','/src/adam-layer-command.js','/src/chart-tabs-view.js','/src/chart-tabs-state.js','/src/chart-tab-transition.js','/src/liquidity-zones.js'].includes(path))return res.writeHead(404).end();
  return res.setHeader('content-type','text/javascript').end(await readFile('.'+path));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -125,7 +126,10 @@ try{
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('body[data-ready=yes]').waitFor({timeout:5000});
   const input=page.getByLabel('Mesaj'),apply=page.locator('#apply'),answer=page.locator('#answer');
-  const ask=async text=>{await input.fill(text);await input.press('Enter');};
+  const ask=async text=>{
+    await input.fill(text);await input.press('Enter');
+    assert.deepEqual(errors,[],'Unexpected page error after '+text+': '+errors.join('; '));
+  };
   for(const [id,labels] of Object.entries(catalog)){
    const layer=page.locator('[data-layer="'+id+'"]');
    for(const [verb,a,b,word] of [['aç','false','true','açıldı'],['kapat','true','false','kapatıldı']]){
@@ -170,6 +174,7 @@ try{
     assert.equal(await page.evaluate(()=>window.fixture.clicks()),beforeHelp);
   };
   await ask('griyi nasıl çiziyor şuam');
+  assert.match(await answer.textContent(),/iki kapanmış mum.*orta çizgi/);
   await hint('ne yazmam lazjm çizmesi için');
   await hint('kısayolu yokmu bunu yazmanın');
   await ask('gri');assert.equal(await apply.isVisible(),true);
@@ -182,6 +187,15 @@ try{
   assert.doesNotMatch(await answer.textContent(),help);
   await configuration({broker:''});
   await ask('gri açık mı?');await hint('kısayolu var mı?');
+  // Replacing the subject must override a previous reaction turn, even
+  // when Turkish capital I is typed with a separate combining dot.
+  for(const text of ['LİKİDİTE neden yok?', 'LİKİDİTE detayları'.normalize('NFD'), 'Liquidity zone details']){
+    await ask('Gri alan var mı?');assert.match(await answer.textContent(),/Gri alanlar kapalı/);
+    await ask(text);assert.match(await answer.textContent(),/Likidite katmanı kapalı/);
+    await ask('Ok geldi mi?');assert.equal(await answer.textContent(),'Komut yok');
+    assert(await apply.isHidden());
+    assert.equal(await page.evaluate(()=>window.fixture.clicks()),beforeHelp);
+  }
   assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
   await ask('gri neden yok');assert.match(await answer.textContent(),/kapalı.*Gri/);
   assert.equal(await apply.isHidden(),true);
@@ -207,7 +221,8 @@ try{
   await ask('Gri alanları ve okları çiz');
   await apply.click();
   for(const q of ['Griye değdi neden ok yok?', 'gri neden ok vermedi?', 'gri alan test edildi mi?',
-    'snipe neden ok yok?', 'why is there no grey arrow?', 'gri ok neden çıkmadı?', 'Ok niye yok?']){
+    'snipe neden ok yok?', 'why is there no grey arrow?', 'gri ok neden çıkmadı?', 'Ok niye yok?',
+    'Griye temas var mı?', 'Ok çıktı mı?', 'Fiyat gri alana girdi mi?', 'Did an arrow appear?']){
     await ask(q);
     assert.match(await answer.textContent(),/Henüz test edilmedi/);
     assert(await apply.isHidden());
@@ -216,9 +231,14 @@ try{
   }
   await page.evaluate(()=>window.fixture.viewport(1));
   assert.match(await answer.textContent(),/↑ Dönüş kapanışı/);
+  await ask('Ok geldi mi?');assert.match(await answer.textContent(),/↑ Dönüş kapanışı/);
+  assert(await apply.isHidden());
   await page.evaluate(()=>window.fixture.viewport(2));
   assert.doesNotMatch(await answer.textContent(),/Dönüş kapanışı/);
   await configuration({broker:'other'});
+  await ask('Ok geldi mi?');assert.equal(await answer.textContent(),'Komut yok');
+  await configuration({broker:''});
+  await ask('Gri detay');await configuration({broker:'other'});
   await ask('Ok niye yok?');assert.equal(await answer.textContent(),'Komut yok');
   await configuration({broker:''});
   await ask('EQH/EQL detay');await ask('Ok niye yok?');assert.equal(await answer.textContent(),'Komut yok');
