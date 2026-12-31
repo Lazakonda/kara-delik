@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
+import {scanFailureReason} from '../src/trade-desk.js';
+import {withinRequestBudget} from '../src/request-budget.js';
+import {retryDelay,compareFeedRevision,mergeFeedCandles} from '../src/quote-integrity.js';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const source=await readFile('src/observatory.js','utf8');
 const start=source.indexOf('function repaintClosedFeedState(');
@@ -92,7 +95,7 @@ window.check=async value=>{
 updateNavigation();refreshFrozenTradePanel();renderScenarioComparison();draw();
 document.body.dataset.ready='yes';
 </script>`;
-const loadWiring=source.slice(source.indexOf('async function loadMarket('),source.indexOf('function canFollow()'));
+const loadWiring=source.slice(source.indexOf('async function loadMarket('),source.indexOf('const liveViewScope='));
 const loadingFixture=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <select id=lens><option value=5>5</option></select><output id=status></output>
 <script>
@@ -102,29 +105,80 @@ let pairChoice='',frozenTradePlan=null,chartGestureMarket='',chartRightSlots=0,m
 let comparisonBars=[],comparisonSource='',comparisonScope='',comparisonState='error',customPair=null;
 let historyResult=null,historyMatch=null,historyMessage=null,replayEnd=null,chartOffset=0,hovered=null,keyboardCandle=null;
 let refreshConnectionRequest=null,comparisonController=null,comparisonLastStarted=0,marketRequest=new AbortController();
-let pending=null,online=true,historyWrites=0;
+let online=true,historyWrites=0,autoFollow=false,refreshBusy=false,uploadState='',hidden=false;
+let tab='first',symbol='BTC/USD';
+const activeChartCsvTab=()=>tab,requests=[];
+Object.defineProperty(document,'hidden',{get:()=>hidden});
 Object.defineProperty(navigator,'onLine',{get:()=>online});
 const old=[[1800000000,100,105,99,102]],incoming=[[1800000300,102,107,101,106]];
 let bars=old;
-const byId=id=>document.getElementById(id),currentSymbol=()=>['BTC/USD'];
+const byId=id=>document.getElementById(id),currentSymbol=()=>[symbol];
 const isChartMarketPeriod=()=>true,isLiveInterval=()=>true,archiveKey=()=>'',restoreArchive=async()=>null;
 const stopReplay=()=>{},stopHistorySearch=()=>{},resetTrace=()=>{},rememberWorkspace=()=>{},releaseScreenshot=()=>{};
 const renewMarketRequest=()=>{marketRequest.abort();marketRequest=new AbortController();return ++request;};
 const refreshVolumeMetadata=()=>false;
-const updateDefaultComparison=()=>{},compareFeedRevision=()=> 'new',mergeFeedCandles=(old,next)=>[...old,...next];
-const withinRequestBudget=(_sources,_ms,work)=>work(),fetchBars=()=>new Promise(resolve=>pending=()=>resolve({source,series:incoming}));
+const updateDefaultComparison=()=>{},syncRecentChartPlan=()=>{},currentOpenCandle=()=>null;
+${withinRequestBudget.toString()}
+${scanFailureReason.toString()}
+${retryDelay.toString()}
+${compareFeedRevision.toString()}
+${mergeFeedCandles.toString()}
+const fetchBars=([name],interval,signal)=>new Promise((resolve,reject)=>{
+ requests.push({name,interval,signal,resolve,reject});
+});
 const rememberPositionHistory=()=>{historyWrites++;};
-const scanFailureReason=error=>error.message, retryDelay=()=>1000, trace=()=>{},log=()=>{};
-const render=()=>{byId('status').textContent=state+' / '+(feedWarning?'stale':'no warning');};
-const syncPriceAlarm=()=>{},updateNavigation=()=>{},renderPairView=()=>{},refreshFrozenTradePanel=()=>{};
+const trace=()=>{},log=()=>{},syncPriceAlarm=()=>{},updateNavigation=()=>{},renderPairView=()=>{},refreshFrozenTradePanel=()=>{};
 const renderScenarioComparison=()=>{},draw=()=>{};
-const canRetryMarket=()=>state==='error',followCandles=()=>{};
+const render=()=>{byId('status').textContent=state+' / '+(feedWarning?'stale':'no warning');};
 ${loadWiring}
+${wiring}
 ${connection}
 window.fixture={
  begin(keep){window.load=loadMarket({keepCurrent:keep});},
  network(value){online=value;window.dispatchEvent(new Event(value?'online':'offline'));},
- async finish(){pending();await window.load;return this.snapshot();},
+ async finish(){requests.at(-1).resolve({source,series:incoming});await window.load;return this.snapshot();},
+ async interrupt(keep,mode){
+  autoFollow=mode!=='paused';
+  if(mode==='offlineStart')this.network(false);
+  this.begin(keep);
+  const oldLoad=window.load;
+  if(mode!=='offlineStart'&&mode!=='normalFailure')this.network(false);
+  if(mode==='panned')chartOffset=1;
+  if(mode==='replay')replayEnd=1;
+  if(mode==='hidden')hidden=true;
+  if(mode==='upload')uploadState='reading';
+  if(mode==='tab')tab='second';
+  if(mode==='symbol')symbol='ETH/USD';
+  if(mode==='period')loadedInterval='60';
+  if(mode==='csv'){renewMarketRequest();source='CSV';state='ready';bars=old;}
+  if(mode==='superseded'){symbol='ETH/USD';this.begin(false);}
+  if(!['lateOnline','normalFailure','offline','limitedOffline'].includes(mode))this.network(true);
+  if(mode==='network'||mode==='normalFailure')requests[0].reject(new TypeError('network'));
+  else if(mode==='limited'||mode==='limitedOffline')requests[0].reject(Object.assign(new Error('HTTP 429'),{status:429,retryAfterAt:Date.now()+120000}));
+  else if(mode==='server')requests[0].reject(new Error('HTTP 503'));
+  else if(mode==='forbidden')requests[0].reject(new Error('HTTP 403'));
+  else if(mode==='invalid')requests[0].reject(new Error('No closed candles'));
+  else if(mode==='timeout')requests[0].reject(new DOMException('Deadline exceeded','TimeoutError'));
+  else requests[0].resolve({source:'Kraken',series:incoming});
+  await oldLoad;
+  if(['lateOnline','limitedOffline'].includes(mode))this.network(true);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  return {calls:requests.length,writes:historyWrites,latest:bars.at(-1)?.[4]??null,warning:feedWarning,
+    issue:feedIssue,delay:refreshDue-Date.now(),last:[requests.at(-1).name,requests.at(-1).interval]};
+ },
+ async limitedRecovery(){
+  requests[1].reject(Object.assign(new Error('HTTP 429'),{status:429,retryAfterAt:Date.now()+300000}));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  this.network(false);this.network(true);
+  return {calls:requests.length,writes:historyWrites,issue:feedIssue,delay:refreshDue-Date.now()};
+ },
+ async recover(){
+  this.network(true);
+  const latest=[[1800000600,106,112,105,111]];
+  requests[1].resolve({source:'Kraken',series:latest});
+  await new Promise(resolve=>setTimeout(resolve,0));
+  return {...this.snapshot(),calls:requests.length};
+ },
  snapshot(){return {state,warning:feedWarning,issue:feedIssue,latest:bars.at(-1)?.[4]??null,historyWrites};}
 };
 document.body.dataset.ready='yes';
@@ -202,6 +256,40 @@ try{
   }
   assert.deepEqual(errors,[]);
   console.log('Initial and retained candle loads reject responses from before a disconnect at '+width+'px.');
+  for(const keep of [false,true]){
+   const run=async mode=>{
+    await page.goto('http://127.0.0.1:'+server.address().port+'/loading');
+    return page.evaluate(args=>fixture.interrupt(...args),[keep,mode]);
+   };
+   for(const mode of ['earlyOnline','network','offlineStart','lateOnline','timeout']){
+    const held=await run(mode);
+    assert.equal(held.calls,2,mode+' must start one fresh read, not wait '+held.delay+' ms');
+    assert.deepEqual(held.last,['BTC/USD','5']);
+    assert.equal(held.writes,0);
+    assert.equal(held.latest,keep?102:null);
+    assert.equal(held.warning,keep);
+    assert.deepEqual(await page.evaluate(()=>fixture.recover()),
+     {state:'ready',warning:false,issue:null,latest:111,historyWrites:1,calls:2});
+   }
+   await run('earlyOnline');
+   const blocked=await page.evaluate(()=>fixture.limitedRecovery());
+   assert.equal(blocked.calls,2);assert.equal(blocked.writes,0);
+   assert.equal(blocked.issue,'limited');assert(blocked.delay>290000);
+   for(const mode of ['paused','offline','hidden','panned','replay','tab','symbol','period','upload','csv',
+     'superseded','normalFailure','server','limited','limitedOffline','invalid','forbidden']){
+    const held=await run(mode);
+    assert.equal(held.calls,mode==='superseded'?2:1,mode+' must not add a read');
+    assert.equal(held.writes,0,mode+' must not archive');
+    if(mode==='superseded')assert.deepEqual(held.last,['ETH/USD','5']);
+    if(mode.startsWith('limited')){
+     assert.equal(held.issue,'limited');
+     assert(held.delay>110000,'provider wait was shortened');
+    }
+    if(mode==='normalFailure'||mode==='server')assert(held.delay>50000);
+   }
+  }
+  assert.deepEqual(errors,[]);
+  console.log(width+'px: reconnect during opening or retained reload, no stale write, no duplicate read, scope and backoff preserved.');
   await page.close();
  }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100023';
-export const releaseLabel = '5.1.288';
+export const releaseVersion = '100024';
+export const releaseLabel = '5.1.289';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.

@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100023";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100024";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8092,7 +8092,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
   feedWarning = false;
   uploadMessage = null;
   const selected = renewMarketRequest();
-  const upload = ++chartUpload;
+  const upload = ++chartUpload, originTab=activeChartCsvTab();
   refreshDue = 0;
   if(!retry)refreshFailures = 0;
   resetTrace();
@@ -8140,6 +8140,7 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
   }
   state = 'loading';
   if(!verifiedTabBars)render();
+  let staleResponse=false, resumeAfterLoad=false;
   const {signal} = marketRequest;
   void updateDefaultComparison(interval,selected,signal);
   try {
@@ -8147,7 +8148,10 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
     const result = verifiedTabBars??await withinRequestBudget([signal],12000,active=>fetchBars(symbol,interval,active));
     if (selected !== request) return;
     // A successful response from before a disconnect cannot certify the current feed.
-    if(!currentConnection())throw Error('Market connection changed');
+    if(!currentConnection()){
+      staleResponse=true;
+      throw Error('Market connection changed');
+    }
     const revision = retained ? compareFeedRevision(retained,result.series) : 'new';
     if(retained&&source!==result.source)throw Error('Market response identity mismatch');
     if(retained&&revision==='older')throw Error('Older feed');
@@ -8165,14 +8169,31 @@ async function loadMarket({ keepCurrent = false, remember = true, retry = false,
     state = 'ready';
   } catch(error) {
     if (selected !== request) return;
-    feedIssue=currentConnection()?scanFailureReason(signal.aborted?signal.reason:error):'browser';
+    const interrupted=!currentConnection();
+    const reason=scanFailureReason(signal.aborted?signal.reason:error);
+    const limited=reason==='limited'||error?.status===429;
+    const blocked=limited||reason==='server'||reason==='forbidden';
+    feedIssue=limited?'limited':(interrupted&&!blocked?'browser':reason);
     feedWarning = Boolean(retained);
     state = retained ? 'ready' : 'error';
-    refreshDue=Date.now()+retryDelay(++refreshFailures);
+    const retryAt=limited&&Number.isSafeInteger(error?.retryAfterAt)?error.retryAfterAt:0;
+    refreshDue=Math.max(retryAt,Date.now()+retryDelay(++refreshFailures));
+    // The online event may have run while state was still loading. Only
+    // recover an interrupted transport, never a provider or validation error.
+    resumeAfterLoad=interrupted&&!blocked&&navigator.onLine!==false&&!signal.aborted&&
+      (staleResponse||reason==='network'||reason==='timeout');
     if(!retry)log('Market feed unavailable', 'Piyasa verisine ulaşılamadı');
   }
   render();
   if (state === 'ready') trace();
+  if(resumeAfterLoad&&selected===request&&upload===chartUpload&&originTab===activeChartCsvTab()&&
+      name===currentSymbol()[0]&&interval===loadedInterval&&interval===byId('lens').value&&
+      view==='bars'&&replayEnd===null&&chartOffset===0&&uploadState!=='reading'){
+    // Share the normal visibility, auto-follow and in-flight checks. A
+    // retained chart keeps its warning until a new same-source response.
+    refreshDue=0;
+    void followCandles();
+  }
 }
 
 function canFollow() {
@@ -8319,7 +8340,8 @@ async function followCandles() {
     if (connectionRequest.signal.aborted || navigator.onLine===false || selected !== request || !canFollow() || !autoFollow) return;
     feedIssue=scanFailureReason(signal.aborted?signal.reason:error);
     refreshFailures++;
-    refreshDue = Date.now() + Math.min(600000, 60000 * 2 ** Math.min(4, refreshFailures));
+    const retryAt=feedIssue==='limited'&&Number.isSafeInteger(error?.retryAfterAt)?error.retryAfterAt:0;
+    refreshDue = Math.max(retryAt, Date.now() + Math.min(600000, 60000 * 2 ** Math.min(4, refreshFailures)));
     feedWarning = true;
     if(!wasWarning||previousIssue!==feedIssue)repaintClosedFeedState(wasWarning,previousIssue);
     if(!wasWarning)log('Feed paused briefly; keeping the last closed candles', 'Veri akışı kısa süreli durdu; son kapanmış mumlar korunuyor');
@@ -18519,6 +18541,7 @@ window.addEventListener('offline',()=>{
 });
 window.addEventListener('online',()=>{
   updateConnectionDisplay();
+  if(['limited','server','forbidden'].includes(feedIssue)&&Date.now()<refreshDue)return;
   if(canRetryMarket()||feedWarning){
     refreshDue=0;
     void followCandles();
