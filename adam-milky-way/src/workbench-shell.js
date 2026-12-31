@@ -59,11 +59,13 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     const symbol=Array.from(launcher.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
     const expected=launcher.dataset.badgeSymbol;
     if(expected===undefined?launcher.childElementCount>0:expected!==symbol)return null;
-    if(canCaptureCandle&&!canCaptureCandle(symbol))return null;
+    const provider=canCaptureCandle?.(symbol);
+    if(canCaptureCandle&&!['Kraken','biquote','CSV'].includes(provider))return null;
     const lens=doc.getElementById('lens');
     const period=lens?.selectedOptions?.[0]?.textContent||lens?.value;
     if(!symbol||!stamp||!kind||!period||fields.some(v=>!v||!/[0-9]/.test(v)))return null;
-    return [symbol,period,kind,stamp,...fields];
+    // Keep the provider in the saved key even if time and OHLC match another feed.
+    return [symbol,period,kind,stamp,provider,...fields];
   }
   function paintTable(){
     capture.textContent=phrase('Save displayed candle','Gösterilen mumu kaydet');
@@ -72,12 +74,12 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     rows.replaceChildren();
     for(const item of saved){
       const table=doc.createElement('table'),caption=table.createCaption();
-      caption.textContent=item.slice(0,4).join(' · ');
+      caption.textContent=item.slice(0,5).filter(Boolean).join(' · ');
       const labels=table.insertRow(),values=table.insertRow();
       const names=phrase('Open|High|Low|Close','Açılış|Yüksek|Düşük|Kapanış').split('|');
       names.forEach((name,i)=>{
         const th=doc.createElement('th');th.scope='col';th.textContent=name;labels.append(th);
-        values.insertCell().textContent=item[4+i];
+        values.insertCell().textContent=item[5+i];
       });
       rows.append(table);
     }

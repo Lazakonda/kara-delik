@@ -20,6 +20,8 @@ import {mountWorkbench} from '/src/workbench-shell.js';
 import {symbolBadge} from '/src/symbol-badges.js';
 import {forexSymbols,metalSymbols,energySymbols,symbolCode} from '/src/instruments.js';
 import {chartDataWindow} from '/src/chart-data-window.js';
+import {candleVolume} from '/src/adam-volume-profile.js';
+import {derivedCandleVolume} from '/src/adam-volume-profile-derived.js';
 import {candlePriceLabels,candleChangeText} from '/src/candle-data-view.js';
 const byId=id=>document.getElementById(id),symbolLaunch=byId('workspace-symbol-launch');
 const language=location.search==='?tr',phrase=(en,tr)=>language?tr:en;
@@ -41,11 +43,27 @@ window.probe=()=>{
  }
  const latest=captions();save.click();const dedup=JSON.stringify(captions())===JSON.stringify(latest);
  clear.click();
+ // Saving equal prices and times from two feeds must keep both readings.
+ function saveSeries(market,providers){
+  symbol=market;
+  const saves=providers.map(provider=>{
+   source=provider;request++;refreshSymbol();
+   showOHLC([300,2061.12,2061.77,2060.95,2061.25]);save.click();
+   return captions();
+  });
+  const cells=Array.from(panel.querySelectorAll('table'),t=>Array.from(t.querySelectorAll('td'),td=>td.textContent));
+  clear.click();
+  return {saves,cells};
+ }
+ const gold=saveSeries(metalSymbols.find(x=>x[0]==='XAU/USD'),['biquote','CSV','CSV','biquote']);
+ const btc=saveSeries(['BTC/USD'],['Kraken','CSV','Kraken']);
  const stale=[];
  function refuse(test){
   save.click();if(captions().length||!clear.disabled)stale.push(test);clear.click();
  }
- symbol=forexSymbols.find(x=>x[0]==='AUD/CZK');refreshSymbol();showOHLC(bar);
+ symbol=forexSymbols.find(x=>x[0]==='AUD/CZK');refreshSymbol();
+ source='external';showOHLC(bar);refuse('unknown source');
+ source='biquote';showOHLC(bar);
  symbolLaunch.lastChild.textContent='ETH/USD';refuse('stale badge');
  symbolLaunch.lastChild.textContent='AUD/CZK';
  symbol=['BTC/USD'];refreshSymbol();refuse('market');
@@ -63,7 +81,7 @@ window.probe=()=>{
  symbolLaunch.textContent=' AUD/CZK ';save.click();
  const fallback=captions();
  clear.click();
- return {count:markets.length,bad,kept:latest.length,dedup,stale,fallback,cleared:!captions().length&&clear.disabled};
+ return {count:markets.length,bad,kept:latest.length,dedup,gold,btc,stale,fallback,cleared:!captions().length&&clear.disabled};
 };
 </script>`;
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
@@ -85,8 +103,16 @@ try{
   assert.deepEqual(errors,[]);
   assert(result.count>=161);assert.deepEqual(result.bad,[]);assert.deepEqual(result.stale,[]);
   assert.equal(result.kept,50);assert(result.dedup&&result.cleared);
-  assert.deepEqual(result.fallback,['AUD/CZK · 5m · '+(tr?'Açık mum · 300 UTC · Öncesinde zaman boşluğu':'Open candle · 300 UTC · Time gap before')]);
+  for(const [sample,symbol,provider] of [[result.gold,'XAU/USD','biquote'],[result.btc,'BTC/USD','Kraken']]){
+   const prefix=symbol+' · 5m · '+(tr?'Kapanmış mum':'Closed candle')+' · 300 UTC · ';
+   const a=prefix+provider,b=prefix+'CSV';
+   const repeated=sample===result.gold;
+   assert.deepEqual(sample.saves.map(x=>x.length),repeated?[1,2,2,2]:[1,2,2]);
+   assert.deepEqual(sample.saves,repeated?[[a],[b,a],[b,a],[a,b]]:[[a],[b,a],[a,b]]);
+   assert.deepEqual(sample.cells,Array(2).fill(['2061.12','2061.77','2060.95','2061.25']));
+  }
+  assert.deepEqual(result.fallback,['AUD/CZK · 5m · '+(tr?'Açık mum · 300 UTC · Öncesinde zaman boşluğu':'Open candle · 300 UTC · Time gap before')+' · biquote']);
   await page.close();
  }
- console.log('Tables: all FX, metals, energy and sample index/crypto labels, stale scope, plain text, 50-row cap, deduplication and clear in TR/EN at 320/390/1440.');
+ console.log('Tables: all FX, metals, energy and sample index/crypto labels, biquote/Kraken vs CSV, stale scope, plain text, 50-row cap, deduplication and clear in TR/EN at 320/390/1440.');
 }finally{await browser.close();}
