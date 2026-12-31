@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100029';
-export const releaseLabel = '5.1.294';
+export const releaseVersion = '100030';
+export const releaseLabel = '5.1.295';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.
@@ -147,7 +147,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
           if(!script(item)||item.responseStatus<400||!(item.responseStatus<=599)||
              !terminalScript(item.name,true)||item.startTime<attemptStart)continue;
           const name=new URL(item.name).pathname.split('/').pop();
-          if(name==='chart-core-pack.js')continue; // optional, already fell back
+          if(name==='chart-core-pack.js'||name==='adam-reading-copy.js')continue; // optional, own fallback
           // A successful root followed by a failed nested import stays failed in
           // this document's module map. A new root URL cannot retry that import.
           const nested=name!=='observatory.js'&&root?.responseStatus>=200&&root.responseStatus<300&&item.startTime>=root.startTime;
@@ -189,6 +189,13 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     // A failed stylesheet does not block module execution. Remember actual
     // failures before the entry module arrives, ignoring preload hints.
     const gateScript=document.currentScript;
+    // Only after unlock: overlap the optional text with the chart download.
+    // Share the outcome, never a module, and leave retries to the reader.
+    if(${Boolean(aliases)}&&navigator.onLine!==false&&!navigator.connection?.saveData){
+      const href=new URL('src/adam-reading-copy.js?v=99988',location.href).href;
+      const settled=import(href).then(()=>({ok:true}),error=>({ok:false,error}));
+      status.readingWarm={href,settled};
+    }
     const failedSheets=new WeakSet();
     const noteSheet=event=>{
       const link=event.target;

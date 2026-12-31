@@ -32,8 +32,9 @@ const server=createServer((request,response)=>{
  const url=new URL(request.url,'http://localhost');
  if(url.pathname==='/'){
   const mode=url.searchParams.get('mode');
+  const warm=url.searchParams.has('early')?{bundle:{chartAliases:[],chartHints:[]}}:null;
   response.setHeader('Set-Cookie','fixture-mode='+mode+'; SameSite=Lax; Path=/');
-  return response.setHeader('Content-Type','text/html; charset=utf-8').end(prepareTerminalBoot(fixture,{turkish:true,timeout:1450,slowAfter:220}));
+  return response.setHeader('Content-Type','text/html; charset=utf-8').end(prepareTerminalBoot(fixture,{turkish:true,warm,timeout:1450,slowAfter:220}));
  }
  if(url.pathname.endsWith('.css'))return response.setHeader('Content-Type','text/css').end('');
  const mode=request.headers.cookie?.match(/fixture-mode=([a-z-]+)/)?.[1];
@@ -45,6 +46,7 @@ const server=createServer((request,response)=>{
   if(url.pathname==='/src/adam-reading-copy.js'){
    requests.push(url.search);
    if(mode==='copy-late'){releaseHeld=()=>response.end(body);return;}
+   if(mode==='copy-throttle')return response.writeHead(429).end();
    if(mode==='copy-missing')return response.writeHead(404).end();
    if(mode==='copy-error')return response.end('throw new TypeError("fixture-secret");');
    if(mode==='copy-fail'||mode==='copy-once'&&requests.length===1||mode==='copy-twice'&&requests.length<3)
@@ -97,7 +99,7 @@ try{
   // Hold the initial timeout and first retry in just this fixture. An early
   // 503 should let the parent mount without either timer having to fire.
   await page.addInitScript(()=>{
-   if(location.search!=='?mode=copy-once')return;
+   if(new URL(location.href).searchParams.get('mode')!=='copy-once')return;
    const schedule=window.setTimeout.bind(window);
    window.setTimeout=(fn,ms,...args)=>{
     if(ms===300)return 0;
@@ -105,9 +107,37 @@ try{
     return schedule(fn,ms,...args);
    };
   });
-  for(const [mode,count] of [['normal',1],['once',2],['twice',3],['fail',3],['missing',1],['late',1],['error',1]]){
+  // Hold the root until we know whether the optional import starts independently.
+  // No elapsed-time assertion: the relative request order is what matters.
+  for(const policy of ['cold','warm','save','offline']){
+   const contextPage=await context.newPage();
+   let resume;
+   const held=new Promise(r=>resume=r);
+   if(policy==='save'||policy==='offline')await contextPage.addInitScript(mode=>{
+    if(mode==='offline')Object.defineProperty(navigator,'onLine',{value:false});
+    else Object.defineProperty(navigator,'connection',{value:{saveData:true}});
+   },policy);
+   requests=[];mountRequests=0;
+   await contextPage.route('**/src/observatory.js?*',async route=>{await held;await route.continue();});
+   try{
+    await Promise.all([
+     contextPage.waitForRequest('**/src/observatory.js?*',{timeout:5500}),
+     contextPage.goto(url+'/?mode=copy-normal'+(policy==='cold'?'':'&early'),{waitUntil:'commit',timeout:5500})
+    ]);
+    await contextPage.waitForSelector('#adam-entry-status',{timeout:5000});
+    if(policy==='warm')await contextPage.waitForFunction(()=>performance.getEntriesByType('resource')
+     .some(r=>r.name.includes('/adam-reading-copy.js?')),null,{timeout:5000});
+    assert.equal(requests.length,Number(policy==='warm'));
+    assert.equal(mountRequests,0);
+    resume();
+    await contextPage.waitForFunction(()=>window.mounts===1&&window.getReading('en').text.includes('Prior 20'),null,{timeout:5000});
+    assert.equal(requests.length,1);
+    assert.equal(mountRequests,1);
+   }finally{resume();await contextPage.close();}
+  }
+  for(const early of [false,true])for(const [mode,count] of [['normal',1],['once',2],['twice',3],['fail',3],['missing',1],['throttle',1],['late',1],['error',1]]){
    requests=[];mountRequests=0;releaseHeld=null;
-   await page.goto(url+'/?mode=copy-'+mode,{waitUntil:'commit'});
+   await page.goto(url+'/?mode=copy-'+mode+(early?'&early':''),{waitUntil:'commit'});
    if(mode==='once'){
     await page.waitForFunction(()=>typeof window.resumeReadingRetry==='function');
     assert.equal(await page.evaluate(()=>window.mounts),1,'chart must mount before the retry and initial timeout');
@@ -122,7 +152,7 @@ try{
     assert.match((await page.evaluate(()=>window.getReading('tr'))).text,/yükleniyor/);
     releaseHeld();
    }
-   if(['fail','missing','error'].includes(mode)){
+   if(['fail','missing','throttle','error'].includes(mode)){
     await page.waitForFunction(()=>window.getReading('tr').text.includes('yüklenemedi'));
     for(const lang of ['tr','en']){
      const answer=await page.evaluate(lang=>window.getReading(lang),lang);
@@ -141,7 +171,7 @@ try{
    assert.equal(await page.locator('#adam-entry-wait').count(),0);
    assert.deepEqual(errors,[]);
   }
-  console.log('Reading copy: clean, one/two 503s, permanent outage, 404, hanging and runtime error at '+width);
+  console.log('Reading copy: warm and cold, request order, one/two 503s, permanent outage, 404/429, hanging and runtime error at '+width);
   onceRoot=onceDependency=0;
   await page.goto(url+'/?mode=dependency-once',{waitUntil:'commit'});
   await page.waitForSelector('#adam-entry-status[data-phase=files]');

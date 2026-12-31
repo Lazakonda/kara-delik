@@ -20,6 +20,15 @@ async function loadReadingCopy(onFirstRetry){
     const url=new URL(copyURL);
     if(attempt)url.searchParams.set('copyRetry',String(attempt));
     try{
+      // Only the exact local URL can supply the module. Reuse the first
+      // request's outcome so even a failed warmup consumes attempt zero.
+      if(attempt===0){
+        const warm=globalThis.document?.getElementById?.('adam-entry-status')?.readingWarm;
+        if(warm?.href===url.href){
+          const result=await warm.settled;
+          if(!result?.ok)throw result?.error;
+        }
+      }
       const mod=await import(url.href);
       if(typeof mod.describeReading==='function'&&typeof mod.readingAnswer==='function')readingCopy=mod;
       break;

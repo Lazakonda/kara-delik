@@ -43,3 +43,11 @@ for(const other of ['<!--'+sheet+'-->','<script>const example='+JSON.stringify(s
  assert(!check.includes('as="style" href="src/observatory.css'));
  assert(!check.slice(check.indexOf('<body')).includes('href="src/observatory.css'));
 }
+
+// The optional warm request must use exactly the URL consumed by the reader.
+const {readFileSync}=await import('node:fs');
+const reader=readFileSync(new URL('../src/adam-scenario-view.js',import.meta.url),'utf8');
+const path=reader.match(/const copyURL=new URL\('\.\/(adam-reading-copy\.js\?v=\d+)'/)[1];
+const warmBoot=prepareTerminalBoot(html,{warm:{bundle:{chartAliases:[],chartHints:[]}}});
+assert(warmBoot.includes("new URL('src/"+path+"',location.href)"));
+assert(warmBoot.indexOf('type="importmap"')<warmBoot.indexOf('import(href)'));
