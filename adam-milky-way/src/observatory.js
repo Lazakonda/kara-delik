@@ -173,7 +173,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99988";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=99989";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8800,6 +8800,49 @@ function greyViewportKey(){
   const status=currentAdamNamedLayerStatus('liquidity');
   return JSON.stringify([status.key,status.owner,status.kind,chartWindow(),chartRightSlots,marketRevision]);
 }
+// Explain a missing native band, never infer a signal. Stop at the same
+// right edge and 720-row limit as the price-only detector, including replay.
+function greyZoneAbsence(data,end,minutes){
+  const step=Number(minutes)*60;
+  if(!Array.isArray(data)||!Number.isSafeInteger(end)||end<0||end>data.length||
+      !Number.isSafeInteger(step)||step<1)
+    return phrase('I could not verify this chart window.','Grafiğin bu aralığını doğrulayamadım.');
+  const none=phrase('No confirmed EQH/EQL band. ','Teyitli EQH/EQL bandı yok. ');
+  if(end<12)return none+phrase('The layer needs at least 12 candles. Available through this point: ',
+    'Bu katman için en az 12 mum gerekiyor. Bu noktaya kadar yüklenen mum sayısı: ')+end+'.';
+  const floor=Math.max(0,end-720),limit=Math.floor(Date.now()/1000);
+  let issue='',count=0,until=null;
+  for(let i=end-1;i>=floor;i--){
+    const row=data[i],t=row?.[0];
+    if(!Array.isArray(row)||!Number.isSafeInteger(t)||t<=0||t+step>limit||t+step>253402300799){
+      issue=phrase('A candle time or close could not be verified.','Bir mumun zamanı veya kapanışı doğrulanamadı.');
+      break;
+    }
+    const [,o,h,l,c]=row;
+    if(![o,h,l,c].every(Number.isFinite)||l<=0||l>Math.min(o,c)||h<Math.max(o,c)){
+      issue=phrase('A candle has inconsistent prices.','Bir mumun fiyatları tutarsız.');
+      break;
+    }
+    if(h===l){
+      issue=phrase('A candle closed with no price range at ','Fiyatı hiç değişmeyen mumun kapanışı: ')+
+        timeLabel(t+step)+phrase('. This layer starts again after that candle.','. Katman bu mumdan sonrasına bakıyor.');
+      break;
+    }
+    if(count&&data[i+1][0]-t!==step){
+      issue=data[i+1][0]-t>step?
+        phrase('There is a time gap between candles.','Mumlar arasında zaman boşluğu var.'):
+        phrase('The candle times do not match the chart interval.','Mum zamanları grafik aralığıyla eşleşmiyor.');
+      break;
+    }
+    if(!count)until=t+step;
+    count++;
+  }
+  if(!issue)return phrase('The layer is on, but there is no confirmed EQH/EQL band in the current analysis. Range lines are not grey zones.',
+    'Katman açık ama mevcut analizde teyitli EQH/EQL bandı yok. Aralık çizgileri gri bölge değildir.');
+  return none+issue+'\n'+phrase('Consecutive candles available: ',
+    'Kullanılabilen ardışık mum sayısı: ')+count+
+    (until===null?'':phrase(' · Through close: ',' · Son kapanış: ')+timeLabel(until));
+}
 // Match the native marks, including their visible cutoff. Never use a later
 // sweep to describe an earlier view, or the first pivot as the confirmation.
 function greyZoneDetails(data,end,minutes,hits){
@@ -9155,8 +9198,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const zones=chartOffset?historicalLiquidityMarks(data,end,loadedInterval):
       (analysis?.marks??[]).filter(m=>m[0]==='liquidity'&&Number.isFinite(m[4]));
     if(!zones.length){
-      present(phrase('The layer is on, but there is no confirmed EQH/EQL band in the current analysis. Range lines are not grey zones.',
-        'Katman açık ama mevcut analizde teyitli EQH/EQL bandı yok. Aralık çizgileri gri bölge değildir.'));return;
+      present(greyZoneAbsence(data,end,loadedInterval));return;
     }
     const count=Math.min(end,chartWindow());
     const first=end-count+(!chartOffset&&replayEnd===null?Math.min(chartRightSlots,Math.floor(count*.35)):0);

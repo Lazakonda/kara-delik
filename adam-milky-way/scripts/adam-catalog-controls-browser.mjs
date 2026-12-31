@@ -16,7 +16,8 @@ let chartOffset=0,analysis=null,chartRightSlots=0,greyHidden=false;
 const marketRevision=1,chartWindow=()=>30;
 const greyRows=[...Array(76).fill(91),95,96,100,96,95,94,96,100.1,96,95,93,91,90,91,93,94,95,94,94,94,94,94,94,102]
   .map((h,i)=>[(i+1)*300,h-1,h,h-3,h-1]);
-const revealed=()=>greyRows;
+let currentRows=greyRows;
+const revealed=()=>currentRows;
 const timeLabel=t=>new Date(t*1000).toISOString()+' UTC',priceText=v=>v.toFixed(2);
 const chartTabOwner=()=>loadedInterval+'|'+owner, pairWorkspace={isOpen:()=>paired};
 const objectTreeScope=()=>source,objectTreeLayers={has:(key,id)=>(masked&&id==='fvg')||(greyHidden&&id==='liquidity')};
@@ -57,7 +58,14 @@ document.querySelector('form').addEventListener('submit',e=>{e.preventDefault();
 window.shiftSource=()=>{source='biquote';};
 window.fixture={configure(options){
  if('marks' in options)analysis={marks:options.marks};
- if(options.native)analysis={marks:liquidityZoneMarks(greyRows,300)};
+ if('sample' in options){
+   currentRows=greyRows.map(b=>b.slice());
+   if(options.sample==='short')currentRows.length=9;
+   if(options.sample==='flat')currentRows.at(-1).fill(93,1);
+   if(options.sample==='gap')currentRows.at(-1)[0]+=300;
+   if(options.sample==='bad')currentRows.at(-1)[3]=200;
+ }
+ if(options.native)analysis={marks:liquidityZoneMarks(currentRows,300)};
  if('offset' in options)chartOffset=options.offset;
  if('greyHidden' in options)greyHidden=options.greyHidden;
  if('spotlight' in options)spotlight=options.spotlight;
@@ -162,6 +170,24 @@ try{
   const unchanged=await page.evaluate(()=>window.fixture.clicks());
   await ask('Kısayolu yok mu?');assert.match(await answer.textContent(),help);
   assert.equal(await apply.isHidden(),true);assert.equal(await eq.getAttribute('aria-pressed'),'true');
+  for(const [sample,reason] of [['short',/en az 12 mum.*sayısı: 9/],
+    ['flat',/Fiyatı hiç değişmeyen.*UTC.*sayısı: 0/s],['gap',/zaman boşluğu.*sayısı: 1 .*UTC/s],
+    ['bad',/fiyatları tutarsız.*sayısı: 0/s]]){
+    await configuration({sample,native:true,offset:0});
+    for(const q of ['gri neden yok?','gri detay']){
+      await ask(q);
+      assert.match(await answer.textContent(),reason);
+      assert.equal(await apply.isHidden(),true);
+      assert.equal(await page.evaluate(()=>window.fixture.clicks()),unchanged);
+    }
+    if(sample==='short')continue;
+    await page.evaluate(()=>window.fixture.viewport(1));
+    assert.match(await answer.textContent(),/Teyitten beri: 13 mum/);
+    assert.doesNotMatch(await answer.textContent(),/zaman boşluğu|tutarsız|hiç değişmeyen|Kırıldı/);
+    await page.evaluate(()=>window.fixture.viewport(0));
+    assert.match(await answer.textContent(),reason);
+  }
+  await configuration({sample:'normal',native:true,offset:0});
   for(const [cfg,re] of [
     [{marks:[['liquidity',100,'Price range high',0]]},/teyitli EQH\/EQL bandı yok/],
     [{marks:[['liquidity',100,'EQH',21,99,69]]},/aralığının dışında/],
