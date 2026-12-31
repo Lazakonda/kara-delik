@@ -1,6 +1,34 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '99996';
-export const releaseLabel = '5.1.261';
+export const releaseVersion = '99997';
+export const releaseLabel = '5.1.262';
+
+// Fetch only after a successful unlock. The optional pack must be ready
+// before resolving the entry graph. On failure use normal local imports.
+export async function warmChartImports(){
+  if(!globalThis.HTMLScriptElement?.supports?.('importmap')||navigator.onLine===false||
+     navigator.connection?.saveData||!document.head)return null;
+  let timer;
+  try{
+    const bundle=await Promise.race([import('./chart-core-pack.js?v=99997'),
+      new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1600);})]);
+    return {bundle};
+  }catch{return null;}
+  finally{clearTimeout(timer);}
+}
+
+// Only pin exact same-site URLs. Browsers without import maps, or a
+// revision not listed by the pack, keep the original module graph.
+function chartImportTags(bundle){
+  const empty={aliases:'',hints:''};
+  if(!bundle)return empty;
+  const {chartAliases,chartHints}=bundle;
+  const safe=xs=>Array.isArray(xs)&&xs.length<=150&&xs.every(x=>typeof x==='string'&&/^[a-z0-9-]+[.]js[?]v=[0-9]{1,8}$/.test(x));
+  if(!safe(chartAliases)||!safe(chartHints))return empty;
+  const target='./src/chart-core-pack.js?v=99997';
+  const imports=Object.fromEntries(chartAliases.map(name=>['./src/'+name,target]));
+  return {aliases:'<script type="importmap">'+JSON.stringify({imports})+'</script>',
+    hints:chartHints.map(name=>'<link rel="modulepreload" href="src/'+name+'">').join('')};
+}
 
 export function terminalLanguage(saved, browserLanguage) {
   if(saved==='tr'||saved==='en')return saved;
@@ -38,13 +66,14 @@ html[data-adam-starting] #adam-entry-wait{overflow:auto;position:fixed!important
 #adam-entry-retry{justify-self:center;min-height:44px;padding:8px 18px;color:#eceef0;background:#242528;border:1px solid #484a4d;border-radius:9px;font:inherit}
 </style>`;
 
-export function prepareTerminalBoot(html, { turkish = false, version = releaseVersion, timeout = 90000, slowAfter = 10000 } = {}) {
+export function prepareTerminalBoot(html, { turkish = false, version = releaseVersion, warm = null, timeout = 90000, slowAfter = 10000 } = {}) {
   const shell = bustTerminalAssets(html, version).replace(
     /(<meta\b[^>]*\bname=["']viewport["'][^>]*\bcontent=["'])([^"']*)(["'])/i,
     (tag, open, content, close) => /interactive-widget\s*=/i.test(content) ? tag :
       open + content + ', interactive-widget=resizes-content' + close);
   if (/\sdata-adam-starting(?:\s|>)/i.test(shell)) return shell;
   if (!/<html\b[^>]*>/i.test(shell) || !/<head\b[^>]*>/i.test(shell) || !/<body\b[^>]*>/i.test(shell)) return shell;
+  const {aliases,hints}=chartImportTags(warm?.bundle);
   const missionCss = Number(version) >= 75 ? '<link rel="stylesheet" href="src/mission-shell.css?v=' + version + '">' : '';
   const tabIcon = Number(version) >= 99891 ? '<link rel="icon" type="image/svg+xml" href="media/adam-tab.svg?v=' + version + '">' : '';
   const message = turkish ? 'Yükleniyor…' : 'Loading…';
@@ -109,12 +138,14 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     const failedAsset=rootUrl=>{
       try{
         const files=globalThis.performance?.getEntriesByType?.('resource')??[];
-        const root=files.findLast(item=>item.initiatorType==='script'&&item.name===rootUrl&&item.startTime>=attemptStart);
+        const script=item=>item.initiatorType==='script'||item.initiatorType==='link';
+        const root=files.findLast(item=>script(item)&&item.name===rootUrl&&item.startTime>=attemptStart);
         for(let i=files.length-1;i>=0;i--){
           const item=files[i];
-          if(item.initiatorType!=='script'||item.responseStatus<400||!(item.responseStatus<=599)||
+          if(!script(item)||item.responseStatus<400||!(item.responseStatus<=599)||
              !terminalScript(item.name,true)||item.startTime<attemptStart)continue;
           const name=new URL(item.name).pathname.split('/').pop();
+          if(name==='chart-core-pack.js')continue; // optional, already fell back
           // A successful root followed by a failed nested import stays failed in
           // this document's module map. A new root URL cannot retry that import.
           const nested=name!=='observatory.js'&&root?.responseStatus>=200&&root.responseStatus<300&&item.startTime>=root.startTime;
@@ -176,8 +207,8 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
   </script>`;
   return shell
     .replace(/<html\b/i, '<html data-adam-starting')
-    .replace(/<head\b[^>]*>/i, head => head + startStyle)
-    .replace(/<\/head>/i, '<link rel="stylesheet" href="src/classic-quality.css?v=' + version + '">' + missionCss + tabIcon + '</head>')
+    .replace(/<head\b[^>]*>/i, head => head + startStyle + aliases)
+    .replace(/<\/head>/i, '<link rel="stylesheet" href="src/classic-quality.css?v=' + version + '">' + missionCss + tabIcon + hints + '</head>')
     .replace(/<body\b[^>]*>/i, body => body + gate);
 }
 

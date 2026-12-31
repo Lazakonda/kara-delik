@@ -20,6 +20,9 @@ const ciphertext=Buffer.concat([cipher.update(clear,'utf8'),cipher.final(),ciphe
 const payload=JSON.stringify({format:1,salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')});
 const seen=[];
 const sourceAssets=new Map(await Promise.all((await readdir(join(root,'src'))).filter(name=>/^[a-z][a-z0-9-]*\.js$/.test(name)&&name!=='observatory.js').map(async name=>['/src/'+name,['text/javascript',await readFile(join(root,'src',name),'utf8')]])));
+for (const path of ['/src/vendor/papaparse-5.7.0.js','/lab/report-summary.js']){
+ sourceAssets.set(path,['text/javascript',await readFile(join(root,path.slice(1)),'utf8')]);
+}
 const pairAsset='/src/vendor/lightweight-charts-5.0.9.standalone.production.mjs';
 const pairBytes=await readFile(join(root,pairAsset.slice(1))).catch(error=>{
  if(error.code==='ENOENT')return null;
@@ -243,6 +246,40 @@ try {
  }finally{await pairPage.close();}
 
  if(width===390||process.env.ADAM_CHECK_BOOT_RECOVERY==='1'){
+   // Use every real static import and a synthetic shell, never live prices.
+   const mainSource=await readFile(join(root,'src/observatory.js'),'utf8');
+   const stop=mainSource.indexOf('const byId = (id)');
+   assert(stop>0);
+   const startupGraph=mainSource.slice(0,stop)+`
+     const first=[[1800000000,100,101,99,100],[1800000300,100,101,99,100.1]];
+     if(!measureShortVisibleReading(first,{cadence:300,now:1800000600})||
+       !Array.isArray(reactionZones(first,2,300).zones))throw new Error('Chart graph failed');
+     window.chartMountCount=(window.chartMountCount||0)+1;
+     document.body.dataset.graph='ready';finishTerminalBoot();`;
+   const sizes=[];
+   for(const offlinePack of [false,true]){
+     const graph=await browser.newContext({viewport:{width,height:760},locale:'tr-TR'});
+     await graph.route(productTowerBadge,badgeMock);
+     const page=await graph.newPage(),files=[],errors=[];
+     page.on('pageerror',e=>errors.push(e.message));
+     page.on('request',req=>{const path=new URL(req.url()).pathname;if(path.endsWith('.js'))files.push(path);});
+     await page.route(/\/src\/observatory[.]js[?]v=/,r=>r.fulfill({status:200,contentType:'text/javascript',body:startupGraph}));
+     if(offlinePack)await page.route(/\/src\/chart-core-pack[.]js[?]v=/,r=>r.fulfill({status:503,body:''}));
+     await page.goto(pairOrigin+'/');
+     await page.locator('#access-password').fill(password);
+     assert(!files.includes('/src/chart-core-pack.js')&&!files.includes('/src/observatory.js'));
+     await page.locator('#access-submit').click();
+     await page.locator('body[data-graph=ready]').waitFor({timeout:15000});
+     assert.equal(await page.evaluate(()=>window.chartMountCount),1);
+     assert.equal(files.filter(p=>p==='/src/chart-core-pack.js').length,1);
+     assert.equal(files.includes('/src/reaction-zones.js'),offlinePack);
+     assert.equal(await page.locator('script[type=importmap]').count(),offlinePack?0:1);
+     assert.deepEqual(errors,[]);
+     sizes.push(new Set(files).size);
+     await graph.close();
+   }
+   assert(sizes[0]+90<=sizes[1],'pack should remove at least 90 separate requests');
+   console.log('Authenticated chart graph with pack vs 503 fallback:',sizes);
    // A dropped entry file must recover once inside the same sealed session.
    const rescueContext=await browser.newContext({viewport:{width,height:760},locale:'en-US'});
    await rescueContext.route(productTowerBadge,badgeMock);
@@ -373,7 +410,7 @@ try {
  assert.equal(await loginInput.inputValue(),'');
  assert.equal(await loginInput.evaluate(el=>el===document.activeElement),true);
  await page.evaluate(()=>Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:window.legacyAbortTimeout}));
- assert(!seen.some(url=>url.includes('observatory.js')));
+ assert(!seen.some(url=>url.includes('observatory.js')||url.includes('chart-core-pack.js')));
  await page.getByLabel('Parola',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Terminali aç'}).click();
  await page.getByRole('heading',{name:'Fixture terminal'}).waitFor();

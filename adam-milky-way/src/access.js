@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage } from './release.js?v=99996';
+import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=99997';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -171,8 +171,9 @@ form.addEventListener('submit', async (event) => {
     if (navigator.onLine === false && !payloadPromise) throw new Error('Offline');
     const payload = await readPayload();
     const html = await openTerminal(submittedPassword, payload);
-    const boot=prepareTerminalBoot(html,{turkish});
     passwordInput.value = '';
+    const warm=await warmChartImports();
+    const boot=prepareTerminalBoot(html,{turkish,warm});
     loginGalaxy?.destroy();
     // Keep diagnostics for late failures in the chart's large module graph.
     try{globalThis.performance?.setResourceTimingBufferSize?.(768);}catch{}
