@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100022';
+import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100023';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');

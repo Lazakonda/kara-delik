@@ -51,3 +51,40 @@ assert.match(panel.element.children[2].textContent,/invalid|unavailable/i);
 assert.equal(model.read().axisLabelSize,15);
 assert.equal(edit('9'),'9');
 assert.equal(edit('-25'),'9');
+
+// Range context is chart-local, not the UTC date of either endpoint.
+const instant=s=>Date.parse(s)/1000;
+const pair=(a,b)=>[[instant(a)],[instant(b)]];
+for(const language of ['tr-TR','en-GB']){
+ const years=pair('2025-12-31T00:00Z','2026-12-31T00:00Z');
+ const show=(bars,zone,detail=false)=>bars.map(([t])=>axisCandleLabel(t,language,zone,bars,detail));
+ for(const zone of ['UTC','Europe/Istanbul','America/New_York','Europe/London']){
+  const labels=show(years,zone);
+  assert.notEqual(labels[0],labels[1],zone+' year boundary');
+  const hover=show(years,zone,true);
+  assert.match(hover[0],/2025/);assert.match(hover[1],/2026/);
+ }
+ const localNewYear=pair('2026-12-31T20:55Z','2026-12-31T21:00Z');
+ assert.match(show(localNewYear,'Europe/Istanbul',true)[1],/2027/);
+ const sameYear=pair('2026-12-31T23:55Z','2027-01-01T00:00Z');
+ assert.deepEqual(show(sameYear,'America/New_York'),sameYear.map(([t])=>axisCandleLabel(t,language,'America/New_York')));
+ for(const [zone,bars,before,after] of [
+  ['America/New_York',pair('2026-11-01T05:00Z','2026-11-01T06:00Z'),'UTC-4','UTC-5'],
+  ['Europe/London',pair('2026-10-25T00:55Z','2026-10-25T01:55Z'),'UTC+1','UTC+0']
+ ]){
+  for(const detail of [false,true]){
+   const labels=show(bars,zone,detail);
+   assert(labels[0].endsWith(before)&&labels[1].endsWith(after),labels.join(' vs '));
+   assert(labels.every(value=>value.includes('01:')));
+  }
+  const single=[bars[1]];
+  assert(show(single,zone)[0].endsWith(after),'panning into only the second hour retains its offset');
+ }
+ const spring=pair('2026-03-08T06:55Z','2026-03-08T07:00Z');
+ const springLabels=show(spring,'America/New_York');
+ assert.match(springLabels[0],/01:55/);assert.match(springLabels[1],/03:00/);
+ assert(!springLabels.some(value=>value.includes('UTC')));
+}
+assert.equal(axisCandleLabel(NaN,'tr-TR','UTC'), '');
+assert.equal(axisCandleLabel(Number.MAX_VALUE,'en-GB','UTC'), '');
+console.log('Local year changes, repeated hours, spring transition and pan boundaries passed.');

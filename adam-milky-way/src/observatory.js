@@ -22,7 +22,7 @@ import {readAdamAnchorDrawing,isAdamAnchorFailureQuestion,isAdamAnchorVisibility
 import {readAdamSavedDrawingIntent,readAdamDrawingOwnership,adamDrawingOwnershipRows} from './adam-saved-drawing-intent.js?v=99663';
 import {evaluateConditionalBreak} from './adam-conditional-break.js?v=99644';
 import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,hasSplitAdamNegation,readAdamCommandExplanation,readAdamRemovalQualifier,wantsTradePlan,isChartSummary,verifiedBlock,averageSeries,crosses,shortSetup} from './adam-conversation.js?v=99981';
-import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99891';
+import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=100023';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99952';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=100012';
 import {chartDataWindow} from './chart-data-window.js?v=99950';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100022";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100023";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -7318,7 +7318,7 @@ function draw() {
     }
     context.save();context.font=axisFont;
     const timeLabels=[...new Set(visibleTimeTicks)].map(index=>{
-      const label=axisCandleLabel(visibleBars[index][0],language?'tr-TR':'en-GB',chartAppearance.zone);
+      const label=axisCandleLabel(visibleBars[index][0],language?'tr-TR':'en-GB',chartAppearance.zone,visibleBars);
       const width=context.measureText(label).width;
       const left=Math.max(10,Math.min(position(index)-width/2,right-width));
       return {label,left,end:left+width};
@@ -7391,13 +7391,13 @@ function draw() {
         context.fillStyle='#fff';
         context.fillText(axisPrice(price),right+6,marker+4);
       }
-      const hoverTime = axisCandleLabel(bar[0],language?'tr-TR':'en-GB',chartAppearance.zone);
-      const tagWidth = context.measureText(hoverTime).width + 12;
+      const hoverTime = axisCandleLabel(bar[0],language?'tr-TR':'en-GB',chartAppearance.zone,visibleBars,true);
+      const tagWidth = Math.min(right-1,context.measureText(hoverTime).width + 12);
       const tagLeft = Math.max(1, Math.min(position(index) - tagWidth / 2, right - tagWidth));
       context.fillStyle = '#334863';
       context.fillRect(tagLeft, bottom + 4, tagWidth, 21);
       context.fillStyle = '#fff';
-      context.fillText(hoverTime, tagLeft + 6, bottom + 18);
+      context.fillText(hoverTime, tagLeft + 6, bottom + 18,tagWidth-12);
       byId('quote').textContent = (bar===openBar?phrase('Open candle · ','Açık mum · '):'')+timeLabel(bar[0]);
     }
     if(!paired&&volumeProfiles.size){

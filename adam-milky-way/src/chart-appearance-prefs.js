@@ -39,12 +39,50 @@ export function createAppearancePrefs(storage,storageKey='adam-chart-appearance-
  };
 }
 const formatters=new Map();
-export function axisCandleLabel(seconds,locale,zone){
- if(!Number.isFinite(seconds))return '';
- const timezone=zones.has(zone)?zone:'UTC';
- const language=locale==='tr-TR'?'tr-TR':'en-GB',key=language+'|'+timezone;
- if(!formatters.has(key))formatters.set(key,new Intl.DateTimeFormat(language,{
-   timeZone:timezone,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
- }));
- return formatters.get(key).format(seconds*1000);
+// Keep only a small working set of labels. Cursor motion redraws the same
+// ticks many times; no candle or price object is retained here.
+function localStamp(seconds,language,timeZone){
+ if(!Number.isFinite(seconds)||Math.abs(seconds)>8.64e12)return null;
+ const ms=seconds*1000;
+ const key=language+'|'+timeZone;
+ if(!formatters.has(key)){
+  const clock={timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
+  formatters.set(key,{
+   normal:new Intl.DateTimeFormat(language,{...clock,day:'numeric',month:'short'}),
+   calendar:new Intl.DateTimeFormat('en-GB',{...clock,year:'numeric',month:'2-digit',day:'2-digit'}),
+   recent:new Map()
+  });
+ }
+ const {normal,calendar,recent}=formatters.get(key);
+ if(recent.has(seconds))return recent.get(seconds);
+ const normalLabel=normal.format(ms);
+ const {year,month,day,hour,minute}=Object.fromEntries(calendar.formatToParts(ms).map(part=>[part.type,part.value]));
+ let offset='';
+ // The supported zones repeat a local hour on a backwards clock change.
+ // Check both neighbours even when the other hour has scrolled offscreen.
+ if(timeZone!=='UTC'&&Math.abs(ms)<=8.64e15-3600000&&
+    (normalLabel===normal.format(ms-3600000)||normalLabel===normal.format(ms+3600000))){
+  const minutes=Date.UTC(+year,+month-1,+day,+hour,+minute)/60000-Math.floor(ms/60000);
+  const remainder=Math.abs(minutes)%60;
+  offset=' UTC'+(minutes<0?'-':'+')+Math.floor(Math.abs(minutes)/60)+(remainder?':'+String(remainder).padStart(2,'0'):'');
+ }
+ const stamp={normalLabel,year,date:day+'.'+month,time:hour+':'+minute,offset};
+ if(recent.size>=128)recent.delete(recent.keys().next().value);
+ recent.set(seconds,stamp);
+ return stamp;
+}
+
+export function axisCandleLabel(seconds,locale,zone,visibleBars,detail=false){
+ const timeZone=zones.has(zone)?zone:'UTC',language=locale==='tr-TR'?'tr-TR':'en-GB';
+ const stamp=localStamp(seconds,language,timeZone);
+ if(!stamp)return '';
+ const first=localStamp(visibleBars?.[0]?.[0],language,timeZone);
+ const last=localStamp(visibleBars?.at(-1)?.[0],language,timeZone);
+ const years=first&&last&&first.year!==last.year;
+ if(!years&&!stamp.offset)return stamp.normalLabel;
+ const {date,year,time,offset}=stamp;
+ if(detail)return date+'.'+year+' '+time+offset;
+ if(years)return date+'.'+year.slice(-2)+' '+time+offset;
+ const sameDay=first&&last&&first.date===last.date;
+ return (sameDay?'':date+' ')+time+offset;
 }
