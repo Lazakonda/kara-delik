@@ -25,6 +25,7 @@ import {testAverage,averageReport,createLayerHistory,normalizeAdam,adamRequest,h
 import {createAppearancePrefs,axisCandleLabel,normalizeAppearance} from './chart-appearance-prefs.js?v=99891';
 import {mountChartAppearancePanel} from './chart-appearance-panel.js?v=99952';
 import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js?v=99574';
+import {chartDataWindow} from './chart-data-window.js?v=99950';
 import {mountCandleDataView,candlePriceLabels,candleChangeText} from './candle-data-view.js?v=100003';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=99959';
 import {renderWatchListCards} from './watch-list-cards.js?v=99961';
@@ -96,7 +97,7 @@ import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChar
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99657';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99663';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99658';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=99644';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=100004';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99663';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
@@ -174,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100003";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100004";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2702,6 +2703,12 @@ function saveCandleWindowReading(bar,forming,gapBefore=false){
   candleWindowReading=scope&&period>0&&cutoff>0?{...scope,request,replayEnd,
     cutoff,closed:!forming,gapBefore:gapBefore===true,ohlc:bar.slice(0,5),verifiedVolume}:null;
   candleWindow?.refresh();
+}
+// A chart switch can update the toolbar before the next OHLC paint.
+function canCaptureCandle(symbol){
+  const reading=candleWindowReading;
+  if(!reading||reading.request!==request||reading.replayEnd!==replayEnd)return false;
+  return chartDataWindow(candleWindowScope(),reading)?.symbol===symbol;
 }
 function makeCandleWindow(){
   const date=(seconds,options)=>new Intl.DateTimeFormat(language?'tr-TR':'en-GB',{...options,timeZone:'UTC'}).format(seconds*1000);
@@ -18146,6 +18153,7 @@ function changeChartAppearance(id,value){
 }
 
 workbench=mountWorkbench({
+  canCaptureCandle,
   chart:chartPanel,drawer,replay:byId('replay'),reader:chartPanel.querySelector('.chart-reading-launch'),
   watch:chartPanel.querySelector('.trade-watch-launch'),symbolList:byId('watchlist'),symbolPin:byId('pin-symbol'),refreshWatch:renderFavoriteWatch,calendar:()=>mountEconomicCalendar(document,{phrase}),dataWindow:()=>candleWindow??=makeCandleWindow(),
   contextualTools:true,chartSettings:()=>mountChartAppearancePanel(document,{phrase,read:readChartAppearance,change:changeChartAppearance}),

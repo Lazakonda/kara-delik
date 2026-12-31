@@ -90,3 +90,5 @@ try{
   console.log(width+' px: OHLC names the actual candle, open/closed status and preceding time gap without overflow.');
  }
 }finally{await browser.close();}
+
+await import('./candle-table-browser.mjs');

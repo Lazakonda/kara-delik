@@ -1,6 +1,6 @@
 import {chartPresentations} from './chart-presentation.js?v=99568';
 // Reuse the terminal controls; data loading stays in each panel's adapter.
-export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,dataWindow,objectTree,chartSettings,contextualTools=false,match}){
+export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,dataWindow,canCaptureCandle,objectTree,chartSettings,contextualTools=false,match}){
   const frame=chart?.parentElement;
   if(!frame?.classList.contains('chart-reading-layout')||!drawer?.parentElement||!reader)return null;
   const doc=chart.ownerDocument;
@@ -53,7 +53,13 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     const fields=['open','high','low','close'].map(k=>source.querySelector('#candle-'+k)?.textContent?.trim());
     const stamp=source.querySelector('#candle-reading-context dd')?.textContent;
     const kind=source.querySelector('#candle-reading-context dt')?.textContent;
-    const symbol=doc.getElementById('workspace-symbol-launch')?.textContent;
+    // Badge SVGs may contain currency text. Only the direct label names the market.
+    const launcher=doc.getElementById('workspace-symbol-launch');
+    if(!launcher)return null;
+    const symbol=Array.from(launcher.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+    const expected=launcher.dataset.badgeSymbol;
+    if(expected===undefined?launcher.childElementCount>0:expected!==symbol)return null;
+    if(canCaptureCandle&&!canCaptureCandle(symbol))return null;
     const lens=doc.getElementById('lens');
     const period=lens?.selectedOptions?.[0]?.textContent||lens?.value;
     if(!symbol||!stamp||!kind||!period||fields.some(v=>!v||!/[0-9]/.test(v)))return null;
