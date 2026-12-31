@@ -28,7 +28,8 @@ export function createScopedLayerMask(limit=16){
 export function mountChartObjectTree(doc,{phrase,read,apply}){
  const root=doc.createElement('section'),heading=doc.createElement('p'),status=doc.createElement('p'),groups=doc.createElement('div');
  root.className='mw-object-tree';heading.className='mw-object-tree-scope';status.className='mw-object-tree-status';
- root.append(heading,groups,status);let open=false,sig='';
+ heading.tabIndex=-1;
+ root.append(heading,groups,status);let open=false,sig='',renderedKey=null;
  const semantic={manual:['Manual drawings','Elle çizilenler'],adam:['ADAM drawings','ADAM çizimleri'],indicator:['Chart indicators','Grafik göstergeleri']};
  function refresh(){
   if(!open)return;
@@ -38,6 +39,10 @@ export function mountChartObjectTree(doc,{phrase,read,apply}){
   heading.textContent=view?.label??phrase('No active candle chart.','Etkin mum grafiği yok.');
   status.textContent=phrase('Visibility only. Nothing is deleted.','Yalnızca görünürlük değişir. Çizimler silinmez.');
   const focused=groups.contains(doc.activeElement)?doc.activeElement.dataset.objectKey:null;
+  // A row ID can be identical on two charts. A second Enter must not
+  // toggle a different chart after a tab switch or a stale click.
+  const sameChart=Boolean(view?.key)&&view.key===renderedKey;
+  renderedKey=view?.key??null;
   const nodes=[];let nextFocus=null;
   for(const group of view?.groups??[]){
    if(!support.has(group.kind)||!group.items.length)continue;
@@ -53,7 +58,7 @@ export function mountChartObjectTree(doc,{phrase,read,apply}){
     if(item.locked)button.title=phrase('Visibility is controlled by the current chart mode.','Görünürlüğü mevcut grafik modu belirliyor.');
     button.addEventListener('click',()=>{const action=objectTreeAction(view,read(),group.kind,item.id,!item.visible);
       if(action)apply(action,view.key);refresh();});
-    if(focused===button.dataset.objectKey)nextFocus=button;
+    if(sameChart&&!button.disabled&&focused===button.dataset.objectKey)nextFocus=button;
     row.append(label,button);box.append(row);
    }
    nodes.push(box);
@@ -61,7 +66,8 @@ export function mountChartObjectTree(doc,{phrase,read,apply}){
   if(!nodes.length){
    const empty=doc.createElement('p');empty.textContent=phrase('No drawings or indicators in this view.','Bu görünümde çizim veya gösterge yok.');nodes.push(empty);
   }
-  groups.replaceChildren(...nodes);nextFocus?.focus({preventScroll:true});
+  groups.replaceChildren(...nodes);
+  if(focused)(nextFocus??heading).focus({preventScroll:true});
  }
  return {element:root,open(){open=true;sig='';refresh();},close(){open=false;},refresh};
 }

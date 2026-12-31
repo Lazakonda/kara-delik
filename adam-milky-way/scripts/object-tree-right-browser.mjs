@@ -5,7 +5,8 @@ const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const app=await readFile('src/observatory.js','utf8');
 const start=app.indexOf('let objectTreePanel=null'),end=app.indexOf('const clearGuided=document.createElement',start);
 assert(start>=0&&end>start);
-assert(app.includes('const overlay=relevant&&!hiddenAdamRuns.has(active)?active:null'));
+assert(app.includes('const overlay=objectTreeAdamRun&&!hiddenAdamRuns.has(active)?active:null'));
+assert(app.includes('const overlays=[objectTreeAdamPeer,overlay].filter(item=>item&&!hiddenAdamRuns.has(item))'));
 assert(app.includes('items:marketDrawings.visibleItems()'));
 const html=`<!doctype html><html lang=tr class="mission-shell mw-focus"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
@@ -38,12 +39,23 @@ function draw(){
 }
 marketDrawings.setScope(objectTreeScope());
 marketDrawings.select('horizontal');marketDrawings.point({price:50,time:600});
+let lockSma=false;
+function readTree(){
+ const snapshot=objectTreeSnapshot();
+ if(snapshot&&lockSma)snapshot.groups.find(g=>g.kind==='indicator').items.find(i=>i.id==='sma20').locked=true;
+ return snapshot;
+}
 const work=mountWorkbench({chart:chartPanel,drawer:byId('chart-drawer'),reader:byId('reader'),phrase,openDrawer:()=>{},closeDrawer:()=>{},
- objectTree:()=>objectTreePanel??=mountChartObjectTree(document,{phrase,read:objectTreeSnapshot,apply:applyObjectTreeVisibility})});
+ objectTree:()=>objectTreePanel??=mountChartObjectTree(document,{phrase,read:readTree,apply:applyObjectTreeVisibility})});
 draw();
 window.testTree={read:()=>({count:marketDrawings.get().items.length,mapped,shownAdam,shownSma,paints,enabled:enabled.has('sma20')}),
  tab:()=>{chartPanel.querySelector('[data-chart-tab]').dataset.chartTab='tabB';},
  mode:(what)=>{replayEnd=what==='replay'?1:null;draw();},
+ lock:value=>{lockSma=value;draw();},
+ filter:value=>{spotlight=value;draw();},
+ renew:()=>{request++;draw();},
+ interval:()=>{byId('lens').add(new Option('1 sa','60'));byId('lens').value=loadedInterval='60';draw();},
+ provider:()=>{source='CSV';chartBroker='Fixture';draw();},
  other:()=>{symbol='ETH/USD';request++;draw();}};
 </script></html>`;
 const server=createServer(async(req,res)=>{
@@ -69,17 +81,50 @@ try{
   await dlg.getByRole('button',{name:'ADAM yapı çizimi · Gizle'}).click();assert.equal((await read()).shownAdam,false);
   await dlg.getByRole('button',{name:'ADAM yapı çizimi · Göster'}).click();assert.equal((await read()).shownAdam,true);
   assert(await dlg.getByRole('button',{name:'Giriş / SL / TP · Gizle'}).isDisabled());
+  const scope=dlg.locator('.mw-object-tree-scope'),sma=dlg.locator('[data-object-key="indicator:sma20"]');
+  const focused=locator=>locator.evaluate(n=>document.activeElement===n);
+  const expectNeutral=async reason=>{
+   assert(await focused(scope),reason+': moved to scope, not a row');
+   const before=await read();
+   await page.keyboard.press('Enter');
+   assert.deepEqual(await read(),before,reason+': Enter does not change another layer');
+  };
   await page.evaluate(()=>window.testTree.tab());
   await dlg.getByRole('button',{name:'SMA20 · Gizle'}).click();assert.equal((await read()).shownSma,true,'stale tab action rejected');
+  await expectNeutral('stale tab');
   await dlg.getByRole('button',{name:'SMA20 · Gizle'}).click();assert.equal((await read()).shownSma,false);
+  assert(await focused(sma),'same chart keeps focus on the toggled indicator');
+  await page.keyboard.press('Enter');assert.equal((await read()).shownSma,true);
+  await page.keyboard.press('Space');assert.equal((await read()).shownSma,false);
+  assert(await focused(sma));
   assert.equal((await read()).enabled,true,'indicator settings are unchanged');
   await page.evaluate(()=>window.testTree.mode('replay'));
   assert(await dlg.getByText('Etkin mum grafiği yok.').isVisible());
-  await page.evaluate(()=>{window.testTree.mode('normal');window.testTree.other();});
+  await expectNeutral('replay');
+  await page.evaluate(()=>window.testTree.mode('normal'));
+  assert(await focused(scope),'leaving replay does not auto-select a row');
+  await sma.focus();await page.evaluate(()=>window.testTree.other());
+  assert.match(await scope.textContent(),/ETH\/USD/);
+  await expectNeutral('changed symbol');
   assert.equal(await dlg.getByRole('button',{name:'Yatay çizgi · Gizle'}).count(),0);
   assert.equal(await dlg.getByRole('button',{name:'ADAM yapı çizimi · Gizle'}).count(),0);
   assert.equal((await read()).shownSma,true,'not hidden on a different symbol');
+  for(const action of ['renew','interval','provider']){
+   await sma.focus();await page.evaluate(key=>window.testTree[key](),action);
+   await expectNeutral(action);
+  }
+  await sma.focus();await page.evaluate(()=>window.testTree.lock(true));
+  assert(await sma.isDisabled());await expectNeutral('locked');
+  await page.evaluate(()=>window.testTree.lock(false));
+  await sma.focus();await page.evaluate(()=>window.testTree.filter('levels'));
+  assert.equal(await sma.count(),0);await expectNeutral('removed row');
+  const close=dlg.locator('.workbench-utility-close');
+  await close.focus();await page.evaluate(()=>window.testTree.filter(''));
+  assert(await focused(close),'refresh preserves focus outside the list');
+  await sma.focus();await page.evaluate(()=>window.testTree.renew());await expectNeutral('new request');
+  await page.keyboard.press('Escape');assert(!(await dlg.isVisible()));
+  assert(await page.evaluate(()=>['objects','tools'].includes(document.activeElement.dataset.workbenchTool)));
   assert.deepEqual(errors,[]);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.close();
  }
- console.log('Actual Object Tree: owners separate, local Canvas hide/restore, ADAM display, locked plan, stale chart/tab and mobile/desktop at 320/390/1440.');
+ console.log('Actual Object Tree: owners separate, local Canvas hide/restore, ADAM display, locked plan, row focus, stale chart/tab/period/source, replay and Escape at 320/390/1440.');
 }finally{await browser.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
