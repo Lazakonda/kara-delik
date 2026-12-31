@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100024";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100025";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -14039,6 +14039,7 @@ function setMarketFilter(filter){
 }
 
 function renderSnapshot() {
+  byId('workspace-symbol-preview')?.refreshPrice?.();
   clearSnapshotAgeTimer();
   const kind = marketFilter;
   const isCurrent = snapshotKind === kind;
@@ -14200,21 +14201,14 @@ function renderMarketSearch() {
   const preview=byId('workspace-symbol-preview');
   const showPreview=item=>{
     if(!preview||!browsing)return;
-    const title=preview.querySelector('strong'),label=preview.querySelector('p'),detail=preview.querySelector('small');
+    const title=preview.querySelector('strong'),label=preview.querySelector('p');
     if(item)title.replaceChildren(symbolBadge(document,item.name,item.code),document.createTextNode(item.name));
     else title.textContent=phrase('No symbol','Sembol yok');
-    if(!item){label.textContent='';detail.textContent='';return;}
+    preview.dataset.symbol=item?.name??'';
+    if(!item){label.textContent='';preview.refreshPrice();return;}
     const configured=markets[item.group].symbols[item.symbol][1]?'Kraken':'Biquote';
     label.textContent=[item.code,item.category?.[language],configured].filter(Boolean).join(' · ');
-    const end=item.name===currentSymbol()[0]&&state==='ready'&&view==='bars'&&replayEnd===null&&source!=='CSV'?bars.at(-1):null;
-    const quote=configured==='Biquote'?readSnapshotQuote(snapshot?.[item.code],item.code):null;
-    if(end){
-      detail.textContent=phrase('Last closed candle: ','Son kapanış: ')+priceText(end[4],item.name)+
-        ' · '+timeLabel(end[0]+Number(loadedInterval)*60);
-    }else if(quote){
-      detail.textContent=phrase(quote.stale?'Older quote: ':'Quoted midpoint: ',quote.stale?'Eski kotasyon: ':'Kotasyon orta fiyatı: ')+
-        priceText(quote.mid,item.name)+' · '+timeLabel(quote.timestamp/1000);
-    }else detail.textContent=phrase('No verified price loaded here.','Burada doğrulanmış fiyat henüz yok.');
+    preview.refreshPrice();
   };
   showPreview(matches.find(x=>x.name===(selected??currentSymbol()[0]))??matches[0]);
   let replacement=null;
@@ -14234,6 +14228,38 @@ function renderMarketSearch() {
   if(selected&&document.activeElement===document.body){
     (replacement??input).focus({preventScroll:true});
   }
+}
+
+// Use the same time, source and freshness rules as the watchlist. A
+// cached quote is not a replay price or evidence for a different feed.
+function symbolPreviewPrice(item,nowMs){
+  const none={text:phrase('No verified price loaded here.','Burada doğrulanmış fiyat henüz yok.')};
+  if(!item)return {text:''};
+  if(replayEnd!==null)return {text:phrase('Latest prices hidden during replay.','Tekrar modunda güncel fiyatlar gizli.')};
+  if(view!=='bars')return none;
+  const symbol=item.name,active=symbol===currentSymbol()[0];
+  const provider=markets[item.group].symbols[item.symbol][1]?'Kraken':'biquote';
+  if(navigator.onLine===false||(active&&feedWarning))
+    return {text:phrase('Price updates paused.','Fiyat akışı duraklatıldı.')};
+  const now=nowMs/1000,step=Number(loadedInterval)*60;
+  if(active&&state==='ready'&&(source!==provider||String(byId('lens').value)!==String(loadedInterval)))return none;
+  const bar=active&&state==='ready'&&Number.isFinite(step)&&step>0?
+    bars.findLast(row=>Number.isFinite(row?.[0])&&row[0]+step<=now):null;
+  const closed=bar&&Number.isFinite(bar[4])&&bar[4]>0?{symbol,provider,at:bar[0]+step,close:bar[4]}:null;
+  const raw=provider==='biquote'?snapshot?.[item.code]:null;
+  const quote=raw?readSnapshotQuote(raw,item.code,nowMs):null;
+  const saved=quote&&quote.timestamp<=nowMs&&(!closed||quote.timestamp/1000>=closed.at)?
+    {symbol,provider,at:quote.timestamp/1000,mid:quote.mid,stale:quote.stale||snapshotPhase!=='ready',
+      state:quote.closed?'closed':raw.marketState==='open'?'open':'unknown'}:null;
+  const evidence=privateWatchSummary({symbol,provider,now,snapshot:saved,closed});
+  if(!Number.isFinite(evidence?.value))return none;
+  const candle=evidence.kind==='closed-candle';
+  const title=candle?phrase('Last closed candle','Son kapanış'):phrase('Quoted midpoint','Kotasyon orta fiyatı');
+  const status=evidence.status==='closed'?phrase('Market closed','Piyasa kapalı'):
+    evidence.status==='older'?phrase('Older value','Eski veri'):
+    !candle&&evidence.status==='unknown'?phrase('Session unknown','Seans belirsiz'):'';
+  const text=[status,title+': '+priceText(evidence.value,symbol),timeLabel(evidence.at)].filter(Boolean).join(' · ');
+  return {text,expires:['closed','older'].includes(evidence.status)?null:evidence.at*1000+300001};
 }
 
 function renderSpiderDecision() {
@@ -14833,6 +14859,7 @@ function renderQuoteReadiness(end=visibleCandleEnd(),minutes=Number(loadedInterv
 }
 
 function updateNavigation(retryLocalContext = false) {
+  byId('workspace-symbol-preview')?.refreshPrice?.();
   syncLiveMarketView();
   const older=byId('chart-older'),newer=byId('chart-newer'),edge=byId('chart-edge');
   const focused=document.activeElement;
@@ -17721,6 +17748,19 @@ const symbolBody=document.createElement('div');
 symbolBody.className='workspace-symbol-body';
 const symbolPreview=document.createElement('div');
 symbolPreview.id='workspace-symbol-preview';
+// Refresh the detail only. Rebuilding the result list would lose the
+// hovered instrument and interrupt keyboard navigation during an update.
+let symbolPriceTimer=null;
+symbolPreview.refreshPrice=()=>{
+  clearTimeout(symbolPriceTimer);symbolPriceTimer=null;
+  if(!symbolDialog.open)return;
+  const detail=symbolPreview.querySelector('small');
+  const price=symbolPreviewPrice(instrumentsByName.get(symbolPreview.dataset.symbol),Date.now());
+  if(detail.textContent!==price.text)detail.textContent=price.text;
+  if(!document.hidden&&Number.isFinite(price.expires))
+    symbolPriceTimer=setTimeout(symbolPreview.refreshPrice,Math.max(1,price.expires-Date.now()));
+};
+document.addEventListener('visibilitychange',symbolPreview.refreshPrice);
 symbolPreview.append(document.createElement('strong'),document.createElement('p'),document.createElement('small'));
 symbolBody.append(symbolResults,symbolPreview);
 symbolDialog.append(symbolCategories,symbolBody);
@@ -17770,6 +17810,7 @@ symbolLaunch.addEventListener('click',()=>openWorkspaceSymbolSearch());
 symbolClose.addEventListener('click',()=>symbolDialog.close());
 symbolDialog.addEventListener('close',()=>{
   if(symbolDialog.open)return;
+  byId('workspace-symbol-preview')?.refreshPrice?.();
   chartTabSearch=null;
   symbolSearch.value='';
   renderMarketSearch();

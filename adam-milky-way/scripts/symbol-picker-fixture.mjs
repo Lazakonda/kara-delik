@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
-// Use the real catalog, dialog, styles and keyboard bindings. No price data,
-// account or network provider is needed to check search and selection.
+// Use the real catalog, dialog, styles and keyboard bindings with local
+// synthetic prices only. The fixture never connects to a provider.
 export async function pickerFixture(take){
  const bench=await readFile('src/workbench-shell.js','utf8');
  const i=bench.indexOf("const picker=doc.getElementById?.('workspace-symbol-search');");
@@ -20,12 +20,15 @@ export async function pickerFixture(take){
 import {marketSearchKey,marketSearchMatches} from '/src/market-search.js';
 import {metalSymbols,forexSymbols,energySymbols,symbolCode,copperReference} from '/src/instruments.js';
 import {symbolBadge} from '/src/symbol-badges.js';
-import {readSnapshotQuote} from '/src/quote-integrity.js';
+import {readSnapshotQuote,formatMarketPrice} from '/src/quote-integrity.js';
+import {privateWatchSummary} from '/src/watchlist-evidence.js';
 const doc=document,byId=id=>doc.getElementById(id),phrase=(en,tr)=>language?tr:en,chartPanel=byId('chart-panel');
 const language=location.search==='?tr'?1:0;
 let chartTabSearch=null,workbench=null,periodPicker=null,typePicker=null,chartTabs=null;
 const workspaceRail=doc.createElement('div'),mountChartPeriods=()=>{},mountChartSelectPopover=()=>null;
-const state='loading',view='bars',replayEnd=null,snapshot=null;
+let state='loading',view='bars',replayEnd=null,snapshot=null,snapshotPhase='ready';
+let source='Kraken',bars=[],loadedInterval='5',feedWarning=false;
+${take('function priceText(value,','const axisTime =')}
 ${take('const markets = [','const layerNames =')}
 ${take('const majorCurrencies =','const knownWorkspaceSymbol')}
 window.picks=[];const currentSymbol=()=>['BTC/USD'],selectInstrument=i=>window.picks.push(i.name);
@@ -37,6 +40,47 @@ ${take("const symbolSearch = byId('market-search');","async function runAdamChar
 ${bench.slice(i,j)}
 refreshShortcuts();
 window.refreshSearch=renderMarketSearch;
+const now=Date.parse('2026-12-31T14:56:00Z');
+let clock=now;
+Date.now=()=>clock;
+window.previewProbe=()=>{
+ const input=byId('market-search'),detail=byId('workspace-symbol-preview').querySelector('small');
+ const show=query=>{input.value=query;startMarketSearch();return detail.textContent;};
+ const listed=instruments.filter(item=>!markets[item.group].symbols[item.symbol][1]);
+ const quote=(symbol,delta=-60000,marketState='open')=>({symbol,bid:101,ask:103,mid:102,
+   marketState,lastQuoteAt:new Date(now+delta).toISOString()});
+ snapshot=Object.fromEntries(listed.map(item=>[item.code,quote(item.code,-86400000,'closed')]));
+ const closed=listed.filter(item=>/Kapalı|kapalı|closed/i.test(show(item.code))&&detail.textContent.includes('102'));
+ const results={total:listed.length,closed:closed.length};
+ snapshot.XAUUSD=quote('XAUUSD');
+ results.normal=show('XAUUSD');
+ replayEnd=1;results.replay=show('XAUUSD');replayEnd=null;
+ snapshot.XAUUSD=quote('XAUUSD',30000);results.future=show('XAUUSD');
+ snapshot.XAUUSD=quote('XAGUSD');results.foreign=show('XAUUSD');
+ snapshot.XAUUSD=quote('XAUUSD',-300001);results.old=show('XAUUSD');
+ snapshot.XAUUSD=quote('XAUUSD',-60000,'unknown');results.unknown=show('XAUUSD');
+ snapshot.XAUUSD=quote('XAUUSD');snapshotPhase='error';results.failed=show('XAUUSD');snapshotPhase='ready';
+ state='ready';
+ const valid=[now/1000-360,1,3,1,2],forming=[now/1000-60,2,10,1,9];
+ bars=[valid,forming];results.candle=show('BTCUSD');
+ bars=[forming];results.unclosed=show('BTCUSD');
+ bars=[valid];feedWarning=true;results.paused=show('BTCUSD');feedWarning=false;
+ loadedInterval='60';results.period=show('BTCUSD');loadedInterval='5';
+ source='biquote';results.provider=show('BTCUSD');
+ source='CSV';results.csv=show('BTCUSD');
+ source='Kraken';bars=[[now/1000-601,1,3,1,2]];results.oldCandle=show('BTCUSD');
+ snapshot.XAUUSD=quote('XAUUSD',-299850);
+ show('XAUUSD');
+ const result=byId('market-results').querySelector('button');
+ result.focus();
+ results.ageStart=detail.textContent;
+ window.advanceClock=()=>{clock+=2000;};
+ return results;
+};
+window.previewReplay=value=>{
+ replayEnd=value?1:null;
+ document.dispatchEvent(new Event('visibilitychange'));
+};
 </script></html>`;
 }
 
@@ -115,6 +159,40 @@ export async function checkPicker(browser,origin){
    }
    await search.press('Escape');
    assert.deepEqual(errors,[]);
+   if(width>=844){
+    if(!await search.isVisible())await launch.press('Enter');
+    assert(await search.isVisible());
+    const probe=await page.evaluate(()=>window.previewProbe());
+    assert.equal(probe.total,164);
+    assert.equal(probe.closed,probe.total,'closed market must be identified in every quoted preview');
+    assert.match(probe.normal,/102.*UTC/);
+    assert.match(probe.replay,/tekrar|replay/i);assert(!probe.replay.includes('102'));
+    for(const key of ['future','foreign','unclosed','period','provider','csv'])
+     assert(!/\d/.test(probe[key]),key+' exposed an unrelated price: '+probe[key]);
+    for(const key of ['old','failed','oldCandle'])assert.match(probe[key],/eski|older/i);
+    assert.match(probe.unknown,/belirsiz|unknown/i);
+    assert.match(probe.candle,/: 2 .*14:55:00 UTC/);
+    assert.match(probe.paused,/duraklat|kesildi|paused/i);assert(!probe.paused.includes('UTC'));
+    const detail=page.locator('#workspace-symbol-preview small');
+    assert(await detail.isVisible());
+    assert.match(probe.ageStart,/102.*UTC/);assert(!/eski|older/i.test(probe.ageStart));
+    const marker=()=>list.evaluate(n=>[n.scrollTop,n.scrollLeft,document.activeElement.dataset.marketSearchSymbol]);
+    const prior=await marker();
+    assert.equal(prior[2],'XAU/USD');
+    await page.evaluate(()=>window.advanceClock());
+    await page.waitForFunction(()=>/eski|older/i.test(document.querySelector('#workspace-symbol-preview small').textContent));
+    assert.deepEqual(await marker(),prior,'age change moved focus');
+    await page.evaluate(()=>window.previewReplay(true));
+    assert.match(await detail.textContent(),/tekrar|replay/i);
+    assert.deepEqual(await marker(),prior,'replay update moved focus');
+    await page.evaluate(()=>window.previewReplay(false));
+    assert.match(await detail.textContent(),/eski|older/i);
+    await page.locator('#workspace-symbol-search header button').click();
+    await page.locator('#workspace-symbol-search').waitFor({state:'hidden'});
+    assert.deepEqual(await page.evaluate(()=>window.picks),expected);
+    assert.deepEqual(errors,[]);
+    console.log(lang+' '+width+'px: 164 closed market previews, time/source/replay guards and passive price expiry.');
+   }
    console.log(lang+' '+width+'px: picker focus, first result, ambiguity, categories, reopening and exact match.');
   }finally{await page.close();}
  }
