@@ -94,9 +94,28 @@ try{
   }
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
+  // Hold the initial timeout and first retry in just this fixture. An early
+  // 503 should let the parent mount without either timer having to fire.
+  await page.addInitScript(()=>{
+   if(location.search!=='?mode=copy-once')return;
+   const schedule=window.setTimeout.bind(window);
+   window.setTimeout=(fn,ms,...args)=>{
+    if(ms===300)return 0;
+    if(ms===400){window.resumeReadingRetry=()=>fn(...args);return 0;}
+    return schedule(fn,ms,...args);
+   };
+  });
   for(const [mode,count] of [['normal',1],['once',2],['twice',3],['fail',3],['missing',1],['late',1],['error',1]]){
    requests=[];mountRequests=0;releaseHeld=null;
    await page.goto(url+'/?mode=copy-'+mode,{waitUntil:'commit'});
+   if(mode==='once'){
+    await page.waitForFunction(()=>typeof window.resumeReadingRetry==='function');
+    assert.equal(await page.evaluate(()=>window.mounts),1,'chart must mount before the retry and initial timeout');
+    assert.equal(await page.locator('#adam-entry-wait').count(),0);
+    assert.match((await page.evaluate(()=>window.getReading('tr'))).text,/yükleniyor/);
+    assert.equal(requests.length,1);
+    await page.evaluate(()=>window.resumeReadingRetry());
+   }
    await page.getByText('Grafik hazır').waitFor();
    if(mode==='late'){
     assert.equal(typeof releaseHeld,'function');

@@ -14,7 +14,7 @@ import {measuredPatterns} from './scenario-structures.js?v=99184';
 const copyURL=new URL('./adam-reading-copy.js?v=99988',import.meta.url);
 let readingCopy=null,copyPending=true;
 const copyStarted=Date.now();
-async function loadReadingCopy(){
+async function loadReadingCopy(onFirstRetry){
   const delays=[400,1300];
   for(let attempt=0;attempt<=delays.length;attempt++){
     const url=new URL(copyURL);
@@ -31,6 +31,9 @@ async function loadReadingCopy(){
       const transient=status?[408,500,502,503,504].includes(status):
         error instanceof TypeError&&/failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed/i.test(error.message);
       if(!transient||attempt===delays.length)break;
+      // Even the earliest retry is outside the startup budget. Let the
+      // chart mount now while this same request chain recovers in the background.
+      if(attempt===0)onFirstRetry();
       await new Promise(resolve=>setTimeout(resolve,delays[attempt]));
     }
   }
@@ -38,9 +41,11 @@ async function loadReadingCopy(){
 }
 // Bound the first wait even on a hanging connection. A late response may
 // improve future replies, but must never re-run a study or replay a command.
-const copyReady=loadReadingCopy();
 let copyTimer;
-await Promise.race([copyReady,new Promise(resolve=>{copyTimer=setTimeout(resolve,300);})]);
+await new Promise((resolve,reject)=>{
+  copyTimer=setTimeout(resolve,300);
+  loadReadingCopy(resolve).then(resolve,reject);
+});
 clearTimeout(copyTimer);
 
 const reasons={
