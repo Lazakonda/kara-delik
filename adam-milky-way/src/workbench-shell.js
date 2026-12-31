@@ -95,16 +95,30 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   clear.addEventListener('click',()=>{saved.length=0;paintTable();});
   function filterWatch(){
     let count=0,total=0;
-    const want=normalizeWatch(filter.value);
+    const want=normalizeWatch(filter.value),visible=new Set();
+    const originallyHidden=node=>{
+      if(!filtered.has(node))filtered.set(node,node.hidden);
+      return filtered.get(node);
+    };
     for(const button of symbolList?.querySelectorAll('button')??[]){
-      if(!filtered.has(button))filtered.set(button,button.hidden);
-      const wasHidden=filtered.get(button);
+      const group=button.closest('[data-watch-group]');
+      const wasHidden=originallyHidden(button)||Boolean(group&&originallyHidden(group));
       if(!wasHidden)total++;
-      button.hidden=wasHidden||![button.textContent,button.title||'',button.dataset.watchSearch||''].some(v=>normalizeWatch(v).includes(want));
-      if(!button.hidden)count++;
+      // Quotes and badges change independently; match only one identity field at a time.
+      const {watchSymbol,watchCode,watchAlias,watchSearch}=button.dataset;
+      const fields=watchSymbol?[watchSymbol,watchCode,watchAlias]:[button.textContent,button.title,watchSearch];
+      button.hidden=wasHidden||Boolean(want&&!fields.some(v=>v&&normalizeWatch(v).includes(want)));
+      if(!button.hidden){count++;if(watchSymbol)visible.add(watchSymbol);}
     }
-    for(const button of filtered.keys())if(!button.isConnected)filtered.delete(button);
-    for(const section of symbolList?.querySelectorAll('[data-watch-group]')??[])section.hidden=!section.querySelector('button:not([hidden])');
+    for(const section of symbolList?.querySelectorAll('[data-watch-group]')??[]){
+      section.hidden=originallyHidden(section)||!section.querySelector('button:not([hidden])');
+      const badge=section.querySelector('.mw-watch-category small');
+      if(badge)badge.hidden=originallyHidden(badge)||Boolean(section.querySelector('button[hidden]'));
+    }
+    for(const summary of symbolList?.querySelectorAll('[data-watch-summary]')??[]){
+      summary.hidden=originallyHidden(summary)||!visible.has(summary.dataset.watchSummary);
+    }
+    for(const node of filtered.keys())if(!node.isConnected)filtered.delete(node);
     return {count,total};
   }
   const statusForUtility=()=>{
@@ -134,7 +148,6 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     }
     for(const {node,place} of moves)place.replaceWith(node);
     for(const [node,hidden] of filtered)node.hidden=hidden;
-    for(const section of symbolList?.querySelectorAll('[data-watch-group]')??[])section.hidden=false;
     filtered.clear();filter.value='';filter.remove();tableView.remove();
     moves=[];utilityKind='';
     utilityOpener?.setAttribute('aria-expanded','false');

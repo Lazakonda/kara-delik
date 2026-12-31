@@ -22,7 +22,8 @@ export function renderWatchListCards(host,{rows,active,makeButton,formatPrice,fo
   title.append(make('small','',String(group.entries.length)));section.append(title);
   for(const row of group.entries){
    const button=makeButton(row);if(!button)continue;
-   button.dataset.watchSymbol=row.symbol;button.dataset.watchSearch=[row.symbol,row.code,row.alias].filter(Boolean).join(' ');
+   button.dataset.watchSymbol=row.symbol;
+   button.dataset.watchCode=row.code||'';button.dataset.watchAlias=row.alias||'';
    const symbol=make('span','mw-watch-symbol'),label=make('strong','',row.symbol);
    const originalBadge=button.querySelector('.market-symbol-badge');if(originalBadge)symbol.append(originalBadge);
    const labelWrap=make('span','');labelWrap.append(label);
@@ -54,6 +55,7 @@ export function renderWatchListCards(host,{rows,active,makeButton,formatPrice,fo
  }
  if(selected?.evidence&&Number.isFinite(selected.evidence.value)){
   const evidence=selected.evidence,summary=make('section','mw-watch-overview');
+  summary.dataset.watchSummary=selected.symbol;
   summary.setAttribute('aria-label',phrase('Selected symbol summary','Seçili sembol özeti'));
   const quoteSource=evidence.kind==='quote'?phrase('Quote','Kotasyon'):phrase('Closed candle','Kapanmış mum');
   const state=evidence.status==='older'?phrase('Older value','Eski veri'):evidence.status==='closed'?phrase('Market closed','Piyasa kapalı'):
