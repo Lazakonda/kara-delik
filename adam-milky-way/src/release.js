@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100010';
-export const releaseLabel = '5.1.275';
+export const releaseVersion = '100011';
+export const releaseLabel = '5.1.276';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.
@@ -205,11 +205,27 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     sync();
   })();
   </script>`;
-  return shell
+  // Start these exact local sheets early, but let the status paint and arm
+  // its timers first. In-body stylesheet links still gate the chart layout.
+  let chartCss='';
+  const page=shell.replace(/<head\b[^>]*>[\s\S]*?<\/head>/i,head=>{
+    // Only move the plain final chart sheet; never extract examples from
+    // comments, inline scripts or templates, or reorder a later override.
+    const tags=/<!--[\s\S]*?-->|<(script|style|title|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>|<[^>]*>/gi;
+    return head.replace(tags,(tag,block,offset)=>{
+      if(!/^<link\s+rel=(["'])stylesheet\1\s+href=(["'])(?:\.\/)?src\/observatory\.css\?v=\d{1,8}\2\s*\/?>$/.test(tag)||
+         /<style\b|<link\b[^>]*\bstylesheet\b/i.test(head.slice(offset+tag.length)))return tag;
+      chartCss=tag;
+      return '';
+    });
+  });
+  const styles=chartCss+'<link rel="stylesheet" href="src/classic-quality.css?v='+version+'">'+missionCss;
+  const preload=styles.replace(/rel=["']stylesheet["']/gi,'rel="preload" as="style"');
+  return page
     .replace(/<html\b/i, '<html data-adam-starting')
-    .replace(/<head\b[^>]*>/i, head => head + startStyle + aliases)
-    .replace(/<\/head>/i, '<link rel="stylesheet" href="src/classic-quality.css?v=' + version + '">' + missionCss + tabIcon + hints + '</head>')
-    .replace(/<body\b[^>]*>/i, body => body + gate);
+    .replace(/<head\b[^>]*>/i, head => head + startStyle + aliases + preload)
+    .replace(/<\/head>/i, tabIcon + hints + '</head>')
+    .replace(/<body\b[^>]*>/i, body => body + gate + styles);
 }
 
 export function finishTerminalBoot(doc = document) {

@@ -21,3 +21,25 @@ assert.equal(terminalLanguage(null,'tr-TR'),'tr');
 assert.equal(terminalLanguage('en','tr-TR'),'en');
 assert.equal(terminalLanguage('tr','en-GB'),'tr');
 assert.equal(terminalLanguage(null,'en-GB'),'en');
+
+// The three reviewed styles start in parallel, but cannot block the status script.
+const pageWith=links=>html.replace('<title>App</title>',links);
+const sheet='<link rel="stylesheet" href="src/observatory.css?v=31">';
+const ready=prepareTerminalBoot(pageWith(sheet));
+for(const name of ['observatory','classic-quality','mission-shell']){
+ const href='src/'+name+'.css?v='+releaseVersion;
+ const preload='<link rel="preload" as="style" href="'+href+'">';
+ const link='<link rel="stylesheet" href="'+href+'">';
+ assert(ready.includes(preload)&&ready.indexOf(preload)<ready.indexOf('</head>'));
+ assert(ready.indexOf(link)>ready.indexOf('id="adam-entry-retry"'));
+ assert(ready.indexOf(link)<ready.indexOf('<main>'));
+}
+assert.equal(prepareTerminalBoot(ready),ready);
+for(const other of ['<!--'+sheet+'-->','<script>const example='+JSON.stringify(sheet)+'</script>',
+ '<template>'+sheet+'</template>',sheet+'<style>main{color:red}</style>',
+ '<link rel="stylesheet" href="https://example.invalid/src/observatory.css">',
+ '<link rel="stylesheet" href="src/observatory.css" media="print">']){
+ const check=prepareTerminalBoot(pageWith(other));
+ assert(!check.includes('as="style" href="src/observatory.css'));
+ assert(!check.slice(check.indexOf('<body')).includes('href="src/observatory.css'));
+}
