@@ -1,5 +1,5 @@
 import {calendarLocalDay} from './economic-calendar.js?v=99959';
-import {shiftCalendarDate} from './calendar-istanbul-range.js?v=99959';
+import {calendarDayRange,shiftCalendarDate} from './calendar-istanbul-range.js?v=99959';
 import {mountCalendarRequest,fetchCalendarDay} from './calendar-data-client.js?v=99959';
 
 export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date.now}={}){
@@ -13,7 +13,7 @@ export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date
  status.setAttribute('role','status');
  controls.append(prev,day,next,today);selectors.append(importance,refreshButton);
  root.append(controls,selectors,status,list,source);
- let picked=calendarLocalDay(now()),rendered=null,visible=false,previousSig=null;
+ let picked=calendarLocalDay(now()),followToday=true,rendered=null,visible=false,previousSig=null;
  const translation={all:['All importance','Tüm önem düzeyleri'],high:['High','Yüksek'],medium:['Medium','Orta'],low:['Low','Düşük']};
  for(const id of Object.keys(translation)){
   const option=make('option');option.value=id;importance.append(option);
@@ -26,10 +26,13 @@ export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date
  };
  function paint(nextState){rendered=nextState;draw();}
  const request=mountCalendarRequest({load:(key,signal)=>load(key,{signal,now}),paint,now});
- function show(key){
-  if(!visible||!shiftCalendarDate(key,0))return false;
-  picked=key;day.value=key;void request.show(key);return true;
+ // Only the default and Today follow the Istanbul date. Manual selections stay pinned.
+ function show(key,follow=false){
+  if(!visible||!calendarDayRange(key)){day.value=picked;return;}
+  followToday=follow; picked=key;day.value=key;
+  void request.show(key);
  }
+ function reload(){show(followToday?calendarLocalDay(now()):picked,followToday);}
  function labels(){
   prev.textContent='‹';prev.setAttribute('aria-label',text('Previous day','Önceki gün'));
   next.textContent='›';next.setAttribute('aria-label',text('Next day','Sonraki gün'));
@@ -69,12 +72,12 @@ export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date
   else if(!rows.length)status.textContent=text('No events returned for this filter.','Bu filtrede olay bulunamadı.')+(evidence?.capped?text(' Provider results are partial.',' Kaynak sonuçları sınırlı.'):'');
   else status.textContent=rows.length+text(' events',' olay')+(evidence?.capped?text(' · Partial provider results',' · Kaynak sonuçları sınırlı'):'');
  }
- day.addEventListener('change',()=>{if(!show(day.value))day.value=picked;});
+ day.addEventListener('change',()=>show(day.value));
  prev.addEventListener('click',()=>show(shiftCalendarDate(picked,-1)));
  next.addEventListener('click',()=>show(shiftCalendarDate(picked,1)));
- today.addEventListener('click',()=>show(calendarLocalDay(now())));
- refreshButton.addEventListener('click',()=>show(picked));
+ today.addEventListener('click',()=>show(calendarLocalDay(now()),true));
+ refreshButton.addEventListener('click',reload);
  importance.addEventListener('change',draw);
  day.value=picked;draw();
- return {element:root,open(){if(!visible){visible=true;show(picked);}},close(){visible=false;request.cancel();},refresh:draw};
+ return {element:root,open(){if(!visible){visible=true;reload();}},close(){visible=false;request.cancel();},refresh:draw};
 }
