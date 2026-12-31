@@ -129,6 +129,13 @@ window.enableDmi=()=>{
  renderChartAnswer();
 };
 window.correctDmi=()=>{bars.at(-1)[2]+=.25;renderChartAnswer();};
+window.rsiSample=delta=>{
+  const series=Array.from({length:120},(_,i)=>{
+    const p=300+i*delta;
+    return [172800+i*300,p,p+1,p-1,p];
+  });
+  bars.splice(0,bars.length,...series);draw();
+};
 window.averageSample=(price,move=0)=>{
   const series=Array.from({length:120},(_,i)=>{
     const px=i===119?price*(1+move):price;
@@ -214,9 +221,17 @@ try{
   await slider.press('ArrowLeft');
   assert.match(await slider.getAttribute('aria-valuetext'),/%K .+%D .+10:00 UTC/);
   await ask('RSI ve Stokastik oku');
-  assert.equal(await curves.count(),1);assert.equal(await panel.locator('svg text').count(),0);
+  assert.equal(await curves.count(),1);
+  assert.deepEqual(await panel.locator('svg text').allTextContents(),['30','70']);
+  assert.match(await slider.getAttribute('aria-label'),/0–100 ölçeği.*30 ve 70/);
+  assert.equal(await panel.locator('circle[visibility=visible]').count(),0);
   await panel.getByRole('button',{name:/Stoch 14/}).click();
   assert.equal(await curves.count(),2);
+  assert.deepEqual(await panel.locator('svg text').allTextContents(),['20','80']);
+  assert.doesNotMatch(await slider.getAttribute('aria-label'),/0–100/);
+  await panel.getByRole('button',{name:'RSI 14'}).click();
+  assert.equal(await curves.count(),1);
+  assert.deepEqual(await panel.locator('svg text').allTextContents(),['30','70']);
   await page.evaluate(()=>window.otherTab());
   assert.equal(await panel.isHidden(),true);assert.match(await page.locator('#question-answer').textContent(),/Grafik değişti/);
   await ask('Show stochastic 9');
@@ -346,6 +361,30 @@ try{
     await ask(q);
     assert.match(await answerText(),/Grafiği değiştirmedim/);
     assert.equal(await panel.isHidden(),true);
+  }
+  for(const [delta,value,y] of [[-1,0,68],[0,50,37],[1,100,6]]){
+    await page.evaluate(d=>window.rsiSample(d),delta);
+    await ask('RSI 14 oku');
+    assert.equal(await panel.isVisible(),true);
+    assert.deepEqual(await panel.locator('svg text').allTextContents(),['30','70']);
+    assert.equal(await curves.count(),1);
+    assert.deepEqual(await curves.first().evaluate(line=>Array.from(line.points,p=>p.y)),Array(60).fill(y));
+    assert.equal(await slider.getAttribute('aria-valuetext'),'RSI 14  '+value+',00 · 1970-01-03 10:00 UTC');
+    await slider.press('ArrowLeft');
+    assert.match(await slider.getAttribute('aria-valuetext'),/1970-01-03 09:55 UTC/);
+    const cursor=await panel.locator('svg').evaluate(svg=>{
+      const dot=svg.querySelector('circle'),p=svg.querySelector('polyline').points.getItem(58);
+      return [dot.cy.baseVal.value,Math.abs(dot.cx.baseVal.value-p.x)<.01];
+    });
+    assert.deepEqual(cursor,[y,true]);
+    assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await ask('Teknik özet ver');
+    assert.equal(await panel.locator('svg text').count(),0);
+    await panel.getByRole('button',{name:'RSI 14'}).click();
+    assert.deepEqual(await panel.locator('svg text').allTextContents(),['30','70']);
+    await panel.getByRole('button',{name:'MACD'}).click();
+    assert.equal(await panel.locator('svg text').count(),0);
+    assert.equal(await curves.count(),1);
   }
   assert.deepEqual(errors,[]);await page.close();
  }

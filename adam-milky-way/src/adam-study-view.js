@@ -27,27 +27,35 @@ export function mountStudyView({doc,phrase}){
     const {label,points,base=null,until,cadence,companion,plusDI,minusDI}=active[i];
     const aligned=v=>Array.isArray(v)&&v.length===points.length;
     const directional=aligned(plusDI)&&aligned(minusDI);
-    const paired=aligned(companion),bounded=paired||directional;
-    marker.setAttribute('visibility',bounded?'visible':'hidden');
+    // A fixed scale is independent of the number of plotted series.
+    // A constant RSI at 0 or 100 must not look like a neutral 50.
+    const paired=aligned(companion),multiple=paired||directional;
+    const rsi=!multiple&&/^RSI \d+$/.test(label);
+    const bounded=multiple||rsi;
+    const rsiNumber=rsi?new Intl.NumberFormat(phrase('en-US','tr-TR'),
+      {minimumFractionDigits:2,maximumFractionDigits:2}):null;
+    marker.setAttribute('visibility',multiple?'visible':'hidden');
     downMarker.setAttribute('visibility',directional?'visible':'hidden');
     rails.replaceChildren();secondary.removeAttribute('points');down.removeAttribute('points');
     for(const [n,b] of [...tabs.children].entries())b.setAttribute('aria-pressed',String(n===i));
-    slider.setAttribute('aria-label',label+phrase(' · closed candles',' · kapanmış mumlar'));
+    const scale=rsi?phrase(' · 0–100 scale, references at 30 and 70',' · 0–100 ölçeği, referanslar 30 ve 70'):'';
+    slider.setAttribute('aria-label',label+phrase(' · closed candles',' · kapanmış mumlar')+scale);
     const max=bounded?100:Math.max(...points),min=bounded?0:Math.min(...points);
-    const left=directional?25:paired?21:4;
+    const left=directional?25:bounded?21:4;
     const x=j=>left+(296-left)*j/(points.length-1),y=v=>max===min?37:68-62*(v-min)/(max-min);
     const trace=values=>values.map((v,j)=>x(j).toFixed(2)+','+y(v).toFixed(2)).join(' ');
     path.setAttribute('points',trace(points));
     const seriesB=directional?plusDI:companion;
     if(bounded){
-      secondary.setAttribute('points',trace(seriesB));
+      if(multiple)secondary.setAttribute('points',trace(seriesB));
       if(directional)down.setAttribute('points',trace(minusDI));
-      for(const value of directional?[0,50,100]:[20,80]){
+      for(const value of directional?[0,50,100]:rsi?[30,70]:[20,80]){
         const tick=svg('text',{x:1,y:y(value)+3,fill:'#aeb6c1','font-size':10});
         tick.textContent=String(value);
         rails.append(tick,svg('line',{x1:left,x2:296,y1:y(value),y2:y(value),stroke:'#737b85','stroke-dasharray':'2 4'}));
       }
     }
+    ref.setAttribute('x1',rsi?left:4);
     ref.setAttribute('visibility',base!==null&&min<base&&base<max?'visible':'hidden');
     ref.setAttribute('y1',y(base??min));ref.setAttribute('y2',y(base??min));
     slider.max=String(points.length-1);slider.value=slider.max;
@@ -61,7 +69,7 @@ export function mountStudyView({doc,phrase}){
       point.setAttribute('cx',x(j));point.setAttribute('cy',y(v));
       const time=new Date((until-(points.length-1-j)*cadence)*1000).toISOString();
       const name=label==='MACD'?'MACD Δ':label.startsWith('EMA')?'EMA Δ':label.startsWith('Bollinger')?'%B × 100':label;
-      if(bounded){
+      if(multiple){
         marker.setAttribute('cx',x(j));marker.setAttribute('cy',y(seriesB[j]));
         if(directional){
           downMarker.setAttribute('cx',x(j));downMarker.setAttribute('cy',y(minusDI[j]));
@@ -69,9 +77,11 @@ export function mountStudyView({doc,phrase}){
           legend[1].textContent='+DI '+plusDI[j].toFixed(2);
           legend[2].textContent='-DI '+minusDI[j].toFixed(2);
         }else output.textContent='%K '+v.toFixed(2)+'  ·  %D '+companion[j].toFixed(2);
-      }else output.textContent=name+'  '+(active[i].priceLabels?.[j]??Number(v.toPrecision(5)));
+      }else if(rsi)output.textContent=name+'  '+rsiNumber.format(v);
+      else output.textContent=name+'  '+(active[i].priceLabels?.[j]??Number(v.toPrecision(5)));
       stamp.textContent=time.slice(5,10)+' '+time.slice(11,16)+' UTC';
-      slider.setAttribute('aria-valuetext',output.textContent+' · '+stamp.textContent);
+      const spokenTime=rsi?time.slice(0,10)+' '+time.slice(11,16)+' UTC':stamp.textContent;
+      slider.setAttribute('aria-valuetext',output.textContent+' · '+spokenTime);
     };
     slider.oninput=inspect;inspect();
   }
