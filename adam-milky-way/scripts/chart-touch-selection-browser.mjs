@@ -1,30 +1,22 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {touchHandlers,touchStyle} from './chart-touch-fixture.mjs';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
 const app=await readFile(process.argv[2]||'src/observatory.js','utf8');
-const viewport=await readFile('src/chart-viewport.js','utf8');
-const slice=(source,a,b)=>{
- const start=source.indexOf(a),end=source.indexOf(b,start+1);
- assert(start>=0&&end>start);return source.slice(start,end);
-};
-const handlers=slice(app,"chart.addEventListener('pointerdown'", "chart.addEventListener('wheel'");
-const hoverUpdate=slice(app,'function scheduleChartHover()', 'function useChartImagePoint');
+const handlers=await touchHandlers(app);
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
  for(const width of [320,390,667]){
   const page=await browser.newPage({viewport:{width,height:680},hasTouch:true,isMobile:true});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setContent(`<!doctype html><meta name=viewport content="width=device-width, initial-scale=1">
-  <style>body{margin:0}canvas{display:block;width:100vw;height:220px;touch-action:pan-y pinch-zoom}</style>
+  <style>body{margin:0}canvas{display:block;width:100vw;height:220px;touch-action:pan-y pinch-zoom}${touchStyle}</style>
   <canvas id=chart></canvas><output id=quote>resting</output><script>
   const byId=id=>document.getElementById(id),chart=byId('chart'),view='bars',bars=[[1]],chartOffset=0;
   let chartDrag,viewportDrag,hovered,pendingHoverDraw=0,chartStep=20;
   const moveChart=()=>{};
-  ${slice(viewport,'export function panIntent','export function distinctTagY').replace('export ','')}
   const chartFrame={left:16,right:innerWidth-60,top:14,bottom:192,count:20,closedCount:19,times:Array.from({length:20},(_,i)=>i*60)};
-  ${slice(viewport,'export function candleIndexAt','export function candleZoomAnchor').replace('export ','')}
   const restingQuote=()=>hovered?'selected':'resting',draw=()=>{chart.dataset.readout=restingQuote();};
-  ${hoverUpdate}
   ${handlers}
   </script>`);
   const tap=async(x,y)=>{await page.touchscreen.tap(x,y);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};

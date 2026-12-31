@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100007";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100008";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -14810,10 +14810,23 @@ chart.addEventListener('pointerdown', (event) => {
   }
   if (view !== 'bars' || !bars.length || !event.isPrimary || event.button !== 0 || marketDrawings.get().mode) return;
   const rect=chart.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
-  if(!chartFrame||x<chartFrame.left||x>=(chartFrame.plotRight??chartFrame.right)||y<chartFrame.top||y>=chartFrame.bottom)return;
+  if(!chartFrame)return;
+  const touch=event.pointerType==='touch';
+  const outside=x<chartFrame.left||x>=(chartFrame.plotRight??chartFrame.right)||y<chartFrame.top||y>=chartFrame.bottom;
+  if(outside&&(!touch||hovered?.time===undefined))return;
+  // Remember the candle under the finger before a tick can move the tape.
+  // Empty padding is still pannable but must never acquire a candle on lift.
+  const index=touch&&!outside?candleIndexAt(chartFrame,x):-1;
   chartDrag={x:event.clientX,y:event.clientY,offset:chartOffset,id:event.pointerId,frame:chartFrame,scope:studyScope(),
-    touch:event.pointerType==='touch',free:event.pointerType!=='touch'||getComputedStyle(chart).touchAction==='none',moved:false};
+    touch,touchTime:index>=0?chartFrame.times[index]:undefined,dismissOnly:outside,
+    free:!touch||getComputedStyle(chart).touchAction==='none',moved:false};
 });
+
+function uniqueTapTime(frame,time){
+  if(!Number.isFinite(time))return false;
+  const index=frame.times.indexOf(time);
+  return index>=0&&index===frame.times.lastIndexOf(time);
+}
 
 function endChartDrag(event) {
   if (viewportDrag?.id === event.pointerId) {
@@ -14832,8 +14845,15 @@ chart.addEventListener('pointerup',event=>{
       Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<8){
     const rect=chart.getBoundingClientRect();
     const x=event.clientX-rect.left,y=event.clientY-rect.top;
-    const index=candleIndexAt(chartFrame,x);
-    const time=index>=0&&y>=chartFrame.top&&y<=chartFrame.bottom?chartFrame.times[index]:undefined;
+    let time;
+    if(!gesture.dismissOnly&&y>=chartFrame.top&&y<=chartFrame.bottom){
+      if(gesture.touch){
+        if(uniqueTapTime(gesture.frame,gesture.touchTime)&&uniqueTapTime(chartFrame,gesture.touchTime))time=gesture.touchTime;
+      }else{
+        const index=candleIndexAt(chartFrame,x);
+        if(index>=0)time=chartFrame.times[index];
+      }
+    }
     // A tap outside the plot dismisses the old touch readout; scrolling and panning do not count as taps.
     if(gesture.touch&&(time!==undefined||hovered)){hovered=time!==undefined?{time}:null;scheduleChartHover();}
     if(time!==undefined)chartOrbit?.open(event.clientX,event.clientY,event.pointerId);
@@ -14866,11 +14886,17 @@ function setChartPriceRange(range){
   if(next<Math.max(Math.abs(center)*1e-8,1e-10)||next>Math.max(base*5,Math.abs(center)*20))return;
   manualPriceRange=range;hovered=null;draw();
 }
+function claimChartGesture(){
+  chartDrag=null;
+  chart.classList.remove('dragging');
+  // A rail tap or a pinch without movement does not otherwise repaint.
+  if(hovered){hovered=null;scheduleChartHover();}
+}
 mountChartGestures(chart,{
   getFrame:getGestureFrame,getScope:studyScope,getWindow:chartWindow,
   getAnchor:(x,y)=>candleZoomAnchor(getGestureFrame(),x,y),
   onTime:zoomVisibleCandles,onPrice:setChartPriceRange,
-  onClaim(){chartDrag=null;hovered=null;chart.classList.remove('dragging');},
+  onClaim:claimChartGesture,
   onReset(zone){
     if(zone==='price'){manualPriceRange=null;draw();}
     else{manualChartWindow=null;changeZoom();}
@@ -14879,7 +14905,7 @@ mountChartGestures(chart,{
 touchPriceAxis=mountTouchPriceAxis(chart,{
   getFrame:getGestureFrame,getScope:studyScope,onPrice:setChartPriceRange,
   onReset(){manualPriceRange=null;draw();},
-  onClaim(){chartDrag=null;hovered=null;chart.classList.remove('dragging');},
+  onClaim:claimChartGesture,
 });
 touchPriceAxis.sync();
 chart.addEventListener('wheel', (event) => {
@@ -14937,6 +14963,10 @@ chart.addEventListener('pointermove', (event) => {
   if (chartDrag?.id===event.pointerId) {
     if(!getGestureFrame()||chartDrag.scope!==studyScope()){endChartDrag(event);return;}
     const dx=event.clientX-chartDrag.x,dy=event.clientY-chartDrag.y;
+    if(chartDrag.dismissOnly){
+      if(Math.hypot(dx,dy)>=8)endChartDrag(event);
+      return;
+    }
     const intent=chartDrag.moved?'pan':chartDrag.free?
       (Math.hypot(dx,dy)>(chartDrag.touch?7:4)?'pan':'wait'):panIntent(dx,dy,true);
     if(intent==='scroll'){endChartDrag(event);return;}

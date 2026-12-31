@@ -19,3 +19,37 @@ event('pointerdown');event('pointermove',{clientX:165,clientY:155});event('point
 assert.equal(calls.length,1,'fresh plot drag still works');assert.equal(calls[0][0],4);
 event('pointerdown',{pointerType:'touch'});ctx.owner='NQ/5';event('pointerup',{pointerType:'touch'});assert.equal(calls.length,1,'old touch cannot select a replacement candle');
 console.log('Plot drag and tap are fenced to the chart owner; fresh gestures still work.');
+
+// A feed refresh between press and lift may replace the entire visible tape.
+function heldTouch(start,end,x=125,dx=0,finish='pointerup'){
+ ctx.chartFrame=start;ctx.hovered=null;calls.length=0;
+ event('pointerdown',{pointerType:'touch',clientX:x});
+ ctx.chartFrame=end;
+ event(finish,{pointerType:'touch',clientX:x+dx});
+ assert.deepEqual(calls,ctx.hovered?['orbit']:[],'only a retained touch can open shortcuts');
+ return ctx.hovered?.time;
+}
+const rolled={...frame,times:frame.times.map(t=>t+60)};
+assert.equal(heldTouch(frame,rolled),660,'keep pressed candle, not the newly occupying neighbor');
+assert.equal(heldTouch(frame,{...frame,right:264,plotRight:264}),660,'plot width changes');
+assert.equal(heldTouch(frame,frame,129,3),660,'minor finger drift across a candle edge');
+assert.equal(heldTouch(frame,frame,15),0,'zero is a valid timestamp');
+assert.equal(heldTouch(frame,rolled,15),undefined,'oldest candle disappeared');
+assert.equal(heldTouch({...frame,right:270},frame,284),undefined,'empty right padding does not select a candle');
+assert.equal(heldTouch({...frame,closedCount:29},rolled,305),1740,'forming candle closed');
+const duplicate={...frame,times:frame.times.map((t,i)=>i===12?660:t)};
+assert.equal(heldTouch(frame,duplicate),undefined,'ambiguous current timestamp');
+assert.equal(heldTouch(duplicate,frame),undefined,'ambiguous initial timestamp');
+assert.equal(heldTouch(frame,rolled,125,0,'pointercancel'),undefined);
+assert.equal(heldTouch(frame,rolled,125,0,'lostpointercapture'),undefined);
+assert.equal(heldTouch(frame,frame,125,8),undefined,'drag threshold still applies');
+ctx.hovered={time:660};
+const below={pointerType:'touch',clientY:265};
+event('pointerdown',below);
+event('pointermove',{...below,clientX:165});
+event('pointerup',below);
+assert.equal(ctx.hovered?.time,660,'a scroll starting below the plot is not a dismissal tap');
+event('pointerdown',below);event('pointerup',below);
+assert.equal(ctx.hovered,null,'a fresh time-axis tap dismisses the readout');
+assert.deepEqual(calls,[],'axis taps and scrolls do not pan the tape or launch shortcuts');
+console.log('Touch identity survives a new bar, closing update, drift and resize; dropped, padded or ambiguous taps do not open shortcuts.');
