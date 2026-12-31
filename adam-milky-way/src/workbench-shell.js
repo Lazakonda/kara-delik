@@ -545,14 +545,26 @@ export function mountChartWorkspace({chart,phrase,getStatus,openSavedDrawings,op
       popup.append(entry);choices.push({entry,target,en,tr,operation});
     }
     shell.append(popup);
+    const tabStops=()=>choices.map(row=>row.entry).filter(entry=>
+      !entry.hidden&&!entry.disabled&&entry.tabIndex>=0&&entry.getClientRects().length&&
+      doc.defaultView.getComputedStyle(entry).visibility==='visible');
     popup.addEventListener('toggle',()=>{
       const isOpen=popup.matches(':popover-open');trigger.setAttribute('aria-expanded',String(isOpen));
-      if(isOpen)choices.find(row=>!row.entry.hidden&&!row.entry.disabled)?.entry.focus({preventScroll:true});
+      if(isOpen)tabStops()[0]?.focus({preventScroll:true});
       syncNav();
     });
     popup.addEventListener('keydown',event=>{
-      if(event.key!=='Escape')return;
-      event.preventDefault();popup.hidePopover();trigger.focus({preventScroll:true});
+      if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||
+         !popup.matches(':popover-open'))return;
+      // Interior Tab stays native. At either edge close the detached popup
+      // and return to its opener, so the next Tab continues on the toolbar.
+      if(event.key==='Tab'){
+        const stops=tabStops();
+        if(event.target!==(event.shiftKey?stops[0]:stops.at(-1)))return;
+      }else if(event.key!=='Escape')return;
+      event.preventDefault();event.stopPropagation();popup.hidePopover();
+      const opener=trigger.isConnected&&!trigger.disabled&&trigger.getClientRects().length?trigger:one('#chart');
+      opener?.focus({preventScroll:true});
     });
     function paint(){
       popup.setAttribute('aria-label',phrase(labelEn,labelTr));

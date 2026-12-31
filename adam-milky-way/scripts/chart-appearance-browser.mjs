@@ -27,7 +27,7 @@ import {mountChartIndicatorToolbar} from '/src/chart-indicator-toolbar.js';
 import {mountChartAppearancePanel} from '/src/chart-appearance-panel.js';
 import {createAppearancePrefs,axisCandleLabel} from '/src/chart-appearance-prefs.js';
 import {chartPresentations,mountChartPresentations} from '/src/chart-presentation.js';
-const byId=id=>document.getElementById(id),chartPanel=byId('chart-panel'),phrase=(en,tr)=>tr,priceText=String;
+const byId=id=>document.getElementById(id),chartPanel=byId('chart-panel'),phrase=(en,tr)=>location.search==='?en'?en:tr,priceText=String;
 const chart=byId('chart');
 const indicatorToolbar=mountChartIndicatorToolbar({chart:chartPanel,header:chartPanel.querySelector('.terminal-header'),layerButtons:byId('fixture-layers'),presets:byId('fixture-presets'),phrase,primaryLaunch:false});
 const bars=[[Date.UTC(2026,11,18,12)/1000,110,126,109,120],[Date.UTC(2026,11,18,12,5)/1000,120,129,116,121]];
@@ -40,6 +40,7 @@ function draw(){
  const context=canvas.getContext('2d'),position=i=>20+i*290,priceY=v=>245-(v-100)*5,visibleBars=bars;
  const visibleTimeTicks=[0,1],scale={min:100,max:140},tickCount=4,scaledSpan=40,axisFont=chartAppearance.axisLabelSize+'px ui-monospace, monospace',tick=null;
  const priceTickStep=(span,count)=>span/count;
+ const band=[],priceStep=priceTickStep(scale.max-scale.min,tickCount),axisPrice=priceText;
  context.clearRect(0,0,width,height);
  const old=context.fillText,labels=[];
  context.fillText=(text,...rest)=>{labels.push(String(text));old.call(context,text,...rest)};
@@ -68,6 +69,47 @@ try{
  for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:740},isMobile:width<500,hasTouch:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(6500);
+  for(const locale of ['en','tr']){
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?'+locale);
+   await page.waitForFunction(()=>window.fixture);
+   const menus=['mw-contextual-chart'];
+   if(width<500)menus.push('mw-contextual-panels');
+   for(const id of menus){
+    const popup=page.locator('#'+id),trigger=page.locator('button[aria-controls="'+id+'"]');
+    const buttons=popup.locator('button:visible:enabled');
+    const focused=el=>el===document.activeElement;
+    const openMenu=async()=>{
+     await trigger.focus();
+     await page.keyboard.press('Enter');
+     await page.waitForFunction(key=>document.getElementById(key).contains(document.activeElement),id);
+     assert.equal(await trigger.getAttribute('aria-expanded'),'true');
+     assert(await buttons.first().evaluate(focused));
+    };
+    const dismissed=async key=>{
+     await page.keyboard.press(key);
+     assert(!await popup.isVisible(),id+' stayed open after '+key);
+     assert(await trigger.evaluate(focused),id+' lost focus after '+key);
+     await page.waitForFunction(key=>document.querySelector('[aria-controls="'+key+'"]').getAttribute('aria-expanded')==='false',id);
+    };
+    await openMenu();
+    // Neither a composing input nor a browser shortcut should dismiss the menu.
+    for(const props of [{key:'Tab',ctrlKey:true},{key:'Tab',altKey:true},{key:'Tab',metaKey:true},{key:'Escape',isComposing:true}]){
+     assert(await buttons.first().evaluate((el,props)=>el.dispatchEvent(new KeyboardEvent('keydown',{...props,bubbles:true,cancelable:true})),props));
+     assert(await popup.isVisible());
+    }
+    if(await buttons.count()>1){
+     await page.keyboard.press('Tab');assert(await buttons.nth(1).evaluate(focused));
+     await page.keyboard.press('Shift+Tab');assert(await buttons.first().evaluate(focused));
+    }
+    await dismissed('Shift+Tab');
+    await openMenu();await buttons.last().focus();await dismissed('Tab');
+    await page.keyboard.press('Tab');
+    assert(!await trigger.evaluate(focused),'focus must not be trapped on the opener');
+    assert(!await popup.isVisible());
+    await openMenu();await dismissed('Escape');
+    console.log(width+'px '+locale+' '+id+': accessible exits, internal navigation, shortcuts and no focus trap.');
+   }
+  }
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>window.fixture);
   const read=()=>page.evaluate(()=>fixture.record()),prices=await page.evaluate(()=>fixture.prices());
