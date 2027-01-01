@@ -1,6 +1,6 @@
 import {chartPresentations} from './chart-presentation.js?v=99568';
 // Reuse the terminal controls; data loading stays in each panel's adapter.
-export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,dataWindow,canCaptureCandle,objectTree,chartSettings,contextualTools=false,match}){
+export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDrawer,closeDrawer,showAlert,alertElement,symbolList,symbolPin,refreshWatch,calendar,dataWindow,canCaptureCandle,formatCapturedCandle,objectTree,chartSettings,contextualTools=false,match}){
   const frame=chart?.parentElement;
   if(!frame?.classList.contains('chart-reading-layout')||!drawer?.parentElement||!reader)return null;
   const doc=chart.ownerDocument;
@@ -59,20 +59,34 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     const symbol=Array.from(launcher.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
     const expected=launcher.dataset.badgeSymbol;
     if(expected===undefined?launcher.childElementCount>0:expected!==symbol)return null;
-    const provider=canCaptureCandle?.(symbol);
-    if(canCaptureCandle&&!['Kraken','biquote','CSV'].includes(provider))return null;
     const lens=doc.getElementById('lens');
     const period=lens?.selectedOptions?.[0]?.textContent||lens?.value;
     if(!symbol||!stamp||!kind||!period||fields.some(v=>!v||!/[0-9]/.test(v)))return null;
-    // Keep the provider in the saved key even if time and OHLC match another feed.
-    return [symbol,period,kind,stamp,provider,...fields];
+    if(canCaptureCandle){
+      const candle=canCaptureCandle(symbol);
+      if(!candle||!formatCapturedCandle||candle.symbol!==symbol||String(candle.minutes)!==lens?.value||
+         !['Kraken','biquote','CSV'].includes(candle.source))return null;
+      const {source,minutes,time,closed,gapBefore}=candle;
+      return {key:JSON.stringify(candle),identity:JSON.stringify([symbol,source,minutes,time,closed,gapBefore]),candle};
+    }
+    // Standalone shells without a chart adapter have only the displayed text.
+    const display=[symbol,period,kind,stamp,null,...fields];
+    return {key:JSON.stringify(display),display};
   }
   function paintTable(){
     capture.textContent=phrase('Save displayed candle','Gösterilen mumu kaydet');
     clear.textContent=phrase('Clear','Temizle');
     clear.disabled=!saved.length;
     rows.replaceChildren();
-    for(const item of saved){
+    const counts=new Map(),locale=phrase('en','tr');
+    for(const {identity} of saved)counts.set(identity,(counts.get(identity)||0)+1);
+    for(const row of saved){
+      const revised=counts.get(row.identity)>1;
+      if(row.candle&&(row.locale!==locale||row.revised!==revised)){
+        row.display=formatCapturedCandle(row.candle,revised);
+        row.locale=locale;row.revised=revised;
+      }
+      const item=row.display;
       const table=doc.createElement('table'),caption=table.createCaption();
       caption.textContent=item.slice(0,5).filter(Boolean).join(' · ');
       const labels=table.insertRow(),values=table.insertRow();
@@ -90,7 +104,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   capture.addEventListener('click',()=>{
     const item=readCandle();
     if(!item){status.textContent=phrase('Candle unavailable','Mum verisi alınamadı');return;}
-    const i=saved.findIndex(row=>row.every((v,k)=>v===item[k]));
+    const i=saved.findIndex(row=>row.key===item.key);
     if(i>=0)saved.splice(i,1);
     saved.unshift(item);saved.length=Math.min(50,saved.length);paintTable();
   });

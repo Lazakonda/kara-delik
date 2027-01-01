@@ -17,6 +17,7 @@ const fixture=`<!doctype html><html class="mission-shell mw-focus"><meta charset
 ${['open','high','low','close','change'].map(k=>'<dd id=candle-'+k+'></dd>').join('')}</dl>
 <script type=module>
 import {mountWorkbench} from '/src/workbench-shell.js';
+import {formatMarketPrice} from '/src/quote-integrity.js';
 import {symbolBadge} from '/src/symbol-badges.js';
 import {forexSymbols,metalSymbols,energySymbols,symbolCode} from '/src/instruments.js';
 import {chartDataWindow} from '/src/chart-data-window.js';
@@ -24,14 +25,14 @@ import {candleVolume} from '/src/adam-volume-profile.js';
 import {derivedCandleVolume} from '/src/adam-volume-profile-derived.js';
 import {candlePriceLabels,candleChangeText} from '/src/candle-data-view.js';
 const byId=id=>document.getElementById(id),symbolLaunch=byId('workspace-symbol-launch');
-const language=location.search==='?tr',phrase=(en,tr)=>language?tr:en;
-const priceText=String,timeLabel=stamp=>stamp+' UTC',bar=[300,12,13,10,11],revealed=()=>[bar];
+let language=location.search==='?tr',phrase=(en,tr)=>language?tr:en;
+let priceText=String,timeLabel=stamp=>stamp+' UTC',bar=[300,12,13,10,11],revealed=()=>[bar];
 let symbol=forexSymbols[0],source='biquote',view='bars',request=1,replayEnd=null,state='ready',loadedInterval=5;
 const currentSymbol=()=>symbol;
 function refreshSymbol(){${app.slice(badgeStart,badgeEnd)}}
 ${app.slice(start,end)}
-mountWorkbench({chart:byId('chart-panel'),drawer:byId('chart-drawer'),reader:byId('reader'),
- phrase,openDrawer:()=>{},closeDrawer:()=>{},canCaptureCandle});
+const bench=mountWorkbench({chart:byId('chart-panel'),drawer:byId('chart-drawer'),reader:byId('reader'),
+ phrase,openDrawer:()=>{},closeDrawer:()=>{},canCaptureCandle,formatCapturedCandle});
 window.probe=()=>{
  const panel=document.querySelector('.workbench-candles'),[save,clear]=panel.querySelectorAll('button');
  const captions=()=>Array.from(panel.querySelectorAll('caption'),c=>c.textContent);
@@ -83,6 +84,43 @@ window.probe=()=>{
  clear.click();
  return {count:markets.length,bad,kept:latest.length,dedup,gold,btc,stale,fallback,cleared:!captions().length&&clear.disabled};
 };
+// Use the real chart formatters for a language switch without a page reload.
+window.localeProbe=()=>{
+ const real=(()=>{
+  ${app.slice(app.indexOf('function priceText(value,'),app.indexOf('const axisTime ='))}
+  return {priceText,timeLabel};
+ })();
+ priceText=real.priceText;timeLabel=real.timeLabel;
+ const panel=document.querySelector('.workbench-candles'),[save,clear]=panel.querySelectorAll('button');
+ const read=()=>Array.from(panel.querySelectorAll('table'),t=>({
+  caption:t.caption.textContent,heading:t.querySelector('th').textContent,
+  fields:Array.from(t.querySelectorAll('td'),td=>td.textContent)
+ }));
+ const lens=byId('lens'),setLabels=()=>{lens.options[0].textContent=phrase('5m','5 dk');lens.options[1].textContent=phrase('1h','1 sa');};
+ const original=[1798735500,1.023,1.024,1.021,1.022];
+ symbol=['EUR/USD'];source='biquote';request++;refreshSymbol();setLabels();
+ showOHLC(original);save.click();
+ const initial=read();
+ bench.dismissInstrument();language=!language;setLabels();
+ // A table must not borrow the current market, period or last prices.
+ symbol=['BTC/USD'];source='Kraken';request++;lens.value='60';loadedInterval=60;
+ refreshSymbol();showOHLC([300,40200,40300,40100,40250]);
+ bench.refresh();bench.showInstrument('tables');
+ const translated=read();
+ symbol=['EUR/USD'];source='biquote';request++;lens.value='5';loadedInterval=5;
+ refreshSymbol();showOHLC(original);save.click();
+ const again=read();
+ showOHLC([...original.slice(0,4),1.0220001]);save.click();
+ const revised=read();
+ showOHLC(original,{forming:true,gapBefore:true});save.click();
+ showOHLC(original,{gapBefore:true});save.click();
+ lens.value='60';loadedInterval=60;showOHLC(original);save.click();
+ const distinct=read();
+ showOHLC([1798735500,1.02300001,1.02300004,1.02300000,1.02300002]);save.click();
+ const precise=read()[0];
+ clear.click();
+ return {initial,translated,again,revised,distinct,precise};
+};
 </script>`;
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
@@ -112,6 +150,27 @@ try{
    assert.deepEqual(sample.cells,Array(2).fill(['2061.12','2061.77','2060.95','2061.25']));
   }
   assert.deepEqual(result.fallback,['AUD/CZK · 5m · '+(tr?'Açık mum · 300 UTC · Öncesinde zaman boşluğu':'Open candle · 300 UTC · Time gap before')+' · biquote']);
+  const result2=await page.evaluate(()=>window.localeProbe());
+  const {initial,translated,again,revised,distinct,precise}=result2;
+  assert.deepEqual(errors,[]);
+  assert.equal(initial.length,1);assert.equal(translated.length,1);
+  const locale=tr?'en-US':'tr-TR',label=n=>n.toLocaleString(locale,{maximumFractionDigits:6});
+  const stamp=new Date(1798735500000).toLocaleString(tr?'en-GB':'tr-TR',{timeZone:'UTC'})+' UTC';
+  const originalFields=[1.023,1.024,1.021,1.022].map(label);
+  assert.deepEqual(translated[0].fields,originalFields,'saved prices must use the new locale');
+  assert.equal(translated[0].heading,tr?'Open':'Açılış');
+  assert.equal(translated[0].caption,['EUR/USD',tr?'5m':'5 dk',tr?'Closed candle':'Kapanmış mum',stamp,'biquote'].join(' · '));
+  assert.deepEqual(again,translated,'same capture in another language is not a second reading');
+  assert.equal(revised.length,2,'different raw close despite identical rounded prices');
+  assert.deepEqual(revised[1],translated[0]);
+  assert.equal(revised[0].fields[3],tr?'1.0220001':'1,0220001','distinguish a sub-tick revision');
+  assert.equal(distinct.length,5,'keep period, gap, forming and confirmed readings separate');
+  assert.match(distinct[0].caption,tr?/1h/:/1 sa/);
+  assert.match(distinct[1].caption,tr?/Closed candle.*Time gap before/:/Kapanmış mum.*Öncesinde zaman boşluğu/);
+  assert.match(distinct[2].caption,tr?/Open candle.*Time gap before/:/Açık mum.*Öncesinde zaman boşluğu/);
+  assert.equal(new Set(precise.fields).size,4);
+  assert(precise.fields.every(v=>v.includes(tr?'.':',')));
+  console.log(width,lang,'saved candle locale switch, stable identity and raw revisions passed');
   await page.close();
  }
  console.log('Tables: all FX, metals, energy and sample index/crypto labels, biquote/Kraken vs CSV, stale scope, plain text, 50-row cap, deduplication and clear in TR/EN at 320/390/1440.');
