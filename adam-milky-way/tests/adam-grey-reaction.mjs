@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {reactionZones,paintReactionZones} from '../src/reaction-zones.js';
-import {reactionZones as packedReactionZones} from '../src/chart-core-pack.js';
+import {reactionZones as packedReactionZones,paintReactionZones as packedPaint} from '../src/chart-core-pack.js';
 import {readAdamLayerCommand,readAdamLayerStatus,readGreyZoneQuestion,canApplyAdamLayer} from '../src/adam-layer-command.js';
 import {readFileSync} from 'node:fs';
 
@@ -36,7 +36,10 @@ for(const sec of [60,300,900,1800,3600,7200,14400,86400])for(const lower of [tru
     const broken=structuredClone(bars);alter(broken[13]);assert.equal(read(15,broken).zones.length,0);
   }
   const calls=[];
-  const ctx=new Proxy({},{get:(_,k)=>(...args)=>calls.push([k,...args])});
+  const ctx=new Proxy({createLinearGradient(...args){
+    calls.push(['gradient',...args]);
+    return {addColorStop:(at,color)=>calls.push(['stop',at,color])};
+  }},{get:(o,k)=>o[k]??((...args)=>calls.push([k,...args]))});
   const axes={first:0,position:i=>10+i*15,y:p=>1150-p*10,left:10,right:320,step:15,top:10,bottom:250};
   assert.equal(paintReactionZones(ctx,[area],axes),1);
   assert.equal(calls.find(t=>t[0]==='fillRect')[1],axes.position(area.formed));
@@ -45,6 +48,29 @@ for(const sec of [60,300,900,1800,3600,7200,14400,86400])for(const lower of [tru
   assert.deepEqual(calls.find(t=>t[0]==='arc').slice(1,3),[axes.position(14),axes.y(test.tip)]);
   assert.equal(paintReactionZones(ctx,[test],{...axes,first:15},true),0);
   assert.equal(paintReactionZones(ctx,[test],{...axes,bottom:25},true),0);
+  // Manual scale can leave a confirmed wick visible without space for
+  // a full arrow. The point stays exactly on its wick, never on the axis.
+  for(const paint of [paintReactionZones,packedPaint])for(const width of [320,390,1440]){
+    const edgeAxes={...axes,right:width-55,y:p=>(lower?axes.bottom-12:axes.top+12)+(test.tip-p)*10};
+    calls.length=0;
+    assert.equal(paint(ctx,[test],edgeAxes,true),1,'visible wick without room for arrow');
+    assert.deepEqual(calls.find(c=>c[0]==='arc').slice(1,3),[axes.position(14),edgeAxes.y(test.tip)]);
+    assert(!calls.some(c=>c[0]==='lineTo'),'no partial arrow');
+    for(const edge of [axes.top-1,axes.bottom+1]){
+      calls.length=0;
+      assert.equal(paint(ctx,[test],{...edgeAxes,y:()=>edge},true),0);
+      assert(!calls.some(c=>c[0]==='arc'));
+    }
+    calls.length=0;
+    assert.equal(paint(ctx,[area],axes),1);
+    const gradient=calls.find(c=>c[0]==='gradient');
+    assert.equal(gradient[2],axes.y(area.top));
+    assert.equal(gradient[4],axes.y(area.bottom));
+    const stops=calls.filter(c=>c[0]==='stop');
+    assert.deepEqual([stops[0][1],stops.at(-1)[1]],[0,1]);
+    assert.equal(stops[0][2],stops.at(-1)[2]);
+    assert.notEqual(stops.find(c=>c[1]===.5)[2],stops[0][2]);
+  }
   assert.deepEqual(bars,before);
 }
 // A close can retire one side and confirm a replacement on the other.

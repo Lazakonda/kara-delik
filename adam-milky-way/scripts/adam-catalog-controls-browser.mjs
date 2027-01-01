@@ -24,17 +24,19 @@ const swingRows=[...Array.from({length:9},()=>[103,104,102,103]),[101,102,100,10
   [105,106,104,105],[104,105,102,103],[103,103.2,100.1,102],[102,105,101.5,104]]
   .map((r,i)=>[(i+1)*300,...r]);
 ${take('const reactionLayers=new Set();','function runAdamClearChart(')}
-function draw(){
+function draw(shift=0){
   const canvas=document.querySelector('canvas'),context=canvas.getContext('2d');
   context.clearRect(0,0,300,260);
   const reactionAreas=reactionLayers.has(reactionKey())?reactionReading(currentRows,currentRows.length-chartOffset).zones:[];
-  const position=i=>12+14*i,priceY=v=>220-(v-100)*28,step=14,firstVisible=0,plotRight=295,bottom=255;
+  const position=i=>12+14*i,priceY=v=>220+shift-(v-100)*28,step=14,firstVisible=0,plotRight=295,bottom=255;
   ${take('    const reactionAxes={first:firstVisible,','    const alternatePriceView=priceViewGeometry(')}
   ${take('    if(reactionAreas.length)paintReactionZones(context,reactionAreas,reactionAxes,true);','    context.restore();')}
 }
-window.reactionPixels=()=>{draw();const c=document.querySelector('canvas').getContext('2d');
+window.reactionPixels=(lower,shift)=>{draw(shift);const c=document.querySelector('canvas').getContext('2d');
   const pixel=(x,y)=>Array.from(c.getImageData(x,y,1,1).data);
-  return {before:pixel(42,205),area:pixel(185,205),arrow:pixel(208,230),dot:pixel(208,217)};};
+  const mid=(lower?206:66)+shift,tip=(lower?217:55)+shift;
+  return {before:pixel(42,mid),area:pixel(185,mid-2),outer:pixel(185,mid-13),
+    arrow:pixel(208,tip+(lower?9:-9)),dot:pixel(208,tip),old:pixel(208,lower?217:55)};};
 
 const revealed=()=>currentRows,visibleCandleEnd=()=>currentRows.length-chartOffset;
 const timeLabel=t=>new Date(t*1000).toISOString()+' UTC',priceText=v=>v.toFixed(2);
@@ -258,22 +260,27 @@ try{
   assert.equal(await eq.getAttribute('aria-pressed'),'false');
   await ask('gri açık mı?');assert.match(await answer.textContent(),/Gri dönüş alanları: açık/);
   await ask('Kısayolu yok mu?');assert.match(await answer.textContent(),help);
-  const pixels=()=>page.evaluate(()=>window.reactionPixels());
   for(const swing of ['lower','upper']){
+    const lower=swing==='lower';
+    const pixels=(shift=0)=>page.evaluate(([low,dy])=>window.reactionPixels(low,dy),[lower,shift]);
+    const colored=rgba=>rgba[3]>215&&(lower?rgba[2]-rgba[0]:rgba[0]-rgba[2])>80;
     await configuration({swing,offset:2});
     await ask('gri detay');
     assert.match(await answer.textContent(),/Henüz test edilmedi/);
     assert.doesNotMatch(await answer.textContent(),/EQH|EQL|↑|↓/);
-    if(swing==='lower'){
-      const frame=await pixels();
-      assert.equal(frame.before[3],0);assert(frame.area[3]>0);assert.equal(frame.arrow[3],0);
-    }
+    const before=await pixels();
+    assert.equal(before.before[3],0);
+    assert(before.area[3]>before.outer[3]&&before.outer[3]>0,'grey feathers inside the established zone');
+    assert(!colored(before.dot)&&!colored(before.arrow),'no confirmation before the close');
     await page.evaluate(()=>window.fixture.viewport(1));
     assert.match(await answer.textContent(),swing==='lower'?/↑ Dönüş kapanışı/:/↓ Dönüş kapanışı/);
-    if(swing==='lower'){
-      const frame=await pixels();
-      assert(frame.dot[3]>0&&frame.arrow[2]>frame.arrow[0]);
-    }
+    const frame=await pixels();
+    assert(colored(frame.dot)&&colored(frame.arrow),swing+' marker and arrow');
+    const edge=await pixels(lower?26:-29);
+    assert(colored(edge.dot)&&!colored(edge.old),'tip follows vertical scale without a ghost');
+    assert(!colored(edge.arrow),'no clipped arrow');
+    const outside=await pixels(lower?42:-45);
+    assert(!colored(outside.dot)&&!colored(outside.old),'no pinned offscreen mark');
     await page.evaluate(()=>window.fixture.viewport(2));
     assert.doesNotMatch(await answer.textContent(),/↑|↓/);
     await page.evaluate(()=>window.fixture.viewport(0));

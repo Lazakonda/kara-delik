@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Example analysis | ADAM Milky Way</title>
-<link rel="icon" href="media/adam-tab.svg?v=100062" type="image/svg+xml">
+<link rel="icon" href="media/adam-tab.svg?v=100063" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#141517;color:#edf0f2;--line:#353a40;--muted:#bec6cd;--accent:#a0dfd3}
 *{box-sizing:border-box}
@@ -75,7 +75,7 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 .tape{--unit:1.25rem;--formation:55%;position:relative;height:calc(8 * var(--unit));margin:.8rem 4rem 0 1rem;font-variant-numeric:tabular-nums}
 .tape .level{position:absolute;left:0;right:0;top:calc((106.5 - var(--price)) * var(--unit));border-top:1px solid #313941}
 .tape .level b{position:absolute;left:calc(100% + .6rem);top:-1px;transform:translateY(-50%);color:var(--muted);font-size:.82rem;font-weight:500}
-.tape .zone{position:absolute;left:var(--formation);right:0;top:calc(5.5 * var(--unit));height:var(--unit);background:#acb3bf38}
+.tape .zone{position:absolute;left:var(--formation);right:0;top:calc(5.5 * var(--unit));height:var(--unit);background:linear-gradient(#acb3bf0a,#acb3bf54 50%,#acb3bf0a)}
 .tape .zone::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #bbc0ca99}
 .tape i{position:absolute;left:calc((var(--bar) - 6.5) * 10%);transform:translateX(-50%)}
 .tape .bar{top:calc((106.5 - var(--h)) * var(--unit));height:calc((var(--h) - var(--l)) * var(--unit));width:2px;background:currentColor;color:#86d4c2}
@@ -84,7 +84,7 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 .tape .bar::after{content:"";position:absolute;left:50%;transform:translateX(-50%);width:clamp(9px,5.5cqi,20px);
  top:calc((var(--h) - max(var(--o),var(--c))) * var(--unit));min-height:2px;background:currentColor;
  height:calc((max(var(--o),var(--c)) - min(var(--o),var(--c))) * var(--unit))}
-.tape .tip{top:calc((106.5 - var(--price)) * var(--unit) - 3.5px);width:7px;height:7px;border-radius:50%;background:#bec5cf;box-shadow:0 0 0 1px #191c20}
+.tape .tip{top:calc((106.5 - var(--price)) * var(--unit) - 3.5px);width:7px;height:7px;border-radius:50%;background:#569aff;box-shadow:0 0 0 1px #11161dc9,0 0 0 2px #569aff38}
 .tape .tip::after{content:"";position:absolute;width:16px;height:18px;top:10px;left:50%;transform:translateX(-50%);background:#569aff;
  clip-path:polygon(50% 0,100% 45%,87% 58%,59% 30%,59% 100%,41% 100%,41% 30%,13% 58%,0 45%)}
 @media(max-width:47rem){.reaction-pair{grid-template-columns:1fr}}
@@ -93,7 +93,7 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 </head>
 <body>
 <header>
-<span><img src="media/adam-tab.svg?v=100062" alt="">ADAM / Milky Way</span>
+<span><img src="media/adam-tab.svg?v=100063" alt="">ADAM / Milky Way</span>
 <nav class="en-only" aria-label="Preview navigation"><a href="./">Back to sign-in</a></nav>
 <nav class="tr-only" lang="tr" aria-label="Önizleme bağlantıları"><a href="./">Girişe dön</a></nav>
 </header>
@@ -198,7 +198,7 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <i class="bar down retest" style="--bar:15;--o:103;--h:103.2;--l:100.1;--c:102"></i>
 <i class="tip" style="--bar:15;--price:100.1"></i>
 </div>
-<p class="chart-foot"><span class="en-only">The wick reached 100.1 (grey dot). The candle closed at 102, above the same midpoint. Only then did the blue arrow appear.</span><span class="tr-only" lang="tr">Fitil 100,1’e indi (gri nokta). Mum aynı orta çizginin üzerinde, 102’de kapandı. Mavi ok ancak bu kapanıştan sonra belirdi.</span></p>
+<p class="chart-foot"><span class="en-only">The wick reached 100.1. Only when the candle closed at 102, above the midpoint, did the blue dot and arrow appear.</span><span class="tr-only" lang="tr">Fitil 100,1’e indi. Mum orta çizginin üzerinde, 102’de kapanınca mavi nokta ve ok belirdi.</span></p>
 </figure>
 </div>
 <p class="intro" style="margin-top:.7rem;max-width:none"><span class="en-only">The arrow marks a past reaction, not a trade signal.</span><span class="tr-only" lang="tr">Ok geçmişteki tepkiyi gösterir, işlem sinyali değildir.</span></p>

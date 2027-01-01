@@ -97,19 +97,36 @@ export function paintReactionZones(ctx,zones,{first,position,y,left,right,top,bo
       if(arrows){
         if(z.arrow===null||z.arrow<first)continue;
         const x=position(z.arrow-first),tip=y(z.tip),dir=z.lower?1:-1;
-        if(![x,tip].every(Number.isFinite)||x<left+6||x>right-6||
-            tip<top+3||tip>bottom-3||tip+dir*20<top||tip+dir*20>bottom)continue;
-        ctx.fillStyle='#a6acb5';ctx.beginPath();ctx.arc(x,tip,2.8,0,2*Math.PI);ctx.fill();
-        const head=tip+dir*6;
-        ctx.beginPath();ctx.moveTo(x,head+dir*13);ctx.lineTo(x,head);
-        ctx.moveTo(x-5,head+dir*5);ctx.lineTo(x,head);ctx.lineTo(x+5,head+dir*5);
-        ctx.lineWidth=4;ctx.strokeStyle='#14171ac0';ctx.stroke();
-        ctx.lineWidth=2.3;ctx.strokeStyle=z.lower?'#438dff':'#ff5364';ctx.stroke();
+        if(![x,tip].every(Number.isFinite))continue;
+        const room=Math.min(x-left,right-x,tip-top,bottom-tip);
+        if(room<3)continue;
+        // A vertical zoom may leave room for the wick point but not
+        // the arrow. Never move the marker off its actual candle/price.
+        const color=z.lower?'#569aff':'#ff6071';
+        const radius=Math.min(room,Math.max(2.8,Math.min(3.6,step*.36)));
+        ctx.beginPath();ctx.arc(x,tip,radius+2.2,0,2*Math.PI);
+        ctx.fillStyle=color+'38';ctx.fill();
+        ctx.beginPath();ctx.arc(x,tip,radius,0,2*Math.PI);
+        ctx.fillStyle=color;ctx.fill();
+        ctx.lineWidth=1;ctx.strokeStyle='#11161dc9';ctx.stroke();
+        if(x>=left+7&&x<=right-7&&tip+dir*21>=top&&tip+dir*21<=bottom){
+          const head=tip+dir*6;
+          ctx.beginPath();ctx.moveTo(x,head+dir*13);ctx.lineTo(x,head);
+          ctx.moveTo(x-5,head+dir*5);ctx.lineTo(x,head);ctx.lineTo(x+5,head+dir*5);
+          ctx.lineWidth=4;ctx.strokeStyle='#14171ac0';ctx.stroke();
+          ctx.lineWidth=2.3;ctx.strokeStyle=color;ctx.stroke();
+        }
       }else{
         const x=Math.max(left,position(z.formed-first));
         const a=y(z.top),b=y(z.bottom),m=y(z.mid);
         if(![x,a,b,m].every(Number.isFinite)||x>=right||b<=top||a>=bottom||a>=b)continue;
-        ctx.fillStyle='#acb3bf38';ctx.fillRect(x,a,right-x,b-a);
+        // Fade only inside the original price range. Clipping its edge
+        // must not recenter the gradient on the visible portion.
+        const band=ctx.createLinearGradient(0,a,0,b);
+        band.addColorStop(0,'#acb3bf0a');
+        band.addColorStop(.5,'#acb3bf54');
+        band.addColorStop(1,'#acb3bf0a');
+        ctx.fillStyle=band;ctx.fillRect(x,a,right-x,b-a);
         ctx.strokeStyle='#bbc0ca99';ctx.lineWidth=1;
         ctx.beginPath();ctx.moveTo(x,m);ctx.lineTo(right,m);ctx.stroke();
       }

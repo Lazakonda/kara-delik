@@ -94,6 +94,10 @@ for(const [,cut,html] of tapes){
   assert.deepEqual(tips,z.arrow===null?[]:[[z.arrow+1,z.tip]]);
   if(+cut===15)assert.deepEqual(bars.at(-1).slice(1),[103,103.2,100.1,102]);
 }
+assert.match(page,/\.tape \.zone\{[^}]*linear-gradient\(/);
+assert.match(page,/blue dot/);
+assert.match(page,/mavi nokta/);
+assert.doesNotMatch(page,/grey dot|gri nokta/);
 assert.match(page,/When does the blue arrow appear\?/);
 assert.match(page,/Mavi ok ne zaman çıkar\?/);
 console.log('Illustrative reaction: fixed band at 12 closes, dot and arrow only at close 15.');
