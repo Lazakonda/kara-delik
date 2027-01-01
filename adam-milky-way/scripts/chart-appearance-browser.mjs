@@ -109,6 +109,26 @@ try{
     await openMenu();await dismissed('Escape');
     console.log(width+'px '+locale+' '+id+': accessible exits, internal navigation, shortcuts and no focus trap.');
    }
+   // A number change fires on blur, between pointer down and click.
+   // Only one tap should be necessary to change the neighbouring grid setting.
+   const gesture=width<500?'tap':'click';
+   await page.locator('button[aria-controls="mw-contextual-chart"]')[gesture]();
+   await page.locator('#mw-contextual-chart').getByRole('button',{name:locale==='tr'?'Grafik ayarları':'Chart settings',exact:true})[gesture]();
+   await page.getByRole('tab',{name:locale==='tr'?'Tuval':'Canvas',exact:true})[gesture]();
+   const size=page.locator('[data-preference=axisLabelSize]'),grid=page.locator('[data-preference=horizontalGrid]');
+   for(const [typed,accepted] of [['15','15'],['9','9'],['12','12'],['0','9'],['17','15'],['','15']]){
+    const was=await grid.isChecked();
+    await size.fill(typed);await grid[gesture]();
+    assert.equal(await grid.isChecked(),!was,width+' '+locale+' grid missed after '+typed);
+    assert.equal(await size.inputValue(),accepted);
+    assert.equal(await page.evaluate(()=>Boolean(fixture.record().horizontal[3])),!was);
+   }
+   await size.fill('13');await page.keyboard.press('Shift+Tab');
+   assert.equal(await page.evaluate(()=>document.activeElement.dataset.preference),'axisBackground');
+   await size.fill('12');await size.press('Enter');
+   assert(await size.evaluate(el=>el===document.activeElement));
+   assert.equal(await size.inputValue(),'12');
+   console.log(width+'px '+locale+': first grid tap after axis edits and keyboard focus passed.');
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>window.fixture);

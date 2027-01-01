@@ -52,6 +52,36 @@ assert.equal(model.read().axisLabelSize,15);
 assert.equal(edit('9'),'9');
 assert.equal(edit('-25'),'9');
 
+// A synchronous redraw on change must not remove the next click target
+// or overwrite a draft in a different input.
+let useTurkish=false,locked=false;
+const settings=mountChartAppearancePanel(doc,{
+ phrase:(en,tr)=>useTurkish?tr:en,
+ read:()=>({canvas:[
+  {id:'horizontalGrid',type:'check',value:model.read().horizontalGrid,label:'Grid',disabled:locked},
+  {id:'axisLabelSize',type:'number',value:model.read().axisLabelSize,label:'Size',min:9,max:15}
+ ]}),
+ change(id,value){const result=model.set(id,value);settings.refresh();return result;}
+});
+const control=id=>find(settings.element,n=>n.dataset.preference===id);
+settings.open();find(settings.element,n=>n.id==='mw-appearance-tab-canvas').events.get('click')();
+const grid=control('horizontalGrid'),size=control('axisLabelSize');
+size.focus();size.value='14';size.events.get('change')();
+assert.equal(control('horizontalGrid'),grid);
+assert.equal(control('axisLabelSize'),size);
+assert.equal(model.read().axisLabelSize,14);
+size.value='1';model.set('horizontalGrid',false);settings.refresh();
+assert.equal(grid.checked,false);assert.equal(size.value,'1');
+size.value='';size.events.get('change')();assert.equal(size.value,'14');
+size.value='99';size.events.get('change')();assert.equal(size.value,'15');
+assert.equal(control('horizontalGrid'),grid);
+grid.checked=true;grid.events.get('change')();assert.equal(model.read().horizontalGrid,true);
+locked=true;settings.refresh();assert.equal(control('horizontalGrid').disabled,true);
+useTurkish=true;settings.refresh();
+assert.equal(find(settings.element,n=>n.id==='mw-appearance-tab-canvas').textContent,'Tuval');
+control('axisLabelSize').value='1';settings.close();settings.open();
+assert.equal(control('axisLabelSize').value,'15');
+
 // Range context is chart-local, not the UTC date of either endpoint.
 const instant=s=>Date.parse(s)/1000;
 const pair=(a,b)=>[[instant(a)],[instant(b)]];

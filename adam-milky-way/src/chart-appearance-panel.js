@@ -6,7 +6,8 @@ const tabs=Object.freeze([
 export function mountChartAppearancePanel(doc,{phrase,read,change}){
  const make=(tag,cls)=>{const el=doc.createElement(tag);if(cls)el.className=cls;return el;};
  const root=make('section','mw-chart-appearance'),nav=make('div','mw-chart-appearance-tabs'),panel=make('div','mw-chart-appearance-body'),notice=make('p','mw-chart-appearance-notice');
- const buttons=new Map();let open=false,active='symbol',signature='',message='';
+ const buttons=new Map(),fields=new Map();
+ let open=false,active='symbol',signature='',structure='',message='';
  nav.setAttribute('role','tablist');panel.setAttribute('role','tabpanel');
  panel.id='mw-chart-appearance-tabpanel';notice.setAttribute('role','status');
  root.append(nav,panel,notice);
@@ -27,20 +28,35 @@ export function mountChartAppearancePanel(doc,{phrase,read,change}){
   message=result?.kind==='invalid'?phrase('This setting is unavailable for this chart.','Bu ayar bu grafikte kullanılamıyor.'):
    result?.kind==='changed'&&result?.saved===false?phrase('Applied for this session only.','Yalnızca bu oturumda uygulandı.'):
    result?.kind==='changed'?phrase('Applied.','Uygulandı.'):'';
-  // An unchanged model can still leave a rejected/clamped value in the input.
-  // Re-render from the authoritative preference and preserve keyboard focus.
-  if(row.type!=='action'&&result?.kind!=='changed')signature='';
-  refresh();
+  // Also reconcile a rejected or clamped edit when the model did not change.
+  refresh(row.id);
  }
- function refresh(){
+ function write(input,row){
+  if(row.type==='check')input.checked=Boolean(row.value);
+  else input.value=String(row.value);
+ }
+ function refresh(committed=null){
   if(!open)return;
-  const model=read(),rows=model?.[active]??[];
-  const key=JSON.stringify([active,rows,phrase('Chart settings','Grafik ayarları')]);
-  notice.textContent=message;
-  if(key===signature)return;signature=key;
+  const model=read(),rows=model?.[active]??[],title=phrase('Chart settings','Grafik ayarları');
+  const key=JSON.stringify([active,rows,title]);
+  if(notice.textContent!==message)notice.textContent=message;
+  if(key===signature&&committed===null)return;
+  signature=key;
+  // Blur fires before the next click. Replacing the target here would
+  // swallow that tap and break Tab navigation. Leave other drafts alone.
+  const layout=JSON.stringify([active,rows.map(({value,...rest})=>rest),title]);
+  if(layout===structure){
+   for(const row of rows){
+    const field=fields.get(row.id);
+    if(!field||(row.id!==committed&&row.value===field.value))continue;
+    write(field.input,row);field.value=row.value;
+   }
+   return;
+  }
+  structure=layout;fields.clear();
   const focus=panel.contains(doc.activeElement)?doc.activeElement.dataset.preference:'';
   let focusBack=null;
-  nav.setAttribute('aria-label',phrase('Chart settings','Grafik ayarları'));
+  nav.setAttribute('aria-label',title);
   panel.setAttribute('aria-labelledby','mw-appearance-tab-'+active);
   for(const [id,en,tr] of tabs){
    const b=buttons.get(id);b.textContent=phrase(en,tr);b.tabIndex=id===active?0:-1;
@@ -60,16 +76,15 @@ export function mountChartAppearancePanel(doc,{phrase,read,change}){
    title.textContent=row.label;input.disabled=row.disabled===true;input.dataset.preference=row.id;
    if(row.type==='select'){
     for(const option of row.options??[]){const el=make('option');el.value=option.value;el.textContent=option.text;el.disabled=option.disabled===true;input.append(el);}
-    input.value=String(row.value);
    }else{
     input.type=row.type==='check'?'checkbox':row.type;
-    if(row.type==='check')input.checked=Boolean(row.value);else input.value=String(row.value);
     if(row.type==='number'){input.min=String(row.min);input.max=String(row.max);input.step='1';}
    }
+   write(input,row);fields.set(row.id,{input,value:row.value});
    input.addEventListener('change',()=>apply(row,row.type==='check'?input.checked:row.type==='number'?input.valueAsNumber:input.value));
    label.append(title,input);contents.push(label);if(row.id===focus)focusBack=input;
   }
   panel.replaceChildren(...contents);focusBack?.focus({preventScroll:true});
  }
- return {element:root,open(){open=true;signature='';refresh();},close(){open=false;},refresh};
+ return {element:root,open(){open=true;signature='';structure='';message='';refresh();},close(){open=false;},refresh};
 }
