@@ -13,7 +13,8 @@ const fixture=`<!doctype html><html lang="tr"><meta name="viewport" content="wid
 import {installMissionShell} from '/src/mission-shell.js';
 import {terminalEntryRoute} from '/src/entry-route.js';
 const get=s=>document.querySelector(s);
-const install=installMissionShell({header:get('header'),terminal:get('#terminal'),atlas:get('#atlas'),nav:get('nav'),chartPanel:get('#chart-panel'),idleDelay:1500});
+window.sceneTransitions=[];
+const install=installMissionShell({onTheater:value=>window.sceneTransitions.push(value),header:get('header'),terminal:get('#terminal'),atlas:get('#atlas'),nav:get('nav'),chartPanel:get('#chart-panel'),idleDelay:1500});
 install.localize((_,tr)=>tr);
 if(terminalEntryRoute(location.hash).atlas)install.openAtlas({focus:true});
 window.ready=true;
@@ -52,6 +53,36 @@ try {
   assert.equal(await preview.locator('dialog[open]').count(),0);
   await preview.close();
   console.log('Manual Sky Atlas preview works and returns focus to the launcher, without reopening automatically.');
+  // close() clears .open synchronously but delivers the close event later.
+  // The previous event must not dispose a scene opened in the same task.
+  for(const width of [320,390,1440]){
+    const page=await browser.newPage({viewport:{width,height:760},reducedMotion:'reduce',hasTouch:width<600});
+    await page.goto(origin+'/');await page.waitForFunction(()=>window.ready);
+    const state=await page.evaluate(async()=>{
+      const link=document.querySelector('#scene-link'),dlg=document.querySelector('.mission-theater');
+      const open=()=>{link.focus({preventScroll:true});link.click();};
+      const close=()=>new Promise(resolve=>{
+        dlg.addEventListener('close',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())),{once:true});
+        dlg.querySelector('.mission-scene-close').click();
+      });
+      const snapshot=()=>[dlg.open,dlg.querySelectorAll('.mission-theater-canvas').length,
+        document.documentElement.classList.contains('mission-theater-open'),
+        document.activeElement.id||document.activeElement.className];
+      window.scrollTo(0,340);
+      open();
+      const canvas=dlg.querySelector('.mission-theater-canvas');
+      const closed=close();
+      open();
+      await closed;
+      const reopened=snapshot(),retained=canvas?.isConnected;
+      await close();
+      return {reopened,retained,end:snapshot(),scroll:window.scrollY,transitions:window.sceneTransitions};
+    });
+    assert.deepEqual(state,{reopened:[true,1,true,'mission-scene-close'],retained:true,
+      end:[false,0,false,'scene-link'],scroll:340,transitions:[true,false]},width+'px keeps one reopened scene and restores focus after final close');
+    await page.close();
+  }
+  console.log('Same-task scene reopen preserves the renderer and final focus at 320, 390 and 1440px.');
   const dynamic=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce',deviceScaleFactor:2});
   await dynamic.addInitScript(()=>{
     const data=new EventTarget();data.saveData=false;data.effectiveType='4g';

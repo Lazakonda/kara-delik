@@ -45,8 +45,15 @@ try {
     await page.locator('a[href="#atlas"]').click();
     await page.locator('dialog[open]').waitFor();
     assert.equal(await page.locator('#terminal[hidden]').count(),0);
+    // Wait for the actual close event, not just synchronous removal of [open].
+    await page.locator('dialog[open]').evaluate(node=>{
+      window.sceneClosed=false;
+      node.addEventListener('close',()=>{window.sceneClosed=true;},{once:true});
+    });
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({state:'hidden'});
+    await page.waitForFunction(()=>window.sceneClosed,null,{timeout:3000});
+    assert.equal(await page.locator('.mission-theater-canvas').count(),0);
     assert.equal(await page.locator('#chart-panel').isVisible(),true);
     assert.equal(await page.locator('#mission-about').isVisible(),false);
       assert.equal(await page.locator('#mission-about[hidden][inert] #scene-motion').count(),1);

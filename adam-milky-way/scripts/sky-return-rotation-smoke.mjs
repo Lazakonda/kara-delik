@@ -8,7 +8,7 @@ const fixture=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewp
 main{min-height:2200px}#chart-panel{margin-top:475px}#chart-control{min-height:44px}
 @media (max-width:500px){#chart-panel{margin-top:730px}}
 </style><body><header class=site-header><div class=top></div></header>
-<main><section id=terminal><nav></nav><section id=chart-panel><button id=chart-control>Grafik kontrolü</button></section></section><section id=atlas></section></main>
+<main><section id=terminal><nav><a href="#atlas" id="scene-link">Samanyolu</a></nav><section id=chart-panel><button id=chart-control>Grafik kontrolü</button></section></section><section id=atlas></section></main>
 <script type=module>
 import {installMissionShell} from '/src/mission-shell.js';
 const get=s=>document.querySelector(s);
@@ -33,6 +33,9 @@ try{
   const original=await chart.evaluate(el=>{window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-115);el.focus({preventScroll:true});return {top:el.getBoundingClientRect().top,scroll:window.scrollY};});
   assert(original.scroll>300);
   const dialog=page.getByRole('dialog',{name:'Bekleme sahnesi · Samanyolu'});
+  // Scenes are manual. Activate without shifting the chart's focus or scroll.
+  assert.equal(await dialog.count(),0);
+  await page.locator('#scene-link').dispatchEvent('click',{button:0});
   await dialog.waitFor({timeout:5000});
   await page.setViewportSize(next);
   await dialog.getByRole('button',{name:'Sahneyi kapat'}).click();
@@ -41,7 +44,8 @@ try{
   const position=await chart.evaluate(el=>({top:el.getBoundingClientRect().top,scroll:window.scrollY}));
   assert(Math.abs(position.top-original.top)<=2,JSON.stringify({original,position}));
   assert(Math.abs(position.scroll-original.scroll)>100,'orientation reflow changes the absolute scroll position');
-  assert.equal(await dialog.locator('canvas').count(),0);
+  await page.locator('.mission-theater-canvas').waitFor({state:'detached',timeout:3000});
+  assert.equal(await page.locator('.mission-theater canvas').count(),0);
   assert.deepEqual(errors,[]);
   console.log(initial.width+' → '+next.width+' px: the same chart control and viewport-relative position are restored after rotation.');
   await page.close();

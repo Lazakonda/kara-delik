@@ -92,8 +92,7 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     document.querySelector('dialog[open]') ||
     document.activeElement?.closest?.('input:not([type="button"]):not([type="checkbox"]):not([type="radio"]),textarea,select,[contenteditable]:not([contenteditable="false"])') ||
     sceneBusy?.());
-  function openScene(){
-    if(sceneBlocked())return false;
+  function rememberSceneOrigin(){
     returnFocus=document.activeElement;
     returnScroll={left:window.scrollX,top:window.scrollY,behavior:'instant'};
     returnAnchor=null;
@@ -105,10 +104,22 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
         break;
       }
     }
-    try { theater.showModal(); } catch { returnFocus=returnScroll=returnAnchor=null; return false; }
-    document.documentElement.classList.add('mission-theater-open');
-    onTheater?.(true);
-    watchFlightPreferences(true);
+  }
+  function openScene(){
+    if(sceneBlocked())return false;
+    // Until the queued close runs, the launcher is still hidden by CSS.
+    // Keep the original scroll and focus, not the temporary document body.
+    const reopening=Boolean(returnScroll);
+    if(!reopening)rememberSceneOrigin();
+    try { theater.showModal(); } catch {
+      if(!reopening)returnFocus=returnScroll=returnAnchor=null;
+      return false;
+    }
+    if(!reopening){
+      document.documentElement.classList.add('mission-theater-open');
+      onTheater?.(true);
+      watchFlightPreferences(true);
+    }
     syncFlightPreference();
     return true;
   }
@@ -127,6 +138,8 @@ export function installMissionShell({ header, terminal, atlas, nav, shortcuts, c
     theater.close();
   });
   theater.addEventListener('close',()=>{
+    // A previous close event can arrive after the same dialog reopens.
+    if(theater.open||!returnScroll)return;
     document.documentElement.classList.remove('mission-theater-open');
     watchFlightPreferences(false);
     closeFlight();
