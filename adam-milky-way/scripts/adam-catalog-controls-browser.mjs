@@ -175,6 +175,28 @@ try{
     assert.equal(await eq.getAttribute('aria-pressed'),'false');
     assert.equal(await page.evaluate(()=>window.fixture.clicks()),beforeHelp);
   };
+  // The dots have their own explanation. Neither an implicit follow-up
+  // nor a legend question may apply the proposed preview or edit a layer.
+  const marker=/Kırmızı nokta üst fitilin.*mavi nokta alt fitilin.*sığmayabilir/s;
+  for(const q of ['Gri alandaki kırmızı nokta ne demek?', 'Gri alanda mavi nokta nedir?',
+    'Gri bölgede nokta var ama ok yok neden?', 'Kırmızı nokta ne anlama geliyor?',
+    'What does the red dot in the grey zone mean?', 'Why is there a blue dot but no arrow?']){
+    await ask('Gri nasıl çiziliyor?');
+    await ask(q);assert.match(await answer.textContent(),marker,q);
+    assert(await apply.isHidden());
+    assert.equal(await page.evaluate(()=>window.fixture.clicks()),beforeHelp);
+  }
+  await ask('gri');assert(await apply.isVisible());
+  await ask('Mavi nokta ne?');assert.match(await answer.textContent(),marker);
+  assert(await apply.isHidden());
+  await ask('Gri açık mı?');assert.match(await answer.textContent(),/kapalı/);
+  await configuration({broker:'other'});await ask('Mavi nokta ne?');
+  assert.doesNotMatch(await answer.textContent(),marker);
+  await configuration({broker:''});await ask('EQH/EQL detay');await ask('Kırmızı nokta ne?');
+  assert.doesNotMatch(await answer.textContent(),marker);
+  assert.equal(await eq.getAttribute('aria-pressed'),'false');
+  assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.evaluate(()=>window.fixture.clicks()),beforeHelp);
   await ask('griyi nasıl çiziyor şuam');
   assert.match(await answer.textContent(),/iki kapanmış mum.*orta çizgi/);
   await hint('ne yazmam lazjm çizmesi için');

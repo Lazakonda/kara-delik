@@ -95,6 +95,42 @@ assert.equal(route('Kısayolu ne?',route('LİKİDİTE detayları',reaction[0])).
 assert.equal(route('Kısayolu ne?',stale[0]),null);
 assert.equal(route('Ok geldi mi?',route('LİKİDİTE detayları',reaction[0])),null);
 
+// A dot is a legend question, never a layer action or a live signal.
+const marker={...detail,greyHelp:'marker'};
+const namedDots=['Gri alandaki kırmızı nokta ne demek?', 'Gri alanda mavi nokta nedir?',
+ 'Gri bölgede nokta var ama ok yok neden?', 'Gri bölgelerdeki noktalar ne anlama geliyor?',
+ 'GRİ ALANDAKİ KIRMIZI VE MAVİ NOKTALAR NEDİR?'.normalize('NFD'),
+ 'Gri banttaki mavi nokta neyi gösteriyor?', 'Snipe bölgesindeki kırmızı nokta nedir?',
+ 'Gri alanda nokta var, neden ok yok?', 'Gri bölgede nokta var ama ok görünmüyor',
+ 'What does the red dot in the grey zone mean?', 'What do the blue dots on the gray areas mean?',
+ 'Why is there a blue dot but no arrow in the grey zone?', 'What does the red wick dot in the snipe zone mean?'];
+const shortDots=['Kırmızı nokta ne anlama geliyor?', 'Peki mavi nokta ne?', 'Noktalar nedir?',
+ 'Nokta var ama ok yok', 'Niye nokta var ama ok yok?', 'Why is there a blue dot but no arrow?',
+ 'What does the red dot mean?', 'What do the red and blue dots mean?'];
+for(const q of [...namedDots,...shortDots]){
+ assert.equal(readAdamLayerCommand(q),null,q);
+ assert.equal(readLiquidityLayerCommand(q),null,q);
+ assert(!isAdamEditQuestion(q),q);
+ for(const prior of reaction){
+  assert.deepEqual(route(q,prior),marker,q);
+  assert.equal(route(q,prior,false),null,q);
+ }
+ for(const prior of [...native,...stale,null,{}, {reactionHelp:true}])
+  assert.deepEqual(route(q,prior),namedDots.includes(q)?marker:null,q);
+}
+for(const q of ['“Gri alandaki kırmızı nokta ne demek?”','EQH/EQL kırmızı nokta ne demek?',
+ 'Likiditede mavi nokta nedir?', 'FVG nedir ve kırmızı nokta ne demek?',
+ 'Gri alanda kırmızı nokta varsa sat','Gri alanda nokta var ama ok yok, FX çiz',
+ 'Gri bölgedeki nokta nedir ve al','Nokta ne demek?\nGri çiz','Gri alanda yeşil nokta ne?',
+ 'What does the red dot in the grey zone mean and buy', 'What does the blue dot on RSI mean?',
+ 'Gri alandaki kırmızı nokta ne demek?'.repeat(5)]){
+ assert.equal(route(q,reaction[0]),null,q);
+ assert.equal(readLiquidityLayerCommand(q),null,q);
+ assert.equal(readAdamLayerCommand(q),null,q);
+}
+assert.equal(route('Nokta ne?',route('EQH/EQL detay',marker)),null);
+assert.deepEqual(route('Ok geldi mi?',marker),detail);
+
 const start=source.indexOf('function greyReactionReason('),stop=source.indexOf('function greyZoneAbsence(',start);
 assert(start>=0&&stop>start);
 const reason=runInNewContext(source.slice(start,stop)+';greyReactionReason');
@@ -120,6 +156,11 @@ for(const tr of [true,false]){
   assert.equal(lines.length,1);
   return lines[0];
  };
+ const legend=answer(tr?namedDots[0]:shortDots[5],0);
+ assert.match(legend,tr?/Kırmızı nokta üst fitilin.*mavi nokta alt fitilin.*Temas.*%20.*ok.*sığmayabilir.*sinyali değil/s:
+  /red dot.*upper wick.*blue dot.*lower wick.*touch.*20%.*arrow.*not a trade signal/is);
+ assert.doesNotMatch(legend,/4800|↑|↓|Rejection close:|Dönüş kapanışı:/);
+ assert.equal(legend,answer(tr?shortDots[0]:namedDots[9],1),'explanation is independent of visible candles');
  const question=tr?'Ok çıktı mı?':'Did an arrow appear?';
  assert.match(answer(question,0),tr?/↑ Dönüş kapanışı: 4800/:/↑ Rejection close: 4800/);
  assert.match(answer(question,1),tr?/Henüz test edilmedi/:/Not yet tested/);

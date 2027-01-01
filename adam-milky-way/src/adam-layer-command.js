@@ -59,6 +59,22 @@ const greyShortcutEN=new RegExp('^(?:(?:how (?:can|do) i (?:show|draw|enable|tur
   greyShortcutName+'|(?:what is the )?'+greyShortcutName+' (?:shortcut|command))$');
 // A bare follow-up needs the immediately preceding turn on this same chart.
 const greyShortcutFollowup=/^(?:(?:bunun |bunu yazmanin )?kisa ?yolu(?: ne| nedir| (?:var ?mi|yok ?mu))?(?: bunu yazmanin)?|(?:bunu )?(?:(?:cizmesi|cizmek|cizdirmek) icin )?ne yaz(?:ayim|maliyim|mam (?:laz[ij]m|gerekiyor))(?: cizmesi icin)?|is there a shortcut|what is the shortcut|what (?:do|should) i type)$/;
+// The wick point can fit at a chart edge even when the arrow cannot.
+// A colour alone is not a layer name. Require an explicit area or the
+// immediately preceding reaction turn on this exact chart.
+const markerAreaTR=/^(?:gri (?:donus )?(?:alan(?:lar)?da|bolge(?:ler)?de|bantta)(?:ki)?|gride(?:ki)?|snipe(?: bolgesinde(?:ki)?)?) /;
+const markerAreaEN=/ (?:in|on|at) (?:the )?(?:gr[ae]y (?:reaction )?(?:areas?|zones?)|snipe zone)(?= mean$|$)/;
+const pointTR='(?:(?:kirmizi(?: ve mavi)?|mavi(?: ve kirmizi)?) )?(?:fitil )?nokta(?:lar)?';
+const pointEN='(?:(?:the|a) )?(?:(?:red(?: and blue)?|blue(?: and red)?) )?(?:wick )?dots?';
+const markerQuestionTR=new RegExp('^(?:'+pointTR+' (?:ne|ne demek|nedir|ne anlama geliyor|neyi gosteriyor|neyi ifade ediyor)|'+
+ '(?:(?:neden|niye) )?'+pointTR+' var (?:ama )?(?:(?:neden|niye) )?ok (?:yok|gorunmuyor|gozukmuyor|cikmadi)(?: neden| niye)?)$');
+const markerQuestionEN=new RegExp('^(?:what (?:does|do) '+pointEN+' mean|why is there '+pointEN+' (?:but no|without an) arrow)$');
+function asksAboutMarker(text,followup){
+ const tr=text.replace(markerAreaTR,'');
+ if((tr!==text||followup)&&markerQuestionTR.test(tr))return true;
+ const en=text.replace(markerAreaEN,'');
+ return (en!==text||followup)&&markerQuestionEN.test(en);
+}
 export function readGreyZoneQuestion(value,sameGreyTurn=false,sameReaction=false){
  const input=String(value??'').trim();
  if(input.length>120)return null;
@@ -67,6 +83,7 @@ export function readGreyZoneQuestion(value,sameGreyTurn=false,sameReaction=false
  const text=key(raw).replace(/^(?:adam |peki )+/,'');
  if(/^(?:why are liquidity zones (?:missing|not visible)|where are the liquidity zones)$/.test(text))return 'visibility';
  if(/^(?:(?:show|read) )?(?:the )?liquidity (?:zone )?details$/.test(text))return 'detail';
+ if(asksAboutMarker(text,sameGreyTurn===true&&sameReaction===true))return 'marker';
  if(askReactionTR.test(text)||askReactionEN.test(text)||
     (sameGreyTurn===true&&sameReaction===true&&arrowFollowup.test(text)))return 'detail';
  if(greyShortcutTR.test(text)||greyShortcutEN.test(text)||

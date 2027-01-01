@@ -12,7 +12,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=100030';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=100027';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=100072';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -58,7 +58,7 @@ import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from 
 import {rsiText} from './adam-rsi-display.js?v=99988';
 import {readAdamSmaQuestion,adamSmaEvidence,formatAdamSmaReading} from './adam-sma-reading.js?v=99981';
 import {closedSmaSeries,paintClosedSmaLine} from './closed-sma-series.js?v=99981';
-import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=100015';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion,readAdamLayerStatus,isAdamLayerStatusFollowup,readAdamLayerCheckSequence,readAdamIndicatorFavorite,readAdamIndicatorPreset,readAdamCustomPeriods,isAdamCustomSetupQuestion,unspecifiedSmaDirection,readSmaChoice,readLayerState,canApplyAdamLayer} from './adam-layer-command.js?v=100072';
 import {isAdamLayerInventory,chartLayerInventory} from './adam-layer-inventory.js?v=99501';
 import {createAdamLocalStatReports} from './adam-local-stat-reports.js?v=100059';
 import {isAdamStatEvidence,formatAdamStatEvidence} from './adam-stat-evidence.js?v=99906';
@@ -103,8 +103,8 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=100051';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=100015';
-import {mountChartReadingDock} from './chart-reading-dock.js?v=100066';
+import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=100072';
+import {mountChartReadingDock} from './chart-reading-dock.js?v=100072';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
 import {readAdamImageMarketAction,describeAdamImageMarketTarget} from './adam-image-market-action.js?v=99547';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100071";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100072";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9423,6 +9423,10 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       if(chartQuestion.greyHelp==='method'){
         present(phrase('A swing and two closed bars moving away define a fixed area before a return. Its width uses the wick and nine previous ranges. On the first touch or the next two candles, price must reach the midpoint and the rejection wick must span at least 20% of the candle range. The close must return beyond the midpoint. Not an order or a forecast.',
           'Tek bir dip veya tepeden uzaklaşan iki kapanmış mumla alanı önceden belirlerim. Genişliği fitile ve önceki dokuz mumun aralığına göre sabitlerim. İlk temasta veya sonraki iki mumda fiyat orta çizgiye ulaşmalı, mum geri dönerek kapanmalı. Dönüş fitili mum aralığının en az %20’si olmalı. Bu bir emir ya da tahmin değil.'));return;
+      }
+      if(chartQuestion.greyHelp==='marker'){
+        present(phrase('In a grey zone, the red dot marks the upper wick tip and the blue dot marks the lower wick tip. A touch alone is not enough: the candle must reach the midpoint, close back across it and have a rejection wick at least 20% of its range. Near the chart edge the dot may fit but the arrow may not. This is not a trade signal.',
+          'Kırmızı nokta üst fitilin, mavi nokta alt fitilin ucunu gösterir. Temas yetmez: mum gri alanın orta çizgisine ulaşıp geri dönerek kapanmalı. Dönüş fitili mum aralığının en az %20’si olmalı. Grafiğin kenarında nokta görünse de ok sığmayabilir. Bu bir işlem sinyali değil.'));return;
       }
       chartQuestion.greyView=greyViewportKey();
       if(chartQuestion.greyOwner!==adamLayerOwner()){
