@@ -99,7 +99,7 @@ import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=100043';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=100049';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=100046';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99663';
-import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
+import {isAdamHelp,adamHelpLines} from './adam-help.js?v=100051';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100050";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100051";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6357,9 +6357,10 @@ function applyAdamRequest(action,actionReceipt=''){
     draw();return;
   }
   if(kind==='fiveHelp'){
-    replyAdam(phrase('ADAM 5.0 · Try one of these requests','Şunları yazabilirsin')+'\n'+
+    const [quick]=adamHelpLines(phrase);
+    replyAdam(quick,
       phrase('Technical snapshot\nShow Stochastic\nShow ADX\nDraw Bollinger 20\nFVG add then Fibonacci hide\nList active indicators',
-        'FX çiz · FX ara kanal çiz · FX geri test · FX mesafe · FX nasıl hesaplandı? · FX sil\nTeknik özet ver\nStokastik çiz\nADX çiz · Trend gücü ne?\nBollinger 20 çiz\nFVG aç, Fibonacci kapat\nHangi göstergeler açık?'),
+        'FX çiz · FX ara kanal çiz · FX geri test · FX mesafe · FX nasıl hesaplandı? · FX sil\nTeknik özet ver\nStokastik çiz\nADX çiz · Trend gücü ne?\nBollinger 20 çiz\nFVG aç, Fibonacci kapat\nHangi göstergeler açık?')+'\n\n'+
       phrase('Add an EMA or SMA and ask to backtest it. No orders are sent.',
         '“EMA 9 ve 21 kur, FVG aç ve bunu test et” ile ortalama kesişimlerini sına.\n“3 kırmızı mumdan sonra ne sıklıkla yeşil kapanır?” ile geçmişi sorgula.\n“Geri al” son gösterge grubunu geri yükler.'));
     return;
@@ -10269,14 +10270,13 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     present(show,'notice');return;
   }
   if(chartQuestion.help){
+    const [quick,...more]=adamHelpLines(phrase);
     if(chartReadingDock?.workspace?.compact){
-      present(phrase('ADAM 2.0 · Try these requests\n“Draw ICT and SMC” · “Where is the order block?”\n“Add EMA 9 / 21” · “Enable all indicators”\n“Undo” · “Redo” · “Trade setup”\n“EMA 9 21 backtest”',
-        'ADAM 2.0 · Şunları deneyebilirsin\n“ICT ve SMC çiz” · “Orderblock nerede?”\n“EMA 9 ve 21 kur” · “Tüm indikatörleri kur”\n“Geri al” · “Yeniden yap” · “İşlem önerisi ver”\n“EMA 9 ve 21 backtest yap”'),
-        'notice',null,adamHelpLines(phrase).join('\n\n'));return;
+      present(quick,'notice',null,more.join('\n\n'));return;
     }
-    present([phrase('Try “draw ICT and SMC”, “zoom in”, “open journal”, or “use line chart”. After a confirmed setup, ask “grafikte çiz”.',
+    present([quick,phrase('Try “draw ICT and SMC”, “zoom in”, “open journal”, or “use line chart”. After a confirmed setup, ask “grafikte çiz”.',
       '“ICT ve SMC çiz”, “grafiği yakınlaştır”, “günlüğü aç” veya “çizgi grafiğe geç” yazabilirsin. Teyitli planı gördüğünde “grafikte çiz” de.'),
-      ...adamHelpLines(phrase)].join('\n\n'),'notice');
+      ...more].join('\n\n'),'notice');
     return;
   }
   if(chartQuestion.intentGuard){
