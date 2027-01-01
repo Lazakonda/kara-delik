@@ -29,6 +29,34 @@ assert.equal(report.base.trades[0].why,'stop');
 assert.equal(report.base.ambiguous,1);
 assert.equal(report.filtered.trades.length,0);
 assert.equal(report.base.drawdown,-report.base.net);
+// A simulated entry cannot open before the candle that created it closes.
+const retime=(delta,from=1)=>live.map(([at,...rest],i)=>[at+Math.max(0,i-from+1)*delta,...rest]);
+const rejectOverlap=(input,now)=>{
+ assert.equal(closedH4Rows(input,now)===null,true,'overlap must invalidate the entire sample');
+ assert.deepEqual(readH4BreakoutGann(input,{now}),{kind:'unverified'});
+ assert.deepEqual(compareH4BreakoutGann(input,{now,rules:report.rules}),{kind:'unverified'});
+};
+for(const stride of [3600,step-1])rejectOverlap(retime(stride-step),start+104*step);
+const early=live.map(row=>row.slice());
+early[102][0]--; // one late overlap, followed by a gap that must not cancel it out
+rejectOverlap(early,start+104*step);
+rejectOverlap(retime(-1,103),start+103*step+5); // overlapping forming row
+const forming=closedH4Rows(live,start+103*step+5);
+assert.equal(forming.forming,true);assert.equal(forming.rows.length,103);
+assert.equal(closedH4Rows([[1,1,1,1,1]],step+1).rows.length,1);
+assert.equal(closedH4Rows([[0,1,1,1,1]],step+1),null);
+for(const extra of [0,1,step*12]){
+ const later=live.map(([at,...rest],i)=>[at+(i>=102?extra:0),...rest]);
+ const now=start+104*step+extra;
+ const reading=readH4BreakoutGann(later,{now}),test=compareH4BreakoutGann(later,{now,rules:report.rules});
+ assert.equal(reading.kind,'ready');assert.equal(reading.count,104);
+ assert.equal(reading.gaps,Number(extra>0));assert.equal(test.gaps,reading.gaps);
+ assert.equal(test.base.trades.length,1);
+ const trade=test.base.trades[0];
+ assert.equal(later[trade.entered][0]-later[trade.created][0],step+extra);
+ assert.equal(test.base.net,report.base.net);
+}
+console.log('H4 reads and reports reject overlapping candles including forming rows; gaps remain unfilled.');
 assert.equal(compareH4BreakoutGann(live,{now:start+104*step,rules:{pointValue:1,currency:'USD'}}).kind,'assumptions');
 console.log('Comparable H4 replay: cost gate, next-open execution, resistance bracket and conservative ties passed.');
 const isEntry=(i,b)=>{const rows=Array.from({length:103},(_,j)=>bar(j));rows[i]=b;

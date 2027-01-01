@@ -25,7 +25,8 @@ export function closedH4Rows(input,now){
   for(const row of input){
     if(!Array.isArray(row)||row.length!==5)return null;
     const [at,open,high,low,close]=row;
-    if(!Number.isSafeInteger(at)||at<=previous||at>now||
+    // Even a forming row must not open before the preceding H4 candle closes.
+    if(!Number.isSafeInteger(at)||at<=0||at>now||(previous>0&&at-previous<H4_SECONDS)||
         ![open,high,low,close].every(finitePositive)||high<Math.max(open,close)||low>Math.min(open,close))return null;
     if(at+H4_SECONDS>now){
       if(forming)return null;

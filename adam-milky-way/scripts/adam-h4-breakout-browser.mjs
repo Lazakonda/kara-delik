@@ -50,6 +50,7 @@ document.querySelector('form').onsubmit=e=>{
  if(req)askAdamH4(req);else replyAdam('not a study');
 };
 window.fixture=(next={})=>{
+ if(next.stride)sample.forEach((row,i)=>{row[0]=base+next.stride*i;});
  if(next.symbol)symbol=next.symbol;
  if(next.source)source=next.source;
  if(next.route)route=next.route;
@@ -67,7 +68,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
- for(const [width,lang] of [[390,'tr'],[1440,'en']]){
+ for(const [width,lang] of [[320,'tr'],[390,'tr'],[1440,'en']]){
   const tr=lang==='tr',page=await browser.newPage({viewport:{width,height:780}});
   await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+lang);
   const answer=page.locator('#result'),panel=page.locator('[data-adam-h4-report]');
@@ -106,6 +107,27 @@ try{
   await send('Gann aralıkları 9, 18, 72');
   assert.equal(await pixels(),false);await wait('9 / 18 / 72');
   assert.equal(await panel.isVisible(),false);
+  const submit=async command=>{
+   await send(command);
+   await page.waitForFunction(()=>document.querySelector('#result').textContent!=='working');
+   return answer.textContent();
+  };
+  const unavailable=tr?/doğrulanamadı/:/could not be verified/;
+  for(const stride of [3600,14399,14400]){
+   const valid=stride===14400;
+   await page.evaluate(stride=>window.fixture({symbol:'BTC/USD',source:'Kraken',interval:5,stride}),stride);
+   const reading=await submit(tr?'Gann kontrol':'Check H4 Gann');
+   assert.match(reading,valid?/BTC\/USD.*Kraken/:unavailable);
+   if(!valid)assert.doesNotMatch(reading,/BTC\/USD|Kraken/);
+   await page.evaluate(()=>window.fixture({source:'CSV',interval:240}));
+   const reply=await submit('H4 Gann backtest tick 0.01 multiplier 1 currency USD');
+   assert.equal(await panel.isVisible(),valid);
+   if(valid)assert.equal(await panel.locator('svg polyline').count(),2);
+   else assert.match(reply,unavailable);
+   const drawing=await submit(tr?'Gann zaman pencerelerini çiz':'Draw H4 Gann windows');
+   if(!valid)assert.match(drawing,unavailable);
+   assert.equal(await pixels(),valid);
+  }
   console.log('H4 breakout and Gann verified source, ownership, settings and report at '+width+'px '+lang.toUpperCase()+'.');
   await page.close();
  }
