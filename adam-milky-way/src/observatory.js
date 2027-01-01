@@ -31,7 +31,7 @@ import {mountEconomicCalendar} from './economic-calendar-view.js?v=100033';
 import {renderWatchListCards} from './watch-list-cards.js?v=100009';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
 import {mountChartTabs} from './chart-tabs-view.js?v=99877';
-import {mountChartSelectPopover} from './chart-select-popover.js?v=99566';
+import {mountChartSelectPopover} from './chart-select-popover.js?v=100039';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
 import {readScanSymbolCoverage,formatScanSymbolCoverage} from './adam-scan-symbol-coverage.js?v=99656';
 import {asksAdamScanCoverage,formatAdamScanCoverage} from './adam-scan-coverage.js?v=99655';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100038";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100039";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';

@@ -10,6 +10,9 @@ export function mountChartSelectPopover(select,{label=()=>select.getAttribute('a
  panel.setAttribute('role','listbox');
  button.type='button';button.className='mw-chart-select';button.setAttribute('aria-haspopup','listbox');
  button.setAttribute('aria-controls',panel.id);button.setAttribute('aria-expanded','false');
+ // Identify the opener so native light dismissal treats a repeat tap as
+ // inside this popup. The click handler remains the only toggle.
+ button.setAttribute('popovertarget',panel.id);
  mark.textContent='⌄';mark.setAttribute('aria-hidden','true');button.append(caption,mark);
  select.after(button,panel);select.hidden=true;
  let options=[],active=-1,before=false,restore=false;
@@ -54,7 +57,10 @@ export function mountChartSelectPopover(select,{label=()=>select.getAttribute('a
   refresh();place();panel.showPopover();button.setAttribute('aria-expanded','true');
   focus(options[select.selectedIndex]&&!options[select.selectedIndex].disabled?select.selectedIndex:search(0,1));
  }
- button.addEventListener('click',()=>{if(panel.matches(':popover-open'))panel.hidePopover();else open();});
+ button.addEventListener('click',event=>{
+  event.preventDefault();
+  if(panel.matches(':popover-open'))panel.hidePopover();else open();
+ });
  button.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open();}});
  panel.addEventListener('keydown',e=>{
   const steps={ArrowDown:[active+1,1],ArrowUp:[active-1,-1],Home:[0,1],End:[options.length-1,-1]};

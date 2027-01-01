@@ -50,7 +50,33 @@ try{
   assert.equal((await page.evaluate(()=>window.fixture())).typeChanges,1);
   await type.press('ArrowDown');await page.keyboard.press('Escape');await open.waitFor({state:'hidden'});
   assert.equal(await type.evaluate(e=>e===document.activeElement),true);
+  const before=await page.evaluate(()=>window.fixture());
+  const activate=button=>button[width<500?'tap':'click']();
+  const closed=async button=>{
+   assert.equal(await open.count(),0,'tapping the active selector must close, not reopen, the popup');
+   await page.waitForFunction(id=>document.querySelector('[aria-controls="'+id+'"]').getAttribute('aria-expanded')==='false',
+    await button.getAttribute('aria-controls'));
+  };
+  for(const button of [period,type]){
+   const caption=await button.getAttribute('aria-label');
+   // HTMLElement.click() misses the browser's pointer light-dismiss sequence.
+   await activate(button);await open.waitFor();
+   assert.equal(await button.getAttribute('aria-expanded'),'true');
+   await activate(button);await closed(button);
+   await activate(button);await open.waitFor();
+   if(width<500)await page.touchscreen.tap(width-12,710);else await page.mouse.click(width-12,710);
+   await closed(button);
+   await button.press('Enter');await open.waitFor();
+   await page.keyboard.press('Escape');await closed(button);
+   assert.equal(await button.evaluate(e=>document.activeElement===e),true);
+   assert.equal(await button.getAttribute('aria-label'),caption);
+  }
+  await activate(period);await open.waitFor();await activate(type);
+  assert.equal(await open.count(),1);
+  assert.equal(await open.getAttribute('id'),await type.getAttribute('aria-controls'));
+  await page.keyboard.press('Escape');await closed(type);
+  assert.deepEqual(await page.evaluate(()=>window.fixture()),before,'dismissal must never change chart selection');
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Chart toolbar: exact two selectors, keyboard, touch, one native change, visible selection, Escape and focus at 320/390/1440.');
+ console.log('Chart toolbar: repeat tap/click, outside dismissal, switching, keyboard, one native change and focus at 320/390/1440.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
