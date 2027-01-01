@@ -1,4 +1,4 @@
-import {checkedAdamStoredReport} from './adam-local-stat-reports.js?v=99908';
+import {checkedAdamStoredReport} from './adam-local-stat-reports.js?v=100059';
 const csvCell=value=>{
   const raw=String(value);
   const safe=/^[\s]*[=+@-]|^[\t\r\n]/u.test(raw)?"'"+raw:raw;

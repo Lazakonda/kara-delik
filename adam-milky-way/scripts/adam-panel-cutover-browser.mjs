@@ -85,6 +85,48 @@ try{
    await draft.fill('“/gri”');assert(await box.isHidden());
    await draft.fill('text /vp');assert(await box.isHidden());
    console.log(width+'px '+locale+': chart shortcuts draft first, submit once, Escape and unknown stay idle.');
+   // Simulate a second tab with isolated, shared memory. Cancel the fixture's download.
+   const results=await page.evaluate(async lang=>{
+    const {mountAdamLocalReportPanel}=await import('/src/adam-local-report-panel.js');
+    const {createAdamLocalStatReports}=await import('/src/adam-local-stat-reports.js');
+    const phrase=(en,tr)=>lang==='en'?en:tr;
+    let raw=null,stamp=900,downloads=0;
+    const memory={getItem:()=>raw,setItem:(_,text)=>{raw=text;}};
+    const make=()=>createAdamLocalStatReports(memory,{now:()=>stamp});
+    const store=make(),other=make();
+    const sample={kind:'counts',symbol:'BTC/USD',source:'Kraken',interval:5,
+     measure:{firstOpen:300,lastClose:900,limit:2,checked:2,counts:{up:1,down:1,flat:0}}};
+    const saveAgain=()=>{
+     if(other.remove(other.list().rows[0].id).kind!=='removed')throw Error('fixture remove');
+     stamp+=300;if(other.save(sample).kind!=='saved')throw Error('fixture save');
+    };
+    const catchCsv=e=>{if(e.target.matches('a[download]')){e.preventDefault();downloads++;}};
+    const panel=mountAdamLocalReportPanel({document,store,phrase,formatTime:String});
+    const root=panel.element,get=selector=>root.querySelector(selector);
+    document.addEventListener('click',catchCsv,true);document.body.append(root);
+    try{
+     store.save(sample);panel.open();
+     const remove=()=>get('[data-remove-report]').click(),csv=()=>get('li button').click();
+     const status=()=>get('[role=status]').textContent;
+     const staleNotice=()=>status().includes(phrase('changed or was removed','değişti veya kaldırıldı'))
+      &&document.activeElement===get('summary');
+     const initial=get('[data-remove-report]').textContent;
+     remove();const asked=get('[data-remove-report]').textContent!==initial;
+     saveAgain();const first=raw;remove();
+     const staleDelete=raw===first&&get('small')?.textContent.endsWith('1200')&&staleNotice();
+     if(!staleDelete)return {asked,staleDelete};
+     remove();saveAgain();panel.refresh();
+     const cancelled=get('[data-remove-report]').textContent===initial;
+     saveAgain();const latest=raw;csv();
+     const staleCsv=downloads===0&&latest===raw&&get('small').textContent.endsWith('1800')
+      &&staleNotice();
+     csv();const freshCsv=downloads===1&&latest===raw;
+     remove();remove();
+     return {asked,staleDelete,cancelled,staleCsv,freshCsv,removed:store.list().rows.length===0};
+    }finally{document.removeEventListener('click',catchCsv,true);root.remove();}
+   },locale);
+   assert.deepEqual(results,{asked:true,staleDelete:true,cancelled:true,staleCsv:true,freshCsv:true,removed:true});
+   console.log(width+'px '+locale+': stale delete and CSV refused, refresh resets confirmation, current actions work.');
   }
   await page.goto('http://127.0.0.1:'+server.address().port);await page.locator('body[data-ready=yes]').waitFor();
   const input=page.locator('#question-input'),answer=page.locator('#question-answer');

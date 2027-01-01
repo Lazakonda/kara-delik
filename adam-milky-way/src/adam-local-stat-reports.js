@@ -28,6 +28,9 @@ export function checkedAdamStoredReport(raw){
   return {...item,savedAt:raw.savedAt};
 }
 function identity(record){const {savedAt,...data}=record;return JSON.stringify(data);}
+// Rows are normalized in a fixed key order. Bind UI actions to the saved
+// timestamp too, without changing the on-disk schema or content deduplication.
+const savedIdentity=row=>JSON.stringify(row);
 export function createAdamLocalStatReports(storage,{now=()=>Math.floor(Date.now()/1000)}={}){
   function load(){
     try{
@@ -50,7 +53,7 @@ export function createAdamLocalStatReports(storage,{now=()=>Math.floor(Date.now(
       const current=now();
       // The device clock can move backwards; it cannot invalidate a local historical record.
       const clockMismatch=whole(current,253402300799)!==null&&rows.some(row=>row.savedAt>current);
-      return {kind:'ready',rows:rows.map(row=>({...row,id:identity(row)})),...(clockMismatch?{clockMismatch:true}:{})};
+      return {kind:'ready',rows:rows.map(row=>({...row,id:savedIdentity(row)})),...(clockMismatch?{clockMismatch:true}:{})};
     },
     save(input){
       const item=normalizeReport(input),rows=load(),stamp=now();
@@ -63,7 +66,7 @@ export function createAdamLocalStatReports(storage,{now=()=>Math.floor(Date.now(
     remove(id){
       if(typeof id!=='string'||id.length>400)return {kind:'invalid'};
       const rows=load();if(!rows)return {kind:'unavailable'};
-      const next=rows.filter(row=>identity(row)!==id);
+      const next=rows.filter(row=>savedIdentity(row)!==id);
       if(next.length===rows.length)return {kind:'missing'};
       return {kind:write(next)?'removed':'unavailable'};
     },

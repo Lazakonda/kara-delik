@@ -1,5 +1,5 @@
 import {filterAdamLocalReports} from './adam-report-filter.js?v=99498';
-import {downloadAdamStatReport} from './adam-report-csv.js?v=99909';
+import {downloadAdamStatReport} from './adam-report-csv.js?v=100059';
 // Local UI only. All storage writes are initiated by clicked controls.
 export function mountAdamLocalReportPanel({document:doc,store,phrase,formatTime}){
   const el=tag=>doc.createElement(tag);
@@ -16,6 +16,12 @@ export function mountAdamLocalReportPanel({document:doc,store,phrase,formatTime}
   root.append(title,filters,hint,list,status);
   let pending=null,drawn=null;
   const set=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
+  function staleSelection(){
+    pending=null;
+    set(status,phrase('This report changed or was removed. Check the updated list.',
+      'Rapor değişti veya kaldırıldı. Güncel listeyi kontrol et.'));
+    refresh();title.focus({preventScroll:true});
+  }
   function refresh(){
     set(title,phrase('Statistic reports on this device','Bu cihazdaki istatistik raporları'));
     if(!root.open)return;
@@ -65,6 +71,7 @@ export function mountAdamLocalReportPanel({document:doc,store,phrase,formatTime}
           list.children[index]?.querySelector('[data-remove-report]')?.focus({preventScroll:true});return;
         }
         const outcome=store.remove(row.id).kind;
+        if(outcome==='missing')return staleSelection();
         pending=null;
         set(status,outcome==='removed'?phrase('Report removed','Rapor kaldırıldı'):
           phrase('Report could not be removed','Rapor kaldırılamadı'));
@@ -74,7 +81,8 @@ export function mountAdamLocalReportPanel({document:doc,store,phrase,formatTime}
       download.type='button';download.textContent=labels.download;
       download.setAttribute('aria-label',labels.download+': '+context+' · '+formatTime(row.lastClose));
       download.addEventListener('click',()=>{
-        const selected=store.list().rows.find(item=>item.id===row.id);
+        const latest=store.list(),selected=latest.rows.find(item=>item.id===row.id);
+        if(!selected&&latest.kind==='ready')return staleSelection();
         const started=selected&&downloadAdamStatReport(doc,selected);
         set(status,started?phrase('CSV download started','CSV indirmesi başlatıldı'):
           phrase('CSV download did not start','CSV indirmesi başlatılamadı'));
