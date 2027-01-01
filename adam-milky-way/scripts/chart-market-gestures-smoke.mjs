@@ -41,6 +41,40 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 try{
  const url='http://127.0.0.1:'+server.address().port;
+ // Keep a real two-finger browser gesture active while injecting a stray
+ // contact. CDP ends all contacts together, so release just the extra by ID.
+ const deviations=[];
+ for(const width of [320,390,820]){
+  let anchor;
+  for(const end of ['normal','pointerup','pointercancel','lostpointercapture']){
+   const mobile=await browser.newPage({viewport:{width,height:660},isMobile:true,hasTouch:true});
+   const input=await mobile.context().newCDPSession(mobile);
+   await mobile.goto(url);await mobile.waitForFunction(()=>window.ready);
+   const send=(type,a,b)=>input.send('Input.dispatchTouchEvent',{type,
+    touchPoints:type==='touchEnd'?[]:[{id:1,x:a,y:220},{id:2,x:b,y:220}]});
+   await send('touchStart',95,165);
+   await send('touchMove',80,180);
+   await mobile.waitForFunction(()=>snapshot.count===42);
+   if(end!=='normal')await mobile.evaluate(end=>{
+    const canvas=document.querySelector('#chart');
+    for(const type of ['pointerdown','pointermove',end]){
+     canvas.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,button:0,
+      pointerId:999,pointerType:'touch',clientX:type==='pointermove'?190:133,clientY:160}));
+    }
+   },end);
+   await send('touchMove',30,230);
+   await send('touchEnd');
+   await mobile.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   const [count,first,min,max,scroll,scale]=await mobile.evaluate(()=>
+    [snapshot.count,snapshot.first,snapshot.min,snapshot.max,scrollY,visualViewport.scale]);
+   if(end==='normal')anchor=first;
+   if(count!==21||first!==anchor||min!==90||max!==110||scroll!==0||scale!==1)
+    deviations.push({width,end,count,first,anchor,min,max,scroll,scale});
+   await mobile.close();
+  }
+ }
+ assert.deepEqual(deviations,[],'extra contacts must not interrupt the original 60 to 42 to 21 candle pinch');
+ console.log('Pinch continuity and anchor at 320/390/820: baseline and three extra-contact endings passed.');
  const page=await browser.newPage({viewport:{width:1000,height:680}});
  await page.goto(url);await page.waitForFunction(()=>window.ready);
  await page.mouse.move(350,210);await page.mouse.wheel(0,-120);

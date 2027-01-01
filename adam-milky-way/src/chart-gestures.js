@@ -44,6 +44,7 @@ export function mountChartGestures(canvas,{getFrame,getScope=()=>null,getWindow,
   const pair=()=>{const [a,b]=[...touches.values()];return a&&b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}:null;};
   canvas.addEventListener('pointerdown',event=>{
     const frame=getFrame();
+    if(pinch&&(!frame||pinch.scope!==getScope()))pinch=null;
     if(!frame||event.button!==0)return;
     const [x,y]=position(event),zone=chartGestureZone(frame,x,y);
     if(event.pointerType==='touch'){
@@ -56,7 +57,10 @@ export function mountChartGestures(canvas,{getFrame,getScope=()=>null,getWindow,
         const p=pair();
         swallowTouches=true; onClaim?.();
         for(const id of touches.keys())capture(id);
-        if(p?.d>=6&&stillOwned(touchScope))pinch={d:p.d,window:getWindow(),anchor:getAnchor(p.x,p.y),scope:touchScope};
+        // Only the original pair drives zoom. Other contacts stay swallowed
+        // until all fingers lift, but do not interrupt the pair.
+        if(p?.d>=6&&stillOwned(touchScope))pinch={ids:new Set(touches.keys()),d:p.d,
+          window:getWindow(),anchor:getAnchor(p.x,p.y),scope:touchScope};
       }
       return;
     }
@@ -72,9 +76,10 @@ export function mountChartGestures(canvas,{getFrame,getScope=()=>null,getWindow,
       touches.set(event.pointerId,{x,y});
       if(swallowTouches){
         claim(event);
-        const p=pair();
         if(pinch&&!stillOwned(pinch.scope))pinch=null;
-        if(pinch&&p?.d>=6)onTime(pinch.window*pinch.d/p.d,pinch.anchor,p.x);
+        if(!pinch?.ids.has(event.pointerId))return;
+        const p=pair();
+        if(p?.d>=6)onTime(pinch.window*pinch.d/p.d,pinch.anchor,p.x);
       }
       return;
     }
@@ -91,7 +96,8 @@ export function mountChartGestures(canvas,{getFrame,getScope=()=>null,getWindow,
   function finish(event){
     if(axis?.id===event.pointerId){claim(event);axis=null;canvas.style.cursor='';}
     if(touches.delete(event.pointerId)&&swallowTouches){
-      claim(event);pinch=null;
+      claim(event);
+      if(pinch&&(pinch.ids.has(event.pointerId)||!stillOwned(pinch.scope)))pinch=null;
       if(!touches.size){swallowTouches=false;touchScope=null;}
     }
   }

@@ -104,3 +104,31 @@ pointer(canvas,'pointerdown',{pointerType:'touch',clientX:180,pointerId:2,isPrim
 pointer(canvas,'pointermove',{pointerType:'touch',clientX:220,pointerId:2,isPrimary:false});
 assert.equal(times.length,1,'fresh pinch still zooms');
 console.log('Gesture ownership prevents stale axis and pinch actions after chart changes.');
+
+// Once claimed, the initial pair owns the gesture until either finger leaves.
+// Additional contacts neither drive zoom nor take over the missing finger.
+const contact=(type,id,x)=>pointer(canvas,type,{pointerType:'touch',pointerId:id,isPrimary:id===1,clientX:x});
+const down=(id,x)=>contact('pointerdown',id,x),move=(id,x)=>contact('pointermove',id,x);
+const lift=(id,type='pointerup')=>contact(type,id,100);
+for(const end of ['pointerup','pointercancel','lostpointercapture']){
+  const n=times.length;
+  down(3,135);move(3,240);
+  assert.equal(times.length,n,'extra motion cannot issue a zoom');
+  lift(3,end);
+  move(2,260);
+  assert.equal(times.length,n+1,end+' of the extra finger preserves pinch');
+  assert.equal(times.at(-1),20,'keep the initial 80px anchor distance');
+  down(3,135);lift(1,end);
+  move(2,200);move(3,110);down(4,170);move(4,195);
+  assert.equal(times.length,n+1,'surviving touches cannot restart a broken pinch');
+  lift(2);lift(4);lift(3);
+  down(1,100);down(2,180);move(2,220);
+  assert.equal(times.length,n+2,'a fresh two-finger gesture works');
+}
+const priorZooms=times.length;
+down(3,130);
+gestureOwner='XAU/5';lift(3);
+gestureOwner='BTC/60';move(2,240);
+assert.equal(times.length,priorZooms,'scope change during an extra release permanently invalidates the old pinch');
+lift(2);lift(1);
+console.log('Pinch ownership: extra contacts, original releases, full reset and chart switch passed.');
