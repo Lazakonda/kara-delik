@@ -33,6 +33,35 @@ function refreshSymbol(){${app.slice(badgeStart,badgeEnd)}}
 ${app.slice(start,end)}
 const bench=mountWorkbench({chart:byId('chart-panel'),drawer:byId('chart-drawer'),reader:byId('reader'),
  phrase,openDrawer:()=>{},closeDrawer:()=>{},canCaptureCandle,formatCapturedCandle});
+// A market refresh must not tear down a price while it is selected for copying.
+window.selectionProbe=()=>{
+ const panel=document.querySelector('.workbench-candles'),[save,clear]=panel.querySelectorAll('button');
+ const count=()=>panel.querySelectorAll('table').length;
+ const market=symbol,provider=source;
+ symbol=['BTC/USD'];source='Kraken';request++;refreshSymbol();
+ for(let i=1;i<=50;i++){showOHLC([i*300,12,13,10,11]);save.click();}
+ const selected=panel.querySelector('td'),range=document.createRange(),selection=getSelection();
+ range.selectNodeContents(selected);selection.removeAllRanges();selection.addRange(range);
+ const before=selection.toString(),old=[...panel.querySelectorAll('table')];
+ const changes=new MutationObserver(()=>{});
+ changes.observe(panel,{childList:true,subtree:true});
+ changes.observe(document.querySelector('#workbench-instrument-panel [role=status]'),{childList:true});
+ symbol=['ETH/USD'];request++;refreshSymbol();
+ for(let i=0;i<10;i++)bench.refresh();
+ const writes=changes.takeRecords().length;
+ changes.disconnect();
+ const after=selection.toString(),kept=old.filter(node=>node.isConnected).length;
+ const stable=panel.querySelector('caption').textContent.startsWith('BTC/USD · ');
+ selection.removeAllRanges();
+ // Invalidate at the cap, even when length cannot change. Reopen without losing rows.
+ showOHLC([15300,20,21,18,19]);save.click();bench.refresh();
+ bench.dismissInstrument();bench.showInstrument('tables');
+ const updated=panel.querySelector('td').textContent,total=count();
+ const latest=panel.querySelector('caption').textContent.startsWith('ETH/USD · ');
+ clear.click();bench.refresh();
+ symbol=market;source=provider;request++;refreshSymbol();
+ return {before,after,kept,writes,updated,total,stable,latest,cleared:!count()&&clear.disabled};
+};
 window.probe=()=>{
  const panel=document.querySelector('.workbench-candles'),[save,clear]=panel.querySelectorAll('button');
  const captions=()=>Array.from(panel.querySelectorAll('caption'),c=>c.textContent);
@@ -137,6 +166,8 @@ try{
   await page.goto('https://chart.test/?'+lang);await page.waitForFunction(()=>window.probe);
   if(phone)await page.getByRole('button',{name:tr?'Araçlar':'Tools',exact:true}).tap();
   await page.getByRole('button',{name:tr?'Tablolar':'Tables',exact:true})[phone?'tap':'click']();
+  const selection=await page.evaluate(()=>window.selectionProbe());
+  assert.deepEqual(selection,{before:'12',after:'12',kept:50,writes:0,updated:'20',total:50,stable:true,latest:true,cleared:true});
   const result=await page.evaluate(()=>window.probe());
   assert.deepEqual(errors,[]);
   assert(result.count>=161);assert.deepEqual(result.bad,[]);assert.deepEqual(result.stale,[]);

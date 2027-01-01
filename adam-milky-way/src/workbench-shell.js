@@ -46,6 +46,7 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   const capture=doc.createElement('button'),clear=doc.createElement('button');
   capture.type=clear.type='button';
   const rows=doc.createElement('div'),saved=[];
+  let savedRevision=0,paintedRevision=-1,paintedLocale=null;
   tableView.append(capture,clear,rows);
   function readCandle(){
     const source=doc.getElementById('chart-ohlc');
@@ -73,12 +74,9 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     const display=[symbol,period,kind,stamp,null,...fields];
     return {key:JSON.stringify(display),display};
   }
-  function paintTable(){
-    capture.textContent=phrase('Save displayed candle','Gösterilen mumu kaydet');
-    clear.textContent=phrase('Clear','Temizle');
-    clear.disabled=!saved.length;
+  function renderSavedRows(locale){
     rows.replaceChildren();
-    const counts=new Map(),locale=phrase('en','tr');
+    const counts=new Map();
     for(const {identity} of saved)counts.set(identity,(counts.get(identity)||0)+1);
     for(const row of saved){
       const revised=counts.get(row.identity)>1;
@@ -97,8 +95,21 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
       });
       rows.append(table);
     }
-    status.textContent=saved.length?phrase('Session only · latest 50','Bu oturumda · son 50'):
+  }
+  function paintTable(){
+    const saveLabel=phrase('Save displayed candle','Gösterilen mumu kaydet'),clearLabel=phrase('Clear','Temizle');
+    if(capture.textContent!==saveLabel)capture.textContent=saveLabel;
+    if(clear.textContent!==clearLabel)clear.textContent=clearLabel;
+    clear.disabled=!saved.length;
+    // Changing the active chart does not alter saved prices. Keep text selections intact.
+    const locale=phrase('en','tr');
+    if(paintedRevision!==savedRevision||paintedLocale!==locale){
+      renderSavedRows(locale);
+      paintedRevision=savedRevision;paintedLocale=locale;
+    }
+    const message=saved.length?phrase('Session only · latest 50','Bu oturumda · son 50'):
       phrase('No tables yet. Save the candle shown on the chart.','Henüz tablo yok. Grafikte gösterilen mumu kaydet.');
+    if(status.textContent!==message)status.textContent=message;
     status.hidden=false;
   }
   capture.addEventListener('click',()=>{
@@ -106,9 +117,9 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
     if(!item){status.textContent=phrase('Candle unavailable','Mum verisi alınamadı');return;}
     const i=saved.findIndex(row=>row.key===item.key);
     if(i>=0)saved.splice(i,1);
-    saved.unshift(item);saved.length=Math.min(50,saved.length);paintTable();
+    saved.unshift(item);saved.length=Math.min(50,saved.length);savedRevision++;paintTable();
   });
-  clear.addEventListener('click',()=>{saved.length=0;paintTable();});
+  clear.addEventListener('click',()=>{saved.length=0;savedRevision++;paintTable();});
   function filterWatch(){
     let count=0,total=0;
     const want=normalizeWatch(filter.value),visible=new Set();
