@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100060';
-export const releaseLabel = '5.1.325';
+export const releaseVersion = '100061';
+export const releaseLabel = '5.1.326';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.
@@ -97,6 +97,8 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     server:'Sunucu grafik dosyasını iletemedi (AÇ-01). Biraz sonra tekrar dene.',
     recovering:'Grafik dosyaları yeniden yükleniyor',
     startup:'Grafik açılırken uygulama hatası oluştu (AÇ-02).',
+    restart:'Giriş ekranına dönüp tekrar dene.',
+    restartOffline:'Bağlantı geri gelince giriş ekranına dönüp tekrar dene.',
     styles:'Grafik düzeni yüklenemedi (AÇ-05). Giriş ekranına dönüp tekrar dene.',
     offline:'Bağlantı kesildi. Bağlantı gelirse açılış yeniden kontrol edilecek (AÇ-04).',
     offlineFailed:'Bağlantı kesildi ve açılış dosyası alınamadı. Bağlantı geldikten sonra tekrar dene (AÇ-04).',
@@ -107,6 +109,8 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     server:'The server could not send a chart file (BOOT-01). Try again later.',
     recovering:'Retrying chart files',
     startup:'The application encountered an error while starting the chart (BOOT-02).',
+    restart:'Try again from sign-in.',
+    restartOffline:'Reconnect, then try again from sign-in.',
     styles:'The chart layout could not load (BOOT-05). Return to sign-in and try again.',
     offline:'Connection lost. Startup will be checked again when you are back online (BOOT-04).',
     offlineFailed:'Connection lost and a startup file did not load. Retry after reconnecting (BOOT-04).',
@@ -133,11 +137,16 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
       if(!loading())return;
       const offline=navigator.onLine===false;
       const recovering=failure==='files'&&waiting;
-      const phase=offline?((failure==='files'&&!recovering)||failure==='styles'?'offline-failed':'offline'):
+      // Reconnecting cannot replay a module that already ran and threw.
+      // Keep its diagnosis; only the next step depends on connectivity.
+      const phase=failure==='startup'?'startup':
+        offline?((failure==='files'&&!recovering)||failure==='styles'?'offline-failed':'offline'):
         recovering?'recovering':failure||elapsed;
       const messages={loading:${JSON.stringify(message)},slow:${JSON.stringify(slow)},stalled:${JSON.stringify(stalled)},
         recovering:copy.recovering+' · '+(attempts+1)+'/'+delays.length+'…',
-        files:fileCopy+detail,styles:copy.styles,startup:copy.startup,offline:copy.offline,'offline-failed':copy.offlineFailed};
+        files:fileCopy+detail,styles:copy.styles,
+        startup:copy.startup+' '+(offline?copy.restartOffline:copy.restart),
+        offline:copy.offline,'offline-failed':copy.offlineFailed};
       if(status.dataset.phase===phase&&status.textContent===messages[phase])return;
       if(phase==='loading')delete status.dataset.phase;else status.dataset.phase=phase;
       status.textContent=messages[phase];

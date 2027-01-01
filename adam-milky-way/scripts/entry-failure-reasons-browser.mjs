@@ -108,6 +108,39 @@ try{
   const context=await browser.newContext({viewport:{width,height:700},isMobile:width<500,hasTouch:width<500});
   const page=await context.newPage();
   page.setDefaultTimeout(5000);
+  // A runtime error cannot be repaired by retrying the module graph.
+  // Connectivity changes should not turn it into a network diagnosis.
+  for(const en of [false,true])for(const mode of ['runtime','dependency-runtime']){
+   const scripts=[];
+   const observe=req=>{if(req.resourceType()==='script')scripts.push(new URL(req.url()).pathname);};
+   page.on('request',observe);
+   await page.goto(url+'/?mode='+mode+(en?'&en':''),{waitUntil:'commit'});
+   const status=page.locator('#adam-entry-status');
+   await page.waitForSelector('#adam-entry-status[data-phase=startup]');
+   const initial=await status.innerText();
+   const retry=page.getByRole('button',{name:en?'Return to sign-in':'Giriş ekranına dön'});
+   const check=async()=>{
+    assert.equal(await status.getAttribute('data-phase'),'startup');
+    const text=await status.innerText();
+    assert(text.includes(en?'BOOT-02':'AÇ-02'));
+    assert.doesNotMatch(text,/test-private-value|dependency\.js|observatory\.js|BOOT-04|AÇ-04|yeniden kontrol|checked again/i);
+    assert(await retry.isVisible());
+    assert(await retry.evaluate(el=>el===document.activeElement));
+    assert.equal(await page.getByText('Grafik hazır').isVisible(),false);
+    return text;
+   };
+   await check();
+   await context.setOffline(true);
+   await page.waitForFunction(old=>!navigator.onLine&&document.querySelector('#adam-entry-status').innerText!==old,initial);
+   assert.match(await check(),en?/reconnect/i:/bağlantı geri gelince/i);
+   await context.setOffline(false);
+   await page.waitForFunction(old=>navigator.onLine&&document.querySelector('#adam-entry-status').innerText===old,initial);
+   assert.match(await check(),en?/try again from sign-in/i:/giriş ekranına dönüp tekrar dene/i);
+   page.off('request',observe);
+   assert.deepEqual(scripts,mode==='runtime'?['/src/observatory.js']:['/src/observatory.js','/src/dependency.js']);
+  }
+  console.log(width+'px: TR/EN startup failures stay distinct offline and online, without replay or disclosure.');
+
   // The current entry URL must be the one that failed. A different version,
   // stale sample or missing Resource Timing cannot turn a 503 into a 429.
   await page.addInitScript(()=>{
