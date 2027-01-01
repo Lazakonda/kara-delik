@@ -90,7 +90,7 @@ import {chartBrandTitle,chartMarketTabTitle,chartCandleBodyWidth,marketCandleSty
 import {fetchExtraChartBars,isExtraChartPeriod,chartPeriodBaseMinutes,mountChartPeriods} from './chart-periods.js?v=99978';
 import {freezeRegressionSelection} from './chart-object-geometry.js?v=99558';
 import {observeChartOnlyPeriod} from './adam-observe-period.js?v=99978';
-import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=99940';
+import {createMarketDrawingState,marketDrawingScope,mountMarketDrawingTools,paintManualMarketDrawings} from './manual-market-drawings.js?v=100050';
 import {adamLayerTransaction} from './adam-layer-transaction.js?v=99644';
 import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99644';
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99657';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100049";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100050";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';

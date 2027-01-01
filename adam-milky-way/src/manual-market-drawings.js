@@ -94,6 +94,27 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
   const horiz=(y)=>line([frame.left,y],[frame.right,y]);
   const vert=(x)=>line([x,frame.top],[x,frame.bottom]);
   const label=(text,x,y)=>{ctx.font='11px system-ui';ctx.fillText(text,x,y,Math.max(10,frame.right-x-3));};
+  // Measure only the visible ruler. Panning should move its label with it,
+  // not squeeze it against the price scale or leave a value behind.
+  const measurementLabel=(text,a,end,box=false)=>{
+    const left=Math.min(a[0],end[0]),right=Math.max(a[0],end[0]);
+    const top=Math.min(a[1],end[1]),bottom=Math.max(a[1],end[1]);
+    const space=frame.right-frame.left-6;
+    if(![left,right,top,bottom].every(Number.isFinite)||space<=0||frame.bottom-frame.top<15||
+      right<frame.left||left>frame.right||bottom<frame.top||top>frame.bottom)return;
+    const spansHeight=top<frame.top&&bottom>frame.bottom;
+    const spansWidth=left<frame.left&&right>frame.right;
+    if(box&&spansHeight&&spansWidth)return; // All four edges are outside.
+    const anchorX=box&&spansHeight&&left<frame.left?right:left;
+    const anchorY=box&&spansWidth&&top<frame.top?bottom:top;
+    ctx.save();ctx.font='11px system-ui';ctx.textAlign='left';ctx.textBaseline='alphabetic';
+    const width=ctx.measureText?.(text)?.width;
+    const fit=Math.min(space,Number.isFinite(width)&&width>0?Math.ceil(width):text.length*7);
+    const x=Math.max(frame.left+3,Math.min(anchorX+(box?0:4),frame.right-3-fit));
+    const y=Math.max(frame.top+12,Math.min(anchorY-4,frame.bottom-3));
+    ctx.fillText(text,x,y,frame.right-3-x);
+    ctx.restore();
+  };
   for(const item of state.items){
     ctx.setLineDash([]);
     if(item.kind==='horizontal'){ctx.setLineDash([5,4]);horiz(priceY(item.price));continue;}
@@ -199,7 +220,7 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
       ctx.stroke();
     }else if(item.kind==='rectangle'||item.kind==='datePrice'){
       ctx.strokeRect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(dx),Math.abs(dy));
-      if(item.kind==='datePrice')label(formatPriceRange(item)+' · '+formatTimeRange(item),Math.max(frame.left+3,Math.min(a[0],b[0])),Math.max(frame.top+12,Math.min(a[1],b[1])-4));
+      if(item.kind==='datePrice')measurementLabel(formatPriceRange(item)+' · '+formatTimeRange(item),a,b,true);
     }else if(item.kind==='fib'||item.kind==='fibextension'){
       ctx.setLineDash([5,3]);
       const ratios=c?[0,.618,1,1.272,1.618,2,2.618]:[0,.236,.382,.5,.618,.786,1];
@@ -209,7 +230,7 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
       }
     }else if(item.kind==='priceRange'||item.kind==='timeRange'){
       const price=item.kind==='priceRange',end=price?[a[0],b[1]]:[b[0],a[1]];
-      line(a,end);label(price?formatPriceRange(item):formatTimeRange(item),Math.max(frame.left+3,Math.min(a[0],end[0])+4),Math.max(frame.top+12,Math.min(a[1],end[1])-4));
+      line(a,end);measurementLabel(price?formatPriceRange(item):formatTimeRange(item),a,end);
     }else{line(a,b);}
   }
   ctx.setLineDash([]);
@@ -221,10 +242,19 @@ export function paintManualMarketDrawings(ctx,{frame,getBarIndex,first,priceY,po
 }
 function formatPriceRange({a,b}){
   const delta=b.price-a.price;
-  return String(+delta.toPrecision(6))+(a.price?' ('+(100*delta/a.price).toFixed(2)+'%)':'');
+  if(!Number.isFinite(delta))return '–';
+  const rounded=Number(delta.toPrecision(6));
+  const amount=Number.isFinite(rounded)?String(rounded):delta.toExponential(5);
+  if(!a.price)return amount;
+  const scaled=100*delta;
+  const percent=Number.isFinite(scaled)?scaled/a.price:delta/a.price*100;
+  if(!Number.isFinite(percent))return amount;
+  const rate=percent!==0&&Math.abs(percent)<.005?Number(percent.toPrecision(3)):percent.toFixed(2);
+  return amount+' ('+rate+'%)';
 }
 function formatTimeRange({a,b}){
   const minutes=Math.round(Math.abs(b.time-a.time)/60);
+  if(!Number.isFinite(minutes))return '–';
   return minutes>=60?Math.floor(minutes/60)+'h '+(minutes%60)+'m':minutes+'m';
 }
 export function marketDrawingScope({kind,status,source,symbol,interval,broker,replayBoundary}){
