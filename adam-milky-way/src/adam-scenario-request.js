@@ -14,12 +14,44 @@ const periods={scalp:'5',scalping:'5','day trade':'60',intraday:'60',swing:'240'
 const aliases={'ons altin':'xauusd','ons':'xauusd',gold:'xauusd','euro dolar':'eurusd','sterlin dolar':'gbpusd'};
 const filler=/^(?:hey|adam|peki|lutfen|rica|etsem|simdi|bana|benim|icin|bir|bi|de|da|te|ta|ye|ya|bu|su|an|anda|hemen|guncel|son|en|iyi|uygun|guclu|mantikli|olasi|olabilecek|ihtimalleri|ihtimallere|olasiliklari|olasiliklara|tum|butun|her|ama|ancak|mumda|tek|teker|dene|deneyip|bak|bakip|bakalim|incele|tara|tara(yip)?|karsilastir|karsilastirip|kontrol|et|ve|ile|sonra|ardindan|grafik|grafigi|grafiginde|grafigine|grafigimde|ekranda|ekrana|grafikte|grafige|grafikteki|olarak|animasyonlu|canli|gibi|bunu|onu|tekrar|yeniden|yi|i|chart|on|the|please|for|a|give|me|and)$/;
 const taskWords=/^(?:islem|islemi|islemin|isleme|islemini|islemlerden|oner|oneri|onerisi|onerisini|onerini|onerir|onerebilir|onerecegin|onerin|fikri|fikir|fikrini|sinyal|sinyali|kurulum|setup|senaryo|senaryosu|senaryolari|senaryoyu|senaryosunu|senaryolarini|plan|plani|planini|trade|idea|signal|long|short|mi|ne|var|mu|hangi|yon|yonu|yonunu|yonunde|yonde|tarafa|nereden|nerde|nerede|gireyim|girilir|giris|girisi|girisini|girelim|seviyeleri|seviyelerini|noktasi|noktasini|entry|tp|sl|stop|stopu|hedef|hedefi|al|sat|take|profit|loss|ver|verir|verebilir|verebilirsen|versene|versin|vermeni|istiyorum|goster|gostersene|gosterir|gosterebilir|yansit|yansitir|yansitsana|ciz|cizsene|cizer|cizebilir|cizsin|cizmeni|isaretle|isaretler|cikar|cikart|sun|sunar|sunabilir|bul|bulabilir|bulur|bulup|hazirla|soyle|sence|misin|musun|yaz|yap|olustur|show|plot|draw|levels|only|sadece|metin|yazili|cizmeden|cizme)$/;
+const periodPrefix='(\\d{1,4} *(?:dakikalik|dakika|dk|saatlik|saat|sa|gunluk|gun|m|h|d)|[mhd]\\d{1,4})';
+const symbolPrefix='([a-z][a-z0-9]{1,11}(?:/[a-z0-9]{2,8})?)';
+const analysisTypo=/\b(?:(?:analiaz|analz|analzi|anlaiz|anliz|anailz|analiiz|analizz)[ \t]+et|analizet|analiz[ \t]+eet)\b/;
+const readScope=new RegExp('^(?:'+periodPrefix+'|'+symbolPrefix+'(?: '+periodPrefix+')?)$');
+// Only repair a complete request for a chart read. Never put a corrected
+// verb into the general conversation, drawing or trade command dictionaries.
+function readMistypedAnalysis(input,resolve,context){
+  const line=input.trim().replace(/[.!]+$/,'').trim().replace(/[ \t]+/g,' ')
+    .replace(/^(?:adam,? |lutfen |bana |simdi )+/,'').replace(/ lutfen$/,'');
+  const repaired=line.replace(analysisTypo,'analiz et');
+  if(analysisTypo.test(repaired))return null;
+  const read=repaired.match(/(?:^| )(?:(?:islem onerme,? )?sadece analiz et|cizmeden analiz et|(?:(?:(?:bu |su |mevcut )?grafigi )?(?:bi |bir )?analiz et)(?:,? (?:(?:ve|ama) )?(?:cizme|sadece yaz|islem onerme))?)$/);
+  if(!read)return null;
+  const scope=repaired.slice(0,read.index);
+  const parts=scope?scope.match(readScope):[];
+  if(!parts)return null;
+  const [,period,name,namedPeriod]=parts;
+  if(name){
+    if(filler.test(name)||taskWords.test(name)||/^(?:fx|fxmatik|[mhd]\d+)$/.test(name))return null;
+    if(!name.includes('/')&&!resolve(aliases[name]??(name==='xau'?'xauusd':name)))return null;
+  }
+  const result=parseScenario(repaired,repaired,resolve,context);
+  if(result?.kind==='period'||result?.kind==='clarify')return result;
+  if(result?.kind!=='scan'||result.focus!=='read'||result.plot!==false)return null;
+  // Never fall back to the open tab if an explicit scope was lost.
+  if((name&&!result.symbol)||((period||namedPeriod)&&!result.interval))return null;
+  return result;
+}
 export function readScenarioRequest(raw,resolve,context=false){
   if(typeof raw!=='string'||raw.length>250||!raw.trim()||/[^\p{L}\p{M}\d \t.!?,/'’]/u.test(raw))return null;
   // Keep intra-word apostrophes (e.g. don't) but do not turn single quotes
   // around a command into separators that make it executable.
   if(/(?<![\p{L}\p{N}\p{M}])['’]|['’](?![\p{L}\p{N}\p{M}])/u.test(raw))return null;
-  let t=fold(raw).replace(/['’]/g,' ').replace(/[.!?,]/g,' ').replace(/\s*\/\s*/g,'/').trim().replace(/\s+/g,' ')
+  const input=fold(raw);
+  return analysisTypo.test(input)?readMistypedAnalysis(input,resolve,context):parseScenario(raw,input,resolve,context);
+}
+function parseScenario(raw,input,resolve,context){
+  let t=input.replace(/['’]/g,' ').replace(/[.!?,]/g,' ').replace(/\s*\/\s*/g,'/').trim().replace(/\s+/g,' ')
     .replace(/\b(xau|xag|eur|gbp|btc|eth) (usd|eur|gbp|jpy)\b/g,'$1$2')
     .replace(/\b(tp|sl|entry)\/(sl|tp|entry)\b/g,'$1 $2').replace(/\b(tp|sl)\/(sl|tp)\b/g,'$1 $2')
     .split(' ').map(w=>Object.hasOwn(fixes,w)?fixes[w]:w).join(' ')
@@ -83,8 +115,6 @@ export function readScenarioRequest(raw,resolve,context=false){
     return {kind:'scan',symbol:null,interval:null,plot:false,focus:'read'};
   // Lift exact scoped phrases into the existing chart-reading grammar.
   // Keep the regular symbol resolver, period checks and chart readiness path.
-  const periodPrefix='(\\d{1,4} *(?:dakikalik|dakika|dk|saatlik|saat|sa|gunluk|gun|m|h|d)|[mhd]\\d{1,4})';
-  const symbolPrefix='([a-z][a-z0-9]{1,11}(?:/[a-z0-9]{2,8})?)';
   let scopeParts=null;
   const both=brief.match(new RegExp('^'+symbolPrefix+' '+periodPrefix+' (.+)$'));
   if(both)scopeParts={prefix:both[1]+' '+both[2],command:both[3]};

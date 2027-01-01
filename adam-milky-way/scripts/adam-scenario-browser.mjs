@@ -603,31 +603,34 @@ try{
   assert.equal(await canvas.getAttribute('data-markup-count'),'0','original fixture must retain its clear receipt');
   console.log('Guided EQH/EQL grey zone and price-only copy verified at',width);
 
-  for(const prompt of ['Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme','Grafiğe bir bak','Grafiğin analizini yap ama çizme']){
+  for(const prompt of ['Sadece analzi et','Grafiği analizet ama çizme','Çizmeden bi analiz etsene','Grafiği bi yorumla ama çizme','Grafiğe bir bak','Grafiğin analizini yap ama çizme']){
     const draws=await canvas.getAttribute('data-draws');
     await send(prompt);await wait(/BTC\/USD · 5 dk · Kapanmış mumlar/);
     assert.equal(await canvas.getAttribute('data-markup-count'),'0',prompt);
     assert.equal(await canvas.getAttribute('data-draws'),draws,prompt);
   }
-  for(const prompt of ['Bi analiz et de grafiğe çiz','Grafigi incele ve ciz','Grafiğin analizini yap','Mevcut grafiği analiz et']){
+  for(const prompt of ['Analiaz et','ADAM, anlaiz et','Bi analiz et de grafiğe çiz','Grafigi incele ve ciz','Grafiğin analizini yap','Mevcut grafiği analiz et']){
     await send(prompt);await wait(/Grafikteki işaretler/i);
     assert.match(await answer.innerText(),/BTC\/USD · 5 dk/);
     assert(Number(await canvas.getAttribute('data-markup-count'))>0,prompt);
     await send('Analiz işaretlerini kaldır');await wait(/Analiz işaretlerini kaldırdım/);
   }
   const colloquialDraws=await canvas.getAttribute('data-draws');
-  for(const prompt of ['Bi analiz et de grafiğe çizme','Analiz etme ama çiz',
+  for(const prompt of ['Sakın analz et','Analiaz etme','Analizet ve emir aç','“Analizz et”','Bi analiz et de grafiğe çizme','Analiz etme ama çiz',
     'Çizmeden bi analiz etsene ve emir aç','Bi analiz et de grafiğe çiz ve emir aç','Grafiğin analizini yap ve alarm kur','Grafiğe bir bak ve FX çiz']){
     await send(prompt);assert.equal(await answer.innerText(),'No match',prompt);
   }
   assert.equal(await canvas.getAttribute('data-draws'),colloquialDraws);
   assert.equal(await canvas.getAttribute('data-markup-count'),'0');
-  console.log('Four colloquial Turkish analysis requests preserve text, drawing and negation boundaries at',width);
+  console.log('Colloquial and misspelled Turkish analysis requests preserve text, drawing and negation boundaries at',width);
   const scopedUrl='http://127.0.0.1:'+server.address().port+'/?scoped-colloquial';
   const scopeChart=async symbol=>page.locator('#other').evaluate((el,name)=>{
     el.dataset.symbol=name;el.dataset.provider=name==='XAU/USD'?'biquote':'Kraken';el.click();
   },symbol);
   for(const [prompt,kind] of [
+    ['BTC/USD 15 dk analiaz et','tour'],
+    ['BTC/USD 15 dk analizet sadece yaz','text'],
+    ['BTC/USD 15 dk analz et ve alarm kur','reject'],
     ['BTC/USD 15 dk Çizmeden bi analiz etsene','text'],
     ['BTC/USD 15 dk Bi analiz et de grafiğe çiz','tour'],
     ['BTC/USD 15 dk Bi analiz et de grafiğe çiz ve emir aç','reject'],
