@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {resolveChartQuestion} from '../src/market-search.js';
 import {readAdamExplicitChartPeriod} from '../src/adam-explicit-chart-period.js';
 import {readMarketTask,historyIntent,historicEvidence,historicReport} from '../src/adam-market-requests.js';
@@ -51,4 +52,28 @@ for(const [id,label,group,term] of [['ob','Emir bloğu','structure','order block
   assert.equal(matchesCatalog(id,label,'other',term),false);
 }
 assert.equal(matchesCatalog('fib','Fibonacci','trend','fib'),false);
+// Run both display languages against the terminal's complete catalog.
+const terminal=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
+const from=terminal.indexOf('const layerNames ='),to=terminal.indexOf('const lessonKeys =',from);
+assert.ok(from>=0&&to>from);
+const catalog=Object.entries(new Function(terminal.slice(from,to)+';return layerNames;')());
+assert.equal(catalog.length,19);
+for(const lang of [0,1]){
+  const find=(q,category='all')=>catalog.filter(([id,names])=>matchesCatalog(id,names[lang],category,q)).map(([id])=>id);
+  for(const q of ['EMA','ema 20','ema50','BB','Bollinger','!!!','?','🔥','2','SMA 2','SMA200','SMA 20 / EMA']){
+    assert.deepEqual(find(q),[],q);
+  }
+  for(const [q,hits] of [
+    ['SMA',['sma20','sma50']],['sma 20',['sma20']],['SMA50',['sma50']],['20',['sma20']],
+    ['SL',['levels']],['SL/TP',['levels']],['BOS',['breaks']],['CHoCH',['breaks']],
+    ['FVG',['fvg','gapLife']],['FVG durumu',['gapLife']],['OB',['ob']],['MSS',['mss']],
+    ['SMT',['smt']],['ny',['sessions','prior']],['EQH / EQL',['liquidity']],
+    ['ote',['ote']],['fibo',['fib']],['temas',['density']],['çatı',['channelWatch']],
+    ['orderblock',['ob']],['adil değer boşluğu',['fvg']],['fair value gap',['fvg','gapLife']]
+  ])assert.deepEqual(find(q),hits,q);
+  assert.equal(find('   ').length,19);
+  assert.deepEqual(find('SMA','structure'),[]);
+  assert.deepEqual(find('BOS','structure'),['breaks']);
+  assert.deepEqual(find('','trend'),['channelWatch','sma20','sma50']);
+}
 console.log('Named scenario scope, historical UTC levels, incomplete data, Turkish and English indicator filters passed.');

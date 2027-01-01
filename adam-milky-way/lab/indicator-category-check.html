@@ -4,7 +4,7 @@
 <div id="chart"><header id="header"></header><div id="layers"><button data-layer="sma20">SMA 20</button><button data-layer="structure">Structure</button><button data-layer="fib">Fibonacci</button><button data-layer="extra">Extra</button><button data-layer="sma50" hidden>Hidden SMA</button></div><div id="presets"></div></div>
 <pre id="result">Running...</pre>
 <script type="module">
-import {mountChartIndicatorToolbar} from '../src/chart-indicator-toolbar.js?v=99631';
+import {mountChartIndicatorToolbar} from '../src/chart-indicator-toolbar.js?v=100049';
 const chart=document.querySelector('#chart'), header=document.querySelector('#header'), layerButtons=document.querySelector('#layers'), presets=document.querySelector('#presets'), result=document.querySelector('#result');
 const buttons=Object.fromEntries([...layerButtons.querySelectorAll('button')].map(b=>[b.dataset.layer,b]));
 const check=(condition,message)=>{if(!condition)throw new Error(message)};

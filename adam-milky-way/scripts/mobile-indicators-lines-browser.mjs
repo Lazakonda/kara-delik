@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const app=await readFile('src/observatory.js','utf8');
+const from=app.indexOf('const layerNames ='),to=app.indexOf('const lessonKeys =',from);
+assert.ok(from>=0&&to>from);
 const html=`<!doctype html><html lang=tr class="mission-shell mw-focus"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
 <style>canvas{display:block;width:100%;height:490px;touch-action:none}</style>
@@ -16,10 +19,30 @@ const html=`<!doctype html><html lang=tr class="mission-shell mw-focus"><meta ch
 import {mountChartIndicatorToolbar} from '/src/chart-indicator-toolbar.js';
 import {mountChartOrbit} from '/src/chart-orbit-menu.js';
 import {mountMarketDrawingTools,createMarketDrawingState,paintManualMarketDrawings} from '/src/manual-market-drawings.js';
-const by=id=>document.getElementById(id),phrase=(en,tr)=>tr,chart=by('chart-panel'),canvas=by('graph'),ctx=canvas.getContext('2d');
+const by=id=>document.getElementById(id),chart=by('chart-panel'),canvas=by('graph'),ctx=canvas.getContext('2d');
+const locale=new URLSearchParams(location.search).get('catalog');
+const phrase=(en,tr)=>locale==='en'?en:tr;
 const layers=by('layers'),presets=by('chart-presets');
+let indicatorChanges;
+if(locale){
+ document.documentElement.lang=locale;
+ ${app.slice(from,to)}
+ layers.replaceChildren();
+ const controls=new Map();
+ for(const [id,names] of Object.entries(layerNames)){
+  const button=document.createElement('button');button.dataset.layer=id;
+  button.textContent=phrase(...names);button.setAttribute('aria-pressed','false');
+  layers.append(button);controls.set(id,button);
+ }
+ window.edits=[];
+ indicatorChanges={state:()=>({custom:true,all:true}),edit(action){
+  window.edits.push(action);
+  for(const id of action.ids??[])controls.get(id).setAttribute('aria-pressed',String(action.enabled));
+  return {changed:true,text:''};
+ }};
+}
 layers.addEventListener('click',e=>{if(e.target.tagName==='BUTTON')e.target.setAttribute('aria-pressed','true');});
-mountChartIndicatorToolbar({chart,header:chart.querySelector('header'),layerButtons:layers,presets,phrase});
+mountChartIndicatorToolbar({chart,header:chart.querySelector('header'),layerButtons:layers,presets,phrase,indicatorChanges});
 const times=Array.from({length:40},(_,i)=>300*(i+1)),frame={left:4,right:canvas.clientWidth-35,top:10,bottom:465,min:50,max:100,times};
 const drawings=createMarketDrawingState();drawings.setScope('BTC/USD|5|Kraken');
 canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;
@@ -82,6 +105,46 @@ try{
   const pos=await canvas.boundingBox();await tap(pos.x+16,pos.y+100);await orbit.locator('[data-orbit-objects]').click();
   await orbit.getByRole('button',{name:'Tümü',exact:true}).click();assert.equal(await orbit.locator('[data-chart-object]:visible').count(),30);
   assert.deepEqual(errors,[]);await page.close();
+ }
+ for(const width of [320,390,1440])for(const lang of ['tr','en']){
+  const page=await browser.newPage({viewport:{width,height:780},isMobile:width<500,hasTouch:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(6500);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?catalog='+lang);
+  const click=el=>width<500?el.tap():el.click();
+  await click(page.locator('.workbench-indicator-launch'));
+  const dlg=page.getByRole('dialog'),search=dlg.getByRole('searchbox');
+  const enable=dlg.locator('[data-indicator-edit=all]'),hide=dlg.locator('[data-indicator-edit=none]');
+  const visible=()=>dlg.locator('#layers > button:not([hidden])').evaluateAll(rs=>rs.map(r=>r.dataset.layer));
+  assert.equal((await visible()).length,19);
+  for(const q of ['EMA','EMA 20','BB','Bollinger','!!!','SL']){
+   await search.fill(q);
+   assert.deepEqual(await visible(),q==='SL'?['levels']:[],q);
+   assert.ok(await enable.isDisabled()&&await hide.isDisabled(),q);
+   if(q!=='!!!'&&q!=='SL'){
+    const info=dlg.locator(':scope > p[role=status]');
+    assert.ok(await info.isVisible());
+    assert.match(await info.innerText(),lang==='tr'?/Özel gösterge/:/Custom indicator/);
+    assert.equal(await dlg.locator('.mw-average-builder').getAttribute('open'),null);
+   }
+  }
+  assert.deepEqual(await page.evaluate(()=>window.edits),[]);
+  const edits=[];
+  for(const [q,ids] of [['SMA',['sma20','sma50']],['BOS',['breaks']],['FVG',['fvg','gapLife']]]){
+   await search.fill(q);
+   assert.deepEqual(await visible(),ids);
+   await click(enable);edits.push({kind:'group',ids,enabled:true});
+   assert.ok(await enable.isDisabled()&&await hide.isEnabled());
+   await click(hide);edits.push({kind:'group',ids,enabled:false});
+   assert.deepEqual(await page.evaluate(()=>window.edits),edits);
+  }
+  await search.fill('SMA');
+  await dlg.locator('.workbench-indicator-category').selectOption('structure');
+  assert.deepEqual(await visible(),[]);assert.ok(await enable.isDisabled());
+  await click(dlg.locator('.mw-indicator-filters button'));
+  assert.equal((await visible()).length,19);
+  assert.deepEqual(await page.evaluate(()=>window.edits),edits);
+  assert.deepEqual(errors,[]);await page.close();
+  console.log(width,lang,'19 indicators: exact batches, custom guidance, protected levels and reset.');
  }
  console.log('Actual indicators and drawing menu: full real text, neutral colors, compact first section, and horizontal/vertical/trend drawn in Chromium at 320/390/428/1440.');
 }finally{await browser.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

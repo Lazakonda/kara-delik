@@ -14,11 +14,18 @@ const synonyms={fib:'fibo retracement',ob:'orderblock emir blogu',fvg:'fair valu
   ote:'optimal trade entry',levels:'entry stop loss take profit hedef giris'};
 const normalizeSearch=value=>String(value).toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD')
   .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim();
+// "Enable results" uses this same list. A short code must stand alone:
+// e.g. EMA is not part of Temaslar and BOS is not part of Boşluğu.
+const catalogCode=/^(?:bb|sma|ema|bos|choch|sl|tp|ny|eqh|eql|smt|mss|fvg|ote|ob|fib|(?:sma|ema|bb)?\d+)$/;
 export function matchesCatalog(id,label,category,query){
   const group=categories.find(([,,,keys])=>keys.includes(id))?.[0]??'other';
   if(category!=='all'&&group!==category)return false;
-  const words=normalizeSearch([id,label,...(indicatorCards[id]?.slice?.(0,2)??[]),synonyms[id]??''].join(' '));
-  return normalizeSearch(query).split(' ').every(token=>words.includes(token)||words.replaceAll(' ','').includes(token));
+  const search=normalizeSearch(query);
+  if(!search)return !String(query).trim(); // punctuation alone is not an empty filter
+  const fields=[id,label,...(indicatorCards[id]?.slice?.(0,2)??[]),synonyms[id]??''].map(normalizeSearch);
+  const words=fields.join(' ').split(' ');
+  return search.split(' ').every(token=>catalogCode.test(token)?words.includes(token):
+    fields.some(field=>field.includes(token)||field.replaceAll(' ','').includes(token)));
 }
 const indicatorCards=Object.freeze({
  fib:['Fibonacci','Fibonacci','fib'],fvg:['FVG','FVG','zone'],ob:['Order block','Emir bloğu','zone'],
@@ -171,7 +178,7 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
     search.value='';category.value='all';note.textContent='';filter();search.focus();
   });
   filters.append(search,category,count,reset);
-  bar.append(title,close);dlg.append(bar,tabs,filters,body,status,favorites.element);
+  bar.append(title,close);dlg.append(bar,tabs,filters,status,body,favorites.element);
   if(primaryLaunch)strip.append(launch);if(compare)strip.append(compare);
   const replayLaunch=replay?make('button'):null;
   if(replayLaunch){
@@ -213,7 +220,11 @@ export function mountChartIndicatorToolbar({chart,header,layerButtons,presets,ty
       if(!button.hidden)shown++;
     }
     if(indicatorChanges)syncChanges();else updateCount();
-    status.textContent=shown?'':phrase('No matching indicators','Eşleşen indikatör yok');
+    const custom=indicatorChanges&&/^(?:ema|sma|bb|bollinger(?: bands| bantlari)?)(?: ?\d{1,3}(?: \d{1,3})?)?$/.test(normalizeSearch(q));
+    status.textContent=shown?'':custom?
+      phrase('Open Custom indicator to choose a type and period.',
+        'Tür ve dönem seçmek için Özel gösterge bölümünü aç.'):
+      phrase('No matching indicators','Eşleşen indikatör yok');
     status.hidden=Boolean(shown);
   }
   function refresh(){
