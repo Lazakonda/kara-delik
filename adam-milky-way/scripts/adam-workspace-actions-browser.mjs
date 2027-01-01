@@ -22,7 +22,7 @@ const fixture=`<!doctype html><meta charset=utf-8><meta name=viewport content="w
 <output id=pair-cursor></output><output id=pair-performance></output>
 </div><output id=pair-status></output></details></section>
 <script type=module>
-import {candlePriceLabels} from '/src/candle-data-view.js?v=99990';
+import {candlePriceLabels,candleChangeText} from '/src/candle-data-view.js?v=100003';
 import {readWorkspaceAction,tools as adamTools} from '/src/adam-local.js';
 import {mountChartPeriods,isExtraChartPeriod,chartPeriodBaseMinutes} from '/src/chart-periods.js';
 import {isLiveInterval} from '/src/broker-data.js';
@@ -376,6 +376,7 @@ window.fixture={
  chartShows,request,refreshBusy,hiddenFixture,view,state,source,chartOffset,replayEnd,symbol,paired,saved:localStorage.getItem('adam-follow-candles')};},
  pairRender(open){paired=open;const el=byId('pair-compare');byId('pair-workspace').hidden=!open;el.hidden=!open;el.open=open;if(open)renderPairView({refreshPeer:false});},
  pairMode(on){const el=byId('pair-compare');if(on)el.dataset.inlinePair='true';else delete el.dataset.inlinePair;},
+ pairTiny(){comparisonBars.at(-1)[4]=8.99999;},
  pairData(phase,limit=bars.length){comparisonState=phase;comparisonBars=phase==='ready'?bars.slice(0,limit).map(row=>row.slice()):[];},
  pairSource(next){comparisonSource=next;},pairGap(){comparisonBars=bars.filter((_,i)=>i!==10).map(row=>row.slice());},pairOnline(on){online=on;},pairRendererError(on){pairError=on;},pairChoose(choice){pairChoice=choice;},
  pairEvidence(){return {paired,pairReads,pairPaints,panels:byId('pair-content').hidden,chartShows,proof:adamRenderedPair,block:adamPairBlock};},shiftTab,shiftNextShow(){shiftOnShow=true;},expireReset(){runAdamWorkspace.pendingAppearanceReset.at-=91000;},pinState:()=>({chartShows,pinClicks,watchlist,saved:localStorage.getItem(watchKey)}),
@@ -725,6 +726,8 @@ try{
   await expectPair(/grafik de şu anda görünüyor.*Önceki denemede/,pairWhy);
   await expectPair(/Karşılaştırmaya yüklenen eşleşen mum: 42.*\nMum açılışları \(UTC\): \d{4}-\d{2}-\d{2} \d{2}:\d{2} → /,pairCount);
   assert.doesNotMatch(await answer(),/boşluk|canlı/);
+  await page.evaluate(()=>{window.fixture.pairTiny();window.fixture.pairRender(true);});
+  assert.equal(await page.locator('#pair-performance').textContent(),'XAU/USD %0 · EUR/USD −<%0,01 · aynı zaman aralığı');
   await page.evaluate(()=>{window.fixture.pairGap();window.fixture.pairRender(true);});
   await expectPair(/eşleşen mum: 41.*\n.*UTC.*\nEşleşen mumlar arasındaki boşluk: 1/,pairCount);
 

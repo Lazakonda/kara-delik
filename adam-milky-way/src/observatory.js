@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100059";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100060";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -7979,13 +7979,10 @@ function renderPairView({refreshPeer=true,catchUpTo=null}={}) {
   adamRenderedPair=null;
   pairDataKey = key;
   byId('pair-cursor').textContent = '';
-  const change = new Intl.NumberFormat(language ? 'tr-TR' : 'en', {
-    style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
-  });
+  // Compare the first and last shared closes, not the unmatched tail.
   const moves = data.map((candles, index) => {
-    const start = candles[0].close;
-    const end = candles.at(-1).close;
-    const label = start > 0 ? change.format((end - start) / start) : '—';
+    const start = candles[0].close, end = candles.at(-1).close;
+    const label = start > 0 && end > 0 ? candleChangeText(start,end,language?'tr-TR':'en') : '—';
     return [name, peer][index] + ' ' + label;
   });
   byId('pair-performance').textContent = [...moves, phrase('same window', 'aynı zaman aralığı')].join(' · ');
@@ -9333,8 +9330,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     const [left,right]=alignedCandles(chartHistoryPrefix(revealed(),chartOffset),other.series);
     const result=adamComparableReturns(left,right);
     if(!result){present(phrase('At least 12 matching closed candles are needed.','En az 12 eşleşen kapanmış mum gerekli.'),'blocked');return;}
-    const pct=value=>new Intl.NumberFormat(language?'tr-TR':'en',{style:'percent',signDisplay:'exceptZero',maximumFractionDigits:2}).format(value/100);
-    present(q.active+' '+pct(result.left)+' · '+q.peer+' '+pct(result.right)+'\n'+
+    const pct=series=>candleChangeText(series[0].close,series.at(-1).close,language?'tr-TR':'en');
+    present(q.active+' '+pct(left)+' · '+q.peer+' '+pct(right)+'\n'+
       result.count+phrase(' matching closed candles',' eşleşen kapanmış mum')+' · '+loadedInterval+phrase(' min',' dk'),
       'ready',null,[source+' / '+other.source,timeLabel(result.from)+' → '+timeLabel(result.to)].join(' · '));return;
   }

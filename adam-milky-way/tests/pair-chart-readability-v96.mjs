@@ -123,3 +123,38 @@ const app=readFileSync(new URL('../src/observatory.js',import.meta.url),'utf8');
 const move=app.slice(app.indexOf('function moveChart('),app.indexOf("chart.addEventListener('pointerdown'"));
 assert.match(move,/renderPairView\(\)/);
 console.log('Pair comparison respects panning after replay and refreshes immediately on viewport movement.');
+
+// Compare the real panel and chat formatting against the same aligned closes.
+// The extra unmatched tail must not change either window's return.
+const {runInNewContext}=await import('node:vm');
+const {candleChangeText}=await import('../src/candle-data-view.js');
+const {adamComparableReturns}=await import('../src/adam-market-compare.js');
+function section(start,end){
+ const i=app.indexOf(start),j=app.indexOf(end,i);
+ assert(i>=0&&j>i,start);return app.slice(i,j);
+}
+const panelPart=section('  pairDataKey = key;', '  pairCharts.setData(data,');
+const chatPart=section('    const [left,right]=alignedCandles(chartHistoryPrefix(', '  if(chartQuestion.scanInChat){');
+const makeBars=d=>Array.from({length:12},(_,i)=>[300*(i+1),10000,10100,9900,i===11?10000+d:10000]);
+for(const language of [0,1]){
+ const phrase=(en,tr)=>language?tr:en;
+ const format=(d)=>d===0?phrase('0%','%0'):(Math.abs(d)<1?(d>0?'+':'−')+'<'+phrase('0.01%','%0,01'):
+   (d>0?'+':'-')+(Math.abs(d)===1?phrase('0.01%','%0,01'):phrase('1%','%1')));
+ for(const d of [.001,.01,.4,1,100,0]){
+  const primary=makeBars(d),other={series:makeBars(-d),source:'Kraken'};
+  primary.push([3900,10000,10400,9900,10400]);
+  const data=alignedCandles(primary,other.series),out={};
+  const env={language,phrase,candleChangeText,alignedCandles,chartHistoryPrefix,adamComparableReturns,
+   name:'A',peer:'B',data,key:'a',pairDataKey:'',byId:id=>out[id]??={},
+   q:{active:'A',peer:'B'},revealed:()=>primary,chartOffset:0,other,source:'Kraken',
+   loadedInterval:5,timeLabel:String,present:(text,state)=>{out.chat=text;out.state=state;}};
+  runInNewContext(panelPart,env);
+  const render=()=>runInNewContext('(function(){'+chatPart+' )()',env);
+  render();
+  const expected='A '+format(d)+' · B '+format(-d);
+  assert.equal(out['pair-performance'].textContent,expected+' · '+phrase('same window','aynı zaman aralığı'));
+  assert.equal(out.chat.split('\n')[0],expected);assert.equal(out.state,'ready');
+  other.series.pop();render();assert.equal(out.state,'blocked');
+ }
+}
+console.log('Pair and chat: TR/EN tiny opposite moves, zero, threshold, normal, unmatched tail and short sample.');
