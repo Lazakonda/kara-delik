@@ -60,6 +60,36 @@ export async function checkEntryLabels(browser){
     await reveal.click();
     assert.deepEqual(await input.evaluate(n=>[n.type,n.selectionStart,n.selectionEnd,document.activeElement===n]),['text',2,6,true]);
     await input.press('Escape');assert.equal(await input.getAttribute('type'),'password');
+    const assertMasked=async()=>{
+     assert.equal(await input.getAttribute('type'),'password');
+     assert.equal(await input.inputValue(),'fixture-only');
+     assert.equal(await reveal.getAttribute('aria-label'),tr?'Parolayı göster':'Show password');
+    };
+    const activate=locator=>width<500?locator.tap():locator.click();
+    await activate(reveal);
+    await page.keyboard.press('Tab');
+    assert.equal(await input.getAttribute('type'),'text','the reveal control belongs to the form');
+    await page.keyboard.press('Tab');
+    assert.equal(await input.getAttribute('type'),'text','the submit control belongs to the form');
+    await page.keyboard.press('Tab');
+    await assertMasked();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'access-preview');
+    await input.focus();
+    await input.evaluate(n=>n.setSelectionRange(2,6));
+    await activate(reveal);
+    assert.equal(await input.getAttribute('type'),'text');
+    await page.evaluate(()=>window.dispatchEvent(new FocusEvent('blur')));
+    await assertMasked();
+    assert.deepEqual(await input.evaluate(n=>[n.selectionStart,n.selectionEnd]),[2,6]);
+    await activate(reveal);
+    assert.equal(await input.getAttribute('type'),'text');
+    await activate(reveal);
+    await assertMasked();
+    await activate(reveal);
+    assert.equal(await input.getAttribute('type'),'text');
+    await activate(page.locator('#access-title'));
+    await assertMasked();
+    assert.deepEqual(attempts,[['GET',null]],'focus changes must not retry or submit');
     await input.press('Enter');
     await page.locator('#access-status[data-state=unavailable]').waitFor();
     assert.deepEqual(attempts,[['GET',null],['GET',null]]);
@@ -72,5 +102,5 @@ export async function checkEntryLabels(browser){
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
  }
- console.log('Entry labels: 320/390/1440 TR/EN, stable typing, localized unsupported state, preview, focus, mask and retry passed.');
+ console.log('Entry labels: 320/390/1440 TR/EN, stable typing, localized unsupported state, preview, form exit, window blur, mask and retry passed.');
 }

@@ -1,5 +1,5 @@
 import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100035';
+import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100036';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -95,6 +95,14 @@ reveal.addEventListener('click', () => {
 form.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&passwordInput.type==='text'){event.preventDefault();maskPassword();}
 });
+// Use the destination rather than a null focusout.relatedTarget: some
+// touch browsers blur the input before a tap on Hide reaches its button.
+function maskOutsideForm(event){
+  if(passwordInput.type==='text'&&!form.contains(event.target))maskPassword();
+}
+document.addEventListener?.('focusin',maskOutsideForm,true);
+document.addEventListener?.('pointerdown',maskOutsideForm,true);
+globalThis.addEventListener?.('blur',maskPassword);
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden)maskPassword();});
 globalThis.addEventListener?.('pagehide',maskPassword);
 passwordInput.addEventListener('input', () => {
