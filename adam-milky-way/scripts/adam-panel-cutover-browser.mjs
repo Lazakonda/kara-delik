@@ -15,7 +15,7 @@ import {mountChartReadingDock} from '/src/chart-reading-dock.js';
 import {readScanSymbolCoverage,formatScanSymbolCoverage} from '/src/adam-scan-symbol-coverage.js';
 import {asksAdamScanCoverage,formatAdamScanCoverage} from '/src/adam-scan-coverage.js';
 import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from '/src/adam-scan-chat.js';
-const byId=id=>document.getElementById(id),phrase=(en,tr)=>tr,form=byId('question-form'),answer=byId('question-answer');
+const byId=id=>document.getElementById(id),phrase=(en,tr)=>location.search==='?en'?en:tr,form=byId('question-form'),answer=byId('question-answer');
 const missionShell={workspace:byId('mission-workspace')};
 const existing=byId('existing-setting');
 const chartReadingDock=mountChartReadingDock({chart:byId('chart-panel'),launcherAnchor:byId('anchor'),form,answer,phrase,getContext:()=>'BTC/USD · 5 dk'});
@@ -49,6 +49,43 @@ try{
  for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:750},hasTouch:width<500,isMobile:width<500});page.setDefaultTimeout(6000);
   const issues=[];page.on('pageerror',error=>issues.push(error.message));
+  // Use the real dock. Catch submissions before the scan-only fixture handler.
+  for(const locale of ['tr','en']){
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?'+locale);
+   await page.locator('body[data-ready=yes]').waitFor();
+   const draft=page.locator('#question-input'),box=page.locator('#adam-slash-commands');
+   const option=box.getByRole('option'),send=page.locator('#question-form button:not([type=button])');
+   await page.evaluate(()=>{
+    window.submissions=[];
+    document.querySelector('#question-form').addEventListener('submit',e=>{
+     e.preventDefault();e.stopImmediatePropagation();
+     window.submissions.push(document.querySelector('#question-input').value);
+    },true);
+   });
+   const sent=[];
+   for(const [key,tr,en] of [['gri','gri','Grey zones'],['vp','VP çiz','Show the volume profile'],
+     ['fx','FX çiz','Draw FX'],['ıct','ICT çiz','Draw ICT'],['analiz','Analiz et','Analyze'],
+     ['snipe','gri','Grey zones'],['gray','gri','Grey zones'],['analyze','Analiz et','Analyze']]){
+    const expected=locale==='tr'?tr:en;
+    await draft.fill('/'+key);
+    assert.equal(await option.count(),1,key);
+    assert((await option.innerText()).endsWith(' · '+expected));
+    assert(await send.isDisabled());
+    if(sent.length%2)await option[width<500?'tap':'click']();else await draft.press('Enter');
+    assert(await box.isHidden());assert.equal(await draft.inputValue(),expected);
+    assert(await send.isEnabled());
+    assert.deepEqual(await page.evaluate(()=>window.submissions),sent);
+    await draft.press('Enter');sent.push(expected);
+    assert.deepEqual(await page.evaluate(()=>window.submissions),sent);
+   }
+   await draft.fill('/gri');await draft.press('Escape');await draft.press('Enter');
+   assert(await box.isHidden());assert.equal(await draft.inputValue(),'/gri');
+   await draft.fill('/unknown');await draft.press('Enter');assert.equal(await option.count(),0);
+   assert.deepEqual(await page.evaluate(()=>window.submissions),sent);
+   await draft.fill('“/gri”');assert(await box.isHidden());
+   await draft.fill('text /vp');assert(await box.isHidden());
+   console.log(width+'px '+locale+': chart shortcuts draft first, submit once, Escape and unknown stay idle.');
+  }
   await page.goto('http://127.0.0.1:'+server.address().port);await page.locator('body[data-ready=yes]').waitFor();
   const input=page.locator('#question-input'),answer=page.locator('#question-answer');
   const ask=async (text,expected)=>{await input.fill(text);await input.press('Enter');assert.match(await answer.innerText(),expected);};
