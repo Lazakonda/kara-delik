@@ -11,9 +11,29 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
  status.className='mw-chart-tab-status';status.setAttribute('role','status');
  wrap.append(list,plus,status);before.before(wrap);
  const panel=wrap.parentElement;
- const reserve=()=>panel?.style.setProperty('--mw-tabs-height',wrap.offsetHeight+'px');
+ // Keep the whole active tab, including its close control, inside
+ // the strip. scrollIntoView would also move the chart or the page.
+ function revealActive(focus=false){
+  const button=list.querySelector('[role=tab][aria-selected=true]');
+  if(!button)return;
+  if(focus)button.focus({preventScroll:true});
+  const width=list.clientWidth;
+  if(!width||list.scrollWidth<=width)return;
+  const strip=list.getBoundingClientRect(),tab=button.parentElement.getBoundingClientRect();
+  const left=strip.left+list.clientLeft;
+  if(tab.left<left||tab.width>width)list.scrollLeft+=Math.floor(tab.left-left);
+  else if(tab.right>left+width)list.scrollLeft+=Math.ceil(tab.right-left-width);
+ }
+ let lastWidth=0;
+ const reserve=()=>{
+  panel?.style.setProperty('--mw-tabs-height',wrap.offsetHeight+'px');
+  const width=wrap.clientWidth;
+  if(width!==lastWidth){lastWidth=width;revealActive();}
+ };
  const observer=doc.defaultView.ResizeObserver?new doc.defaultView.ResizeObserver(reserve):null;
- observer?.observe(wrap);reserve();
+ if(observer)observer.observe(wrap);
+ else doc.defaultView.addEventListener('resize',reserve);
+ reserve();
  let key='',operation=null,installing=false,activeId=tabs.list().find(row=>row.active)?.id;
  const text=(en,tr)=>phrase(en,tr),buttonFor=id=>list.querySelector('[data-chart-tab="'+id+'"]');
  const transition=createChartTabTransition({read,owner,eligible:allowed,notify({kind,scope}){
@@ -65,25 +85,23 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
   if(focus)buttonFor(focus)?.focus({preventScroll:true});
   if(!observer)reserve();
  }
- function focusActive(){list.querySelector('[aria-selected=true]')?.focus({preventScroll:true});}
  async function select(id,remove,{focus=true,signal}={}){
-  const done=()=>{if(focus)focusActive();};
   if(!allowed()||signal?.aborted)return {kind:'unavailable'};
   const from=getScope();const pending=transition.pending(),job=operation;
   if(pending&&job?.move?.to===id&&job.remove===remove)return {kind:'already-loading'};
   transition.cancel();tabs.sync(from);
   const move=tabs.stage(id);
   if(!move)return {kind:'unavailable'};
-  if(move.to===move.from){done();return {kind:'ready',id};}
+  if(move.to===move.from){revealActive(focus);return {kind:'ready',id};}
   if(['symbol','interval','type'].every(k=>String(from[k])===String(move.view[k]))){
    const committed=tabs.commit(move,from);
    const removed=!remove||committed&&tabs.close(remove);
-   refresh();done();
+   refresh();if(committed)revealActive(focus);
    return {kind:committed&&removed?'ready':'unavailable',id};
   }
   const ticket={move,remove};operation=ticket;
   const result=await withTabSignal(ticket,move.view,signal);
-  if(result.kind!=='obsolete')done();
+  if(result.kind==='ready'||(focus&&result.kind!=='obsolete'))revealActive(focus);
   return {...result,id};
  }
  async function withTabSignal(ticket,scope,signal){
@@ -93,16 +111,16 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
    finally{signal?.removeEventListener('abort',abort);if(operation===ticket)operation=null;}
  }
  async function add(symbol,{interval,focus=true,signal}={}){
-  const done=()=>{if(focus)focusActive();};
   if(!allowed()||tabs.list().length>=8||!symbol||signal?.aborted)return {kind:'unavailable'};
   transition.cancel();const from=getScope(),scope={...from,symbol,interval:String(interval??from.interval)};
   if(symbol===from.symbol&&scope.interval===String(from.interval)){
    const id=tabs.add(from);
-   if(id)refresh();done();return {kind:id?'ready':'unavailable',id};
+   if(id){refresh();revealActive(focus);}
+   return {kind:id?'ready':'unavailable',id};
   }
   const ticket={add:true,from};operation=ticket;
   const result=await withTabSignal(ticket,scope,signal);
-  if(result.kind!=='obsolete')done();
+  if(result.kind==='ready'||(focus&&result.kind!=='obsolete'))revealActive(focus);
   return {...result,id:result.kind==='ready'?tabs.list().find(x=>x.active)?.id:null};
  }
  async function closeTab(id,options={}){
@@ -115,7 +133,7 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
   }
   transition.cancel();operation=null;
   const closed=tabs.close(id);
-  if(closed)refresh();if(focus)focusActive();
+  if(closed){refresh();revealActive(focus);}
   return {kind:closed?'ready':'unavailable'};
  }
  plus.addEventListener('click',()=>{if(allowed()&&tabs.list().length<8)openSearch(add);});
@@ -125,7 +143,7 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
   const next=event.key==='Home'?0:event.key==='End'?rows.length-1:(index+(event.key==='ArrowRight'?1:-1)+rows.length)%rows.length;
   event.preventDefault();void select(rows[next].id);
  });
- wrap.addEventListener('keydown',e=>{if(e.key==='Escape'&&transition.cancel()){e.stopPropagation();focusActive();}});
+ wrap.addEventListener('keydown',e=>{if(e.key==='Escape'&&transition.cancel()){e.stopPropagation();revealActive(true);}});
  refresh();
  return {refresh,list:tabs.list,add,select,close:closeTab};
 }

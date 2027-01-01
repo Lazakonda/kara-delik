@@ -70,6 +70,7 @@ byId('adam-tab-test').addEventListener('submit',e=>{
  if(intent)void runAdamChartTab(intent);
 });
 window.fixture={
+ refresh:()=>chartTabs.refresh(),
  get:()=>({scope:currentChartTabScope(),seen:seen.map(({name,interval})=>[name,interval]),applied,source}),
  set:(mode)=>{delayed=mode==='delay';failed=mode==='failure';foreign=mode==='foreign';},
  release:()=>resumeRead?.(),
@@ -161,6 +162,60 @@ try{
   assert(bar.x>=0&&bar.x+bar.width<=width);assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Chart tabs: actual search and scope adapter, cancel, wrong-source, fetch error, isolation, stale request, protected archive/replay, keyboard and touch at 320/390/1440.');
+ // Scroll the tab strip only, never the document or ADAM's composer.
+ for(const width of [320,390,820,1440]){
+  const page=await browser.newPage({viewport:{width,height:750},hasTouch:width<500,isMobile:width<500});
+  page.setDefaultTimeout(6500);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:'+service.address().port);await page.waitForFunction(()=>window.fixture);
+  const active=page.getByRole('tab',{selected:true}),plus=page.locator('.mw-chart-tab-add');
+  const visible=async index=>{
+   await page.waitForFunction(i=>document.querySelector('[role=tab][aria-selected=true]')?.dataset.chartTab==='chart-'+i,index);
+   const [start,end,space]=await active.evaluate(tab=>{
+    const frame=tab.parentElement,strip=frame.parentElement,b=frame.getBoundingClientRect(),s=strip.getBoundingClientRect();
+    return [b.left-s.left,b.right-s.left,strip.clientWidth];
+   });
+   assert(start>=-1&&end<=space+1,'Tab and close button outside strip: '+[width,index,start,end,space]);
+  };
+  const symbols=['ETH/USD','XAU/USD','BTC/USD','ETH/USD','XAU/USD','BTC/USD','ETH/USD'];
+  for(const [i,name] of symbols.entries()){
+   await plus[width<500?'tap':'click']();
+   await page.locator('#workspace-symbol-search').getByRole('button',{name,exact:true}).click();
+   await visible(i+2);
+  }
+  assert(await plus.isDisabled());
+  for(const [key,id] of [['Home',1],['End',8],['ArrowRight',1],['ArrowLeft',8]]){
+   await page.keyboard.press(key);await visible(id);
+   assert(await active.evaluate(tab=>tab===document.activeElement));
+  }
+  // Browsing other tabs must survive background price refreshes.
+  const strip=page.locator('.mw-chart-tabs-list');
+  assert.equal(await strip.evaluate(node=>{node.scrollLeft=0;window.fixture.refresh();return node.scrollLeft;}),0);
+  const send=async(text,id)=>{
+   const original=await page.evaluate(text=>{
+    const input=document.querySelector('#prompt');
+    input.focus({preventScroll:true});input.value=text;
+    const y=scrollY;input.form.requestSubmit();return y;
+   },text);
+   await visible(id);
+   assert.deepEqual(await page.evaluate(()=>[document.activeElement.id,scrollY]),['prompt',original]);
+  };
+  await send('7. sekmeye geç',7);
+  await send('1. sekmeye geç',1); // Same symbol and interval, distinct tab.
+  await send('8. sekmeye geç',8);
+  await send('1. sekmeyi kapat',8);
+  assert.equal(await page.getByRole('tab').count(),7);
+  await send('7. sekmeyi kapat',2); // After removing tab 1, the eighth tab is now seventh.
+  await send('yeni sekmede ETH/USD 5 dk aç',9);
+  if(width===1440){
+   await page.setViewportSize({width:320,height:750});
+   await page.waitForFunction(()=>document.querySelector('.mw-chart-tabs-list').scrollLeft>0);
+   await visible(9);
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'prompt');
+  }
+  assert.deepEqual(errors,[]);await page.close();
+  console.log(width+'px: active chart and close button visible, manual scrolling and chat focus preserved.');
+ }
  await checkPicker(browser,'http://127.0.0.1:'+service.address().port);
 }finally{await browser.close();await new Promise(resolve=>service.close(resolve));}
 
