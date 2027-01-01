@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100067";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100068";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2969,6 +2969,20 @@ function currentVolumeProfile(frame,inspect=false){
   if(prior)Object.assign(prior,{data:bars,epoch:volumeDataEpoch,first:window.first,last:window.last,profile});
   return profile;
 }
+// Price-axis panning can move every bin offscreen with no change to the
+// underlying candles. A cached calculation alone is not a paint receipt.
+function matchesVolumeProfilePaint(key,record,expected,window=volumeProfileWindow()){
+  const painted=record.profile;
+  return volumeProfilePainted===key&&record.data===bars&&record.epoch===volumeDataEpoch&&
+    window.kind==='ready'&&record.first===window.first&&record.last===window.last&&
+    chartFrame?.first===window.first&&chartFrame.closedCount===expected.count&&
+    chartFrame.scaleScope===adamPriceScaleScope()&&painted?.kind==='ready'&&
+    painted.count===expected.count&&painted.first===expected.first&&painted.last===expected.last;
+}
+function reportUnverifiedVolumeProfile(){
+  replyAdam(phrase('VP is enabled, but I could not verify it in the current view. Check the time window and price scale.',
+    'VP açık, ancak bu görünümde çizimi doğrulayamadım. Zaman aralığını ve fiyat ölçeğini kontrol et.'));
+}
 async function runAdamVolumeProfile(command){
   const key=volumeProfileKey();
   if(command==='hide'){
@@ -3026,18 +3040,7 @@ async function runAdamVolumeProfile(command){
         'Bu grafikte VP kapalı. Açmak için “VP çiz” yaz.'));
       return;
     }
-    // A drawing on another tab or an old frame does not prove visibility.
-    const window=volumeProfileWindow(),painted=record.profile;
-    const visible=volumeProfilePainted===key&&record.data===bars&&record.epoch===volumeDataEpoch&&
-      window.kind==='ready'&&record.first===window.first&&record.last===window.last&&
-      chartFrame?.first===window.first&&chartFrame.closedCount===profile.count&&
-      chartFrame.scaleScope===adamPriceScaleScope()&&painted?.kind==='ready'&&
-      painted.count===profile.count&&painted.first===profile.first&&painted.last===profile.last;
-    if(!visible){
-      replyAdam(phrase('VP is enabled, but I could not verify it in the current view. Check the time window and price scale.',
-        'VP açık, ancak bu görünümde çizimi doğrulayamadım. Zaman aralığını ve fiyat ölçeğini kontrol et.'));
-      return;
-    }
+    if(!matchesVolumeProfilePaint(key,record,profile))return reportUnverifiedVolumeProfile();
     replyAdam(phrase('VP is visible · ','VP görünür · ')+currentSymbol()[0]+' · Kraken · '+
       profile.count+phrase(' closed candles. This is an approximate volume profile.',
         ' kapanmış mum. Hacim profili yaklaşık hesaplanır.'));
@@ -3075,6 +3078,7 @@ async function runAdamVolumeProfile(command){
         'Görünen aralık veya mum verisi değişti. 1 dakikalık sonucu uygulamadım. Bu aralık için yeniden “VP çiz” yaz.'));
       return;
     }
+    if(!matchesVolumeProfilePaint(key,record,applied,visible))return reportUnverifiedVolumeProfile();
     if(minute){
       record.minute={data:snapshot.data,epoch:snapshot.epoch,profile:minute};
       record.profile=minute;
@@ -3083,7 +3087,9 @@ async function runAdamVolumeProfile(command){
       else {delete record.minute;record.profile=applied;draw();}
     }
   }
-  // Use the profile that actually painted (possibly the verified finer view).
+  // Check again after a possible minute repaint or its fallback redraw.
+  if(!matchesVolumeProfilePaint(key,record,applied))return reportUnverifiedVolumeProfile();
+  applied=record.profile;
   const [pocLabel,highLabel,lowLabel]=candlePriceLabels([applied.pocPrice,applied.vah,applied.val],
     priceText,phrase('en-US','tr-TR'));
   replyAdam(phrase('Approximate Volume Profile drawn · ','Yaklaşık Hacim Profili çizildi · ')+
