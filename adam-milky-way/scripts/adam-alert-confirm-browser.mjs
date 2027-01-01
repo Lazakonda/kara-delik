@@ -17,8 +17,8 @@ import {createLiveMarketView} from '/src/live-market-view.js';
 import {subscribeBiquoteQuotes} from '/src/biquote-live-quotes.js';
 import {isAdamAlertConfirmation,isAdamAlertRemoval,confirmAdamAlert} from '/src/adam-alert-confirm.js';
 import {readScopedAdamAlertDraft,evaluateAdamAlertDraft,formatAdamAlertDraft} from '/src/adam-alert-preview.js';
-import {formatAdamAlertStatus} from '/src/adam-alert-status.js';
-const phrase=(_,tr)=>tr,priceText=String,timeLabel=String,formatClosedAlarmReference=()=>[];
+import {isAdamAlertStatus,formatAdamAlertStatus} from '/src/adam-alert-status.js';
+const phrase=(_,tr)=>tr,timeLabel=String,formatClosedAlarmReference=()=>[];
 const byId=id=>id==='lens'?lens:document.getElementById(id);
 let paired=false,state='ready',view='bars',replayEnd=null,chartOffset=0,loadedInterval='5';
 const lens={value:'5'};
@@ -26,7 +26,7 @@ const chartReadingDock={isOpen:()=>true,showChart(){},showResearchAction(callbac
  const button=byId('confirm-removal');button.hidden=!callback;button.textContent=label??'';button.onclick=callback;
 }},pairWorkspace={isOpen:()=>paired};
 
-const priceAlarmPanel=mountPriceAlertPanel(document.querySelector('#panel'),{phrase,tone:{
+const priceAlarmPanel=mountPriceAlertPanel(document.querySelector('#panel'),{phrase,format:alarmPriceText,tone:{
  mute(){},enable(){return true;},play(){return true;}
 }});
 let chartQuestion,clock=1800000001000,period='5',symbol='XAU/USD',key='gold',closedPrice=100;
@@ -54,6 +54,7 @@ function renderChartAnswer(){
 ${excerpt('  if(chartQuestion.alertConfirmation){','  if(chartQuestion.alertTransfer){')}
 ${excerpt('  if(chartQuestion.alertTransfer){','  if(chartQuestion.alertModeStatus){')}
 ${excerpt('  if(chartQuestion.alertPreview){','  if(chartQuestion.alarmDiagnosis){')}
+${excerpt('  if(chartQuestion.alertStatus){','  if(chartQuestion.closedCandleReading){')}
 }
 document.querySelector('#chat').addEventListener('submit',e=>{
  e.preventDefault();const submitted=document.querySelector('#message').value;
@@ -62,6 +63,7 @@ ${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertRemoval(submitted)){","  
 ${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertConfirmation(submitted)){","  const journalAccess=")}
  const input=submitted,instruments=[];
 ${excerpt("  const alertDraft=chartReadingDock?.isOpen()?readScopedAdamAlertDraft(input,instruments):null;","  if(chartReadingDock?.isOpen()&&isAdamAlarmDiagnosis(input))")}
+${excerpt("  if(chartReadingDock?.isOpen()&&isAdamAlertStatus(input)){","  const candleDetail=chartReadingDock?.isOpen()")}
  chartQuestion=null;
 });
 const quote=(price)=>{clock++;priceAlarmPanel.feed({key,...scope(),kind:'quote',verified:true,basis:'mid',at:clock,price},'stream');};
@@ -127,6 +129,20 @@ try{
   const action=(name,arg)=>page.evaluate(([name,arg])=>window.fixture[name](arg),[name,arg]);
   const alarm=page.locator('.price-alert output'),reply=page.locator('#reply');
   const draft='101 üstü kapanışta alarm kur',touch='101 üstü temasta alarm kur',confirm='Bu alarmı onayla';
+  await ask('101,00010002 üstü kapanışta alarm kur');
+  assert((await reply.textContent()).includes('101,00010002'));
+  await ask(confirm);
+  assert.equal((await action('status')).level,101.00010002);
+  assert((await reply.textContent()).includes('101,00010002'),await reply.textContent());
+  assert((await alarm.textContent()).includes('101,00010002'));
+  await ask('Alarm durumu');
+  assert((await reply.textContent()).includes('101,00010002'));
+  await ask('Bu alarmı kaldır');
+  assert((await page.locator('#detail').textContent()).includes('101,00010002'));
+  await page.getByRole('button',{name:'Alarmı kaldırmayı onayla',exact:true}).click();
+  assert.equal((await action('status')).kind,'none');
+  await action('forceReady');await page.getByLabel('Fiyat',{exact:true}).fill('');
+  console.log('ADAM keeps the precise alarm level from preview through removal at '+width+'px.');
   await ask(confirm);assert.match(await reply.textContent(),/Onaylanabilir bir taslak yok/);
   await ask(draft);assert.match(await reply.textContent(),/Alarm kurulmadı.*90 saniye/s);
   await ask('evet');assert.equal(await alarm.textContent(),'');

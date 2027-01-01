@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100034";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100035";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -8227,7 +8227,7 @@ function liveScopeKey() { return [request,currentSymbol()[0],loadedInterval,sour
 let priceAlarmPanel=null, chartQuickTools;
 function refreshChartQuickTools(){chartQuickTools?.refresh();}
 function syncPriceAlarm({closed=false}={}){
-  priceAlarmPanel??=mountPriceAlertPanel(byId('chart-context'),{phrase,format:priceText,formatTime:at=>timeLabel(at/1000)});
+  priceAlarmPanel??=mountPriceAlertPanel(byId('chart-context'),{phrase,format:alarmPriceText,formatTime:at=>timeLabel(at/1000)});
   const supported=view==='bars'&&['biquote','Kraken'].includes(source)&&isLiveInterval(loadedInterval);
   const ready=supported&&liveViewScope()&&!feedWarning&&!document.hidden&&navigator.onLine!==false&&
     liveCandidateContext().kind==='ready';
@@ -9161,6 +9161,14 @@ function currentAdamIndicatorReading(request,kind) {
 function adamPriceAlarmScope(){
   return {symbol:currentSymbol()[0],interval:String(loadedInterval),source};
 }
+function alarmPriceText(value){
+  // Use the stored threshold or observed crossing, not a rounded axis tick.
+  // Bound the label length for outliers without rounding tiny prices to zero.
+  if(!Number.isFinite(value))return '—';
+  const abs=Math.abs(value);
+  return value.toLocaleString(phrase('en-US','tr-TR'),{maximumSignificantDigits:17,
+    notation:abs>=1e15||(abs>0&&abs<1e-12)?'scientific':'standard'});
+}
 function currentAdamAlertStatus(){
   const scope=adamPriceAlarmScope();
   const readable=state==='ready'&&view==='bars'&&replayEnd===null&&chartOffset===0&&!document.hidden&&navigator.onLine!==false;
@@ -9182,7 +9190,7 @@ function runAdamAlertRemoval(original){
   const {symbol,interval,source}=before.scope;
   const side=preview.status.direction==='up'?phrase('above','üstü'):phrase('below','altı');
   const mode=preview.status.mode==='touch'?phrase('touch','temas'):phrase('candle close','mum kapanışı');
-  const detail=symbol+' · '+interval+phrase(' min',' dk')+' · '+source+' · '+priceText(preview.status.level)+' '+side+' · '+mode;
+  const detail=symbol+' · '+interval+phrase(' min',' dk')+' · '+source+' · '+alarmPriceText(preview.status.level)+' '+side+' · '+mode;
   replyAdam(phrase('Confirm removal of this price alarm within 90 seconds.','Bu fiyat alarmını kaldırmak için 90 saniye içinde onayla.'),detail);
   const owner=chartQuestion;
   chartReadingDock.showResearchAction(()=>{
@@ -9672,7 +9680,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       if(verified.status.kind==='armed'&&JSON.stringify(receipt.scope)===JSON.stringify(verified.scope)&&
          ['level','mode','direction'].every(k=>receipt.status[k]===verified.status[k])){
         present([receipt.scope.symbol+' · '+receipt.scope.interval+phrase('m',' dk'),
-          ...formatAdamAlertStatus(verified.status,{phrase,price:priceText})].join('\n'),'ready');return;
+          ...formatAdamAlertStatus(verified.status,{phrase,price:alarmPriceText})].join('\n'),'ready');return;
       }
       present(phrase('The current alarm could not be verified. Check alarm status.',
         'Alarmın güncel durumu doğrulanamadı. Alarm durumunu sor.'));return;
@@ -9763,7 +9771,7 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
         'Grafik veya alarm değişti. Güncel durumu tekrar sor.'));return;
     }
     const {symbol,interval,source:feed}=q.scope;
-    const rows=formatAdamAlertStatus(q.status,{phrase,price:priceText});
+    const rows=formatAdamAlertStatus(q.status,{phrase,price:alarmPriceText});
     present([feed&&symbol+' · '+interval+phrase('m',' dk')+' · '+feed,...rows].filter(Boolean).join('\n'),'ready');return;
   }
   if(chartQuestion.closedCandleReading){

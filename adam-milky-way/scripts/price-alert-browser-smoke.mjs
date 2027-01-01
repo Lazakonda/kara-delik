@@ -2,19 +2,21 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.ADAM_PLAYWRIGHT_MODULE||'playwright');
+const production=await readFile(new URL('../src/observatory.js',import.meta.url),'utf8');
+const start=production.indexOf('function alarmPriceText('),end=production.indexOf('function currentAdamAlertStatus()',start);
+assert(start>0&&end>start&&production.includes("mountPriceAlertPanel(byId('chart-context'),{phrase,format:alarmPriceText,"));
 const html=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/observatory.css"><link rel="stylesheet" href="/src/mission-shell.css"><main id="terminal"><section id="chart-context"></section></main>
 <script type=module>
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
 import {createLiveMarketView} from '/src/live-market-view.js';
-import {formatMarketPrice} from '/src/quote-integrity.js';
 const language=location.search==='?en'?0:1;
+const phrase=(en,tr)=>language?tr:en;
+${production.slice(start,end)}
 let clock=1800000000000;Date.now=()=>clock;
 let ctx={key:'gold',source:'biquote',symbol:'XAU/USD',interval:'5',ready:true};
 let enabled=false,tones=0;
-const p=mountPriceAlertPanel(document.getElementById('chart-context'),{phrase:(en,tr)=>language?tr:en,
-  // Match the terminal: an omitted symbol falls back to the active chart.
-  format:(value,symbol=ctx.symbol)=>formatMarketPrice(value,symbol,value,language?'tr-TR':'en-US'),
+const p=mountPriceAlertPanel(document.getElementById('chart-context'),{phrase,format:alarmPriceText,
   tone:{mute(){enabled=false;},enable(){enabled=true;return true;},play(){if(enabled)tones++;return enabled;}}});
 window.refresh=(ready=true,different=false)=>{ctx={...ctx,ready,key:different?'other':'gold',symbol:different?'EUR/USD':'XAU/USD'};
  p.update(ctx,{language});p.boundaries({roof:101,floor:95});};
@@ -132,6 +134,48 @@ try{
   assert.deepEqual(errors,[]);
   console.log(width+' px: fixed boundary, one-shot, active/paused/fired tabs, real tab log, visual-only and delete.');
   await page.close();
+ }
+ // Trigger logic must use the original value, and both the threshold and
+ // observed price must remain distinguishable in the panel and its history.
+ for(const width of [320,390,1440])for(const lang of ['tr','en']){
+  const page=await browser.newPage({isMobile:width<500,hasTouch:width<500,viewport:{width,height:760}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?'+lang);
+  await page.locator('body[data-ready=yes]').waitFor();
+  const panel=page.locator('.price-alert'),out=panel.locator('output');
+  const label=raw=>lang==='tr'?raw.replace('.',','):raw;
+  const field=panel.locator('input[type=text]'),row=panel.locator('.mw-alarm-row').first();
+  await panel.locator('summary').click();
+  await panel.locator('select').first().selectOption('touch');
+  await field.fill(label('101.0001'));
+  await page.evaluate(()=>window.tick(100));
+  await panel.locator('button[type=submit]').click();
+  await page.evaluate(()=>window.tick(101));
+  assert.equal(await page.evaluate(()=>window.count()),0,'the rounded display price is not a crossing');
+  assert((await out.textContent()).endsWith(' · '+label('101.0001')),await out.textContent());
+  assert((await row.locator('strong').innerText()).endsWith(' · '+label('101.0001')));
+  await page.evaluate(()=>window.refresh(false));
+  assert((await out.textContent()).includes(label('101.0001')));
+  await page.evaluate(()=>{window.refresh();window.tick(101);window.tick(101.0002);});
+  assert.equal(await page.evaluate(()=>window.count()),1);
+  assert((await out.textContent()).includes(label('101.0001')));
+  const check=async()=>{
+   assert((await row.locator('strong').innerText()).endsWith(' · '+label('101.0001')));
+   assert((await row.locator('small').last().innerText()).endsWith(' · '+label('101.0002')));
+  };
+  await check();
+  await panel.getByRole('button',{name:lang==='tr'?'Kayıt 1':'Log 1',exact:true}).click();
+  await panel.getByRole('button',{name:lang==='tr'?'Alarmı sil':'Delete alarm',exact:true}).click();
+  await check();
+  await field.fill(label('0.00000001'));
+  await panel.locator('button[type=submit]').click();
+  assert((await out.textContent()).endsWith(' · '+label('0.00000001')));
+  await check();
+  assert.equal(await page.evaluate(()=>window.count()),1);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(errors,[]);await page.close();
+  console.log(width+'px '+lang+': exact manual threshold, pause, crossing, retained log and tiny level.');
  }
  // A tab can show a paused level or a historical crossing from another
  // instrument. Use two FX prices which would both round to 1.083 on gold.
