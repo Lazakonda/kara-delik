@@ -19,11 +19,6 @@ export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date
   const option=make('option');option.value=id;importance.append(option);
  }
  const text=(en,tr)=>phrase(en,tr);
- const fmt=(value,unit)=>{
-  if(!Number.isFinite(value))return '—';
-  const n=new Intl.NumberFormat(text('en','tr-TR'),{maximumFractionDigits:6}).format(value);
-  return unit==='%'?text(n+'%','%'+n):[n,unit].filter(Boolean).join(' ');
- };
  function paint(nextState){rendered=nextState;draw();}
  const request=mountCalendarRequest({load:(key,signal)=>load(key,{signal,now}),paint,now});
  // Only the default and Today follow the Istanbul date. Manual selections stay pinned.
@@ -45,10 +40,23 @@ export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date
  function draw(){
   labels();
   const state=rendered?.day===picked?rendered:null;
-  const evidence=state?.status==='ready'?state:state?.previous;
+  const evidence=state?.status==='ready'?state:state?.previous?.day===picked?state.previous:null;
   const sig=JSON.stringify([picked,importance.value,state,text('Calendar','Takvim')]);
   if(sig===previousSig)return;previousSig=sig;
-  const rows=evidence?.day===picked?(evidence.rows??[]).filter(row=>importance.value==='all'||row.importance===importance.value):[];
+  const rows=(evidence?.rows??[]).filter(row=>importance.value==='all'||row.importance===importance.value);
+  const locale=text('en-GB','tr-TR');
+  const standard=new Intl.NumberFormat(locale,{maximumFractionDigits:6});
+  const tiny=new Intl.NumberFormat(locale,{maximumSignificantDigits:4});
+  const scientific=new Intl.NumberFormat(locale,{notation:'scientific',maximumSignificantDigits:4});
+  const fmt=(value,unit)=>{
+   if(!Number.isFinite(value))return '—';
+   // Keep small nonzero readings distinct from zero, even in narrow columns.
+   const magnitude=Math.abs(value);
+   const format=magnitude>=1e-6?standard:magnitude>=1e-8?tiny:scientific;
+   const n=value===0?'0':format.format(value);
+   if(unit==='%')return text(n+'%',n.startsWith('-')?'-%'+n.slice(1):'%'+n);
+   return [n,unit].filter(Boolean).join(' ');
+  };
   list.replaceChildren(...rows.map(row=>{
    const article=make('article','mw-calendar-event'),header=make('div','mw-calendar-label'),time=make('span','mw-calendar-time'),
          country=make('span','mw-calendar-country'),name=make('strong'),data=make('dl','mw-calendar-values');
@@ -67,10 +75,16 @@ export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date
   }));
   refreshButton.disabled=state?.status==='loading';
   if(!state)status.textContent='';
-  else if(state.status==='loading')status.textContent=evidence?text('Refreshing. Previous check shown.','Yenileniyor. Önceki çekim gösteriliyor.'):text('Loading economic events…','Ekonomik olaylar yükleniyor…');
-  else if(state.status==='failed')status.textContent=evidence?text('Refresh failed. Previous check shown.','Yenileme olmadı. Önceki çekim gösteriliyor.'):text('Calendar unavailable. Try Refresh.','Takvime ulaşılamadı. Yenile’yi dene.');
+  else if(state.status==='loading')status.textContent=evidence?text('Refreshing. Previous results shown.','Yenileniyor. Önceki veriler gösteriliyor.'):text('Loading economic events…','Ekonomik olaylar yükleniyor…');
+  else if(state.status==='failed')status.textContent=evidence?text('Refresh failed. Previous results shown.','Yenileme başarısız. Önceki veriler gösteriliyor.'):text('Calendar unavailable. Try Refresh.','Takvime ulaşılamadı. Yenile’yi dene.');
   else if(!rows.length)status.textContent=text('No events returned for this filter.','Bu filtrede olay bulunamadı.')+(evidence?.capped?text(' Provider results are partial.',' Kaynak sonuçları sınırlı.'):'');
-  else status.textContent=rows.length+text(' events',' olay')+(evidence?.capped?text(' · Partial provider results',' · Kaynak sonuçları sınırlı'):'');
+  else status.textContent=rows.length+text(rows.length===1?' event':' events',' olay')+(evidence?.capped?text(' · Partial provider results',' · Kaynak sonuçları sınırlı'):'');
+  // Use the time of the response on display, not the event or refresh attempt.
+  if(Number.isFinite(evidence?.observedAt)){
+   const checked=new Intl.DateTimeFormat(locale,{timeZone:'Europe/Istanbul',year:'numeric',month:'short',
+    day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(evidence.observedAt);
+   status.textContent+=text(' · Last checked: ',' · Son kontrol: ')+checked+text(' (Istanbul)',' (İstanbul)');
+  }
  }
  day.addEventListener('change',()=>show(day.value));
  prev.addEventListener('click',()=>show(shiftCalendarDate(picked,-1)));

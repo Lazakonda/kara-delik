@@ -8,16 +8,24 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 import {mountEconomicCalendar} from '/src/economic-calendar-view.js';
 import {fetchCalendarDay} from '/src/calendar-data-client.js';
 const tr=new URL(location.href).searchParams.get('lang')==='tr';
-const phrase=(en,other)=>tr?other:en,now=()=>Date.parse('2026-03-02T16:00:00Z');
-const rows=[{id:'good',name:'Verified event',time:'2026-03-02T12:00:00+03:00',countryCode:'US',timeMode:'exact',actual:0,forecast:1,unit:'%'},
+let clock=Date.parse('2026-03-02T16:00:00Z');
+const phrase=(en,other)=>tr?other:en,now=()=>clock;
+const rows=[{id:'good',name:'Verified event',time:'2026-03-02T12:00:00+03:00',countryCode:'US',timeMode:'exact',actual:4e-7,forecast:-4e-7,previous:0,unit:'%'},
  {id:'bad',name:'Impossible date',time:'2026-02-30T12:00:00Z',countryCode:'US',timeMode:'exact',actual:9}];
-let mode='normal',cancelled=0;
-const request=async()=>mode==='normal'?Response.json(rows):new Response(new ReadableStream({
+let mode='normal',cancelled=0,release;
+const oversized=()=>new Response(new ReadableStream({
  start(c){c.enqueue(new Uint8Array(512*1024+1));},cancel(){cancelled++;}
 }));
+const request=async()=>{
+ if(mode==='pending')return new Promise(resolve=>release=()=>resolve(oversized()));
+ if(mode==='oversized')return oversized();
+ if(mode==='retry')return Response.json([{...rows[0],actual:0,forecast:null,previous:3.5,unit:'K'}]);
+ if(mode==='small')return Response.json([{...rows[0],actual:1.2e-20,forecast:-9e-15,previous:null,unit:''}]);
+ return Response.json(rows);
+};
 const mounted=mountEconomicCalendar(document,{phrase,now,load:(key,{signal})=>fetchCalendarDay(key,{request,signal,now})});
 document.querySelector('main').append(mounted.element);mounted.open();
-window.fixture={mode:x=>mode=x,cancelled:()=>cancelled};
+window.fixture={mode:(x,hour)=>{mode=x;clock=Date.UTC(2026,2,2,hour);},fail:()=>release(),cancelled:()=>cancelled};
 </script>`;
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
@@ -29,21 +37,49 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 try{
- for(const [width,lang] of [[390,'tr'],[1440,'en']]){
+ for(const width of [320,390,1440])for(const lang of ['tr','en']){
   const page=await browser.newPage({viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
+  page.setDefaultTimeout(6000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+lang);
   const events=page.locator('.mw-calendar-event'),status=page.locator('.mw-calendar-status'),refresh=page.getByRole('button',{name:lang==='tr'?'Yenile':'Refresh',exact:true});
   await page.getByText('Verified event',{exact:true}).waitFor();
   assert.equal(await events.count(),1);assert.equal(await page.getByText('Impossible date',{exact:true}).count(),0);
   assert.match(await events.innerText(),/12:00/);
-  await page.evaluate(()=>window.fixture.mode('oversized'));await refresh.click();
+  const tr=lang==='tr',values=()=>events.locator('dd').allTextContents();
+  const checked=async hour=>{
+   const s=await status.textContent();
+   assert.match(s,tr?/Son kontrol: 2 Mar 2026 /:/Last checked: 2 Mar 2026, /);
+   assert.deepEqual(s.match(/\d\d:\d\d/g),[hour+':00']);
+   assert.match(s,tr?/İstanbul/:/Istanbul/);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  };
+  const tiny=tr?['%0,0000004','-%0,0000004','%0']:['0.0000004%','-0.0000004%','0%'];
+  assert.deepEqual(await values(),tiny);
+  assert.match(await status.textContent(),tr?/^1 olay /:/^1 event /);
+  await checked('19');
+  await page.evaluate(()=>window.fixture.mode('pending',17));await refresh.click();
+  assert(await refresh.isDisabled());
+  await checked('19');
+  await page.evaluate(()=>window.fixture.fail());
   await page.waitForFunction(()=>window.fixture.cancelled()===1);
-  await status.filter({hasText:lang==='tr'?'Yenileme olmadı':'Refresh failed'}).waitFor();
+  await status.filter({hasText:tr?'Yenileme başarısız':'Refresh failed'}).waitFor();
   assert.equal(await events.count(),1,'previous valid event remains visible but explicitly stale');
-  await page.evaluate(()=>window.fixture.mode('normal'));await refresh.click();
-  await status.filter({hasText:lang==='tr'?'1 olay':'1 events'}).waitFor();
-  assert.equal(await events.count(),1);assert.deepEqual(errors,[]);await page.close();
+  assert.deepEqual(await values(),tiny);
+  await checked('19');
+  await page.evaluate(()=>window.fixture.mode('retry',18));await refresh.click();
+  await status.filter({hasText:'21:00'}).waitFor();
+  await checked('21');
+  assert.deepEqual(await values(),['0 K','—',tr?'3,5 K':'3.5 K']);
+  await page.evaluate(()=>window.fixture.mode('small',19));await refresh.click();
+  await status.filter({hasText:'22:00'}).waitFor();
+  await checked('22');
+  assert.deepEqual(await values(),[tr?'1,2E-20':'1.2E-20','-9E-15','—']);
+  await page.evaluate(()=>window.fixture.mode('oversized',20));
+  await page.getByRole('button',{name:tr?'Sonraki gün':'Next day'}).click();
+  await status.filter({hasText:tr?'Takvime ulaşılamadı':'Calendar unavailable'}).waitFor();
+  assert.doesNotMatch(await status.textContent(),/kontrol|checked|\d\d:\d\d/);
+  assert.equal(await events.count(),0);assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Calendar 390/1440 EN/TR: invalid civil dates hidden, oversized response cancelled, old result labelled and valid retry restored.');
+ console.log('Calendar 320/390/1440 EN/TR: tiny values, true zero, null, units, impossible dates, last successful Istanbul check, pending/oversize/retry and day isolation.');
 }finally{await browser.close();server.closeAllConnections?.();await new Promise(r=>server.close(r));}
