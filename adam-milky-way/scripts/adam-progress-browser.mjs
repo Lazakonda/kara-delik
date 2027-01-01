@@ -29,7 +29,7 @@ import {mountChartTabs} from '/src/chart-tabs-view.js';
 import {createLayerHistory} from '/src/adam-conversation.js';
 const get=id=>document.getElementById(id),answer=get('question-answer'),form=get('question-form');
 let stops=0,draftCount=0,routedCount=0;
-const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>tr,getContext:()=>'EUR/USD · 15 dk',getDraftIntent:()=>{draftCount++;return {needsChart:false};},onStop:()=>{stops++;}});
+const dock=mountChartReadingDock({chart:get('chart-panel'),launcherAnchor:get('anchor'),form,answer,phrase:(en,tr)=>location.search==='?en'?en:tr,getContext:()=>'EUR/USD · 15 dk',getDraftIntent:()=>{draftCount++;return {needsChart:false};},onStop:()=>{stops++;}});
 dock.open({focus:false});
 const chartReadingDock=dock;dock.workspace={};
 const phrase=(_,tr)=>tr,byId=get,currentSymbol=()=>['EUR/USD'];
@@ -83,7 +83,7 @@ form.addEventListener('submit',event=>{event.preventDefault();const text=get('qu
  if(text==='belirsiz'){answer.textContent='Sembolü seç';dock.response('clarify');return;}
  dock.response('working','Seçilen grafik yükleniyor…');
 });
-window.fixture={routeCounts:()=>[draftCount,routedCount],event:(kind,text)=>{if(!['working','drawing'].includes(kind))answer.textContent=text||'';dock.response(kind,text);},
+window.fixture={ask:dock.ask,refresh:dock.refresh,routeCounts:()=>[draftCount,routedCount],event:(kind,text)=>{if(!['working','drawing'].includes(kind))answer.textContent=text||'';dock.response(kind,text);},
  check:(text)=>dock.recordVerified(text),stops:()=>stops,handoff:()=>dock.showChart({protectDraft:true}),
  finishMatch:()=>{const resolve=finishMatch;finishMatch=null;resolve?.('closer');},
  addTab:async()=>{const result=await chartTabs.add('EUR/USD',{focus:false});return result.kind;},
@@ -102,6 +102,68 @@ const server=createServer(async (req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
+ // History and the active chat share one scroll pane. A hidden but open
+ // details element would still hide the current answer through :has().
+ for(const width of [320,390,1440])for(const lang of ['tr','en']){
+  const page=await browser.newPage({viewport:{width,height:700},isMobile:width<500,hasTouch:width<500});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(7000);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?'+lang);
+  await page.locator('body[data-ready=yes]').waitFor();
+  const past=page.locator('.adam-past-tab'),chat=page.locator('.adam-chat-tab'),history=page.locator('.adam-history');
+  const clear=history.locator('button'),input=page.locator('#question-input'),answer=page.locator('#question-answer');
+  const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  const routed=()=>page.evaluate(()=>window.fixture.routeCounts()[1]);
+  const active=async()=>{
+   await settle();
+   assert.equal(await chat.getAttribute('aria-pressed'),'true');
+   assert.equal(await past.getAttribute('aria-pressed'),'false');
+   assert.equal(await history.evaluate(el=>el.open),false);
+   assert(await answer.isVisible());
+  };
+  const seed=async()=>{
+   await page.evaluate(async()=>{
+    for(let i=0;i<7;i++){
+     window.fixture.ask('sample '+i+' data'.repeat(20));
+     window.fixture.event('ready','fixture reply '+i);
+     await new Promise(resolve=>setTimeout(resolve,0));
+    }
+   });
+   await input.fill('unsent draft');
+   await past.click();await clear.waitFor({state:'visible'});
+   await page.evaluate(()=>window.fixture.refresh());await settle();
+   assert(await history.evaluate(el=>el.open));
+   assert(!await answer.isVisible());
+   assert(await history.evaluate(el=>el.parentNode.scrollHeight>el.parentNode.clientHeight+48));
+  };
+  for(const method of ['keyboard','pointer']){
+   await seed();const count=await routed();
+   assert.equal(await clear.textContent(),lang==='tr'?'Önceki mesajları temizle':'Clear previous messages');
+   if(method==='keyboard'){await clear.focus();await page.keyboard.press('Enter');}
+   else await clear[width<500?'tap':'click']();
+   await active();
+   assert(await past.isDisabled());
+   assert.equal(await history.locator('li').count(),0);
+   assert.equal(await answer.textContent(),'fixture reply 6');
+   assert.equal(await input.inputValue(),'unsent draft');
+   assert.equal(await routed(),count);
+   assert(!await input.evaluate(el=>el===document.activeElement));
+   if(method==='keyboard')assert(await chat.evaluate(el=>el===document.activeElement));
+   await input.fill('');
+  }
+  await seed();const count=await routed(),prior=await history.locator('li').count();
+  await input.fill('   ');await input.press('Enter');await settle();
+  assert(await history.evaluate(el=>el.open),'rejected edits must not close history');
+  assert.equal(await routed(),count);
+  await input.fill('hemen');await input.press('Enter');await active();
+  assert.equal(await answer.textContent(),'Hızlı yanıt');
+  assert.equal(await routed(),count+1);
+  await past.click();await clear.waitFor({state:'visible'});
+  assert.equal(await history.locator('li').count(),prior+1);
+  await input.focus();await clear.evaluate(el=>el.click());await active();
+  assert(await input.evaluate(el=>el===document.activeElement));
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('ADAM history: clear, focus, draft, refresh and send from long history in TR/EN at 320/390/1440.');
  for(const [width,reducedMotion] of [[320,'reduce'],[390,'no-preference'],[1440,'no-preference']]){
   const page=await browser.newPage({viewport:{width,height:740},isMobile:width<500,hasTouch:width<500,reducedMotion});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(6000);

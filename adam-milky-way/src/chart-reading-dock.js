@@ -155,31 +155,35 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   let historyTurn=null;
   const historyView=mountAdamHistoryView({document:doc,layoutReply,list:()=>history.list(),activeId:()=>historyTurn,phrase,
     onClear:()=>{
-      history.clearPrevious(historyTurn);queueMicrotask(syncHistory);
+      const ownedFocus=historyView.element.contains(doc.activeElement);
+      history.clearPrevious(historyTurn);
+      syncHistory();
+      // The clear button just disappeared. Return to Chat, not the input:
+      // focusing the composer here would summon a keyboard on touch devices.
+      if(ownedFocus&&!pane.hidden)chatTab.focus({preventScroll:true});
     }});
   scroll.insertBefore(historyView.element,message);
+  function syncConversationTabs(){
+    const visible=historyView.element.open&&!historyView.element.hidden;
+    if(chatTab.getAttribute('aria-pressed')!==String(!visible))chatTab.setAttribute('aria-pressed',String(!visible));
+    if(historyTab.getAttribute('aria-pressed')!==String(visible))historyTab.setAttribute('aria-pressed',String(visible));
+  }
   function selectConversation(previous){
     const visible=Boolean(previous&&!historyView.element.hidden);
     historyView.element.open=visible;
-    chatTab.setAttribute('aria-pressed',String(!visible));
-    historyTab.setAttribute('aria-pressed',String(visible));
+    syncConversationTabs();
     scroll.scrollTop=visible?0:scroll.scrollHeight;
     if(!visible)input?.focus({preventScroll:true});
   }
   chatTab.addEventListener('click',()=>selectConversation(false));
   historyTab.addEventListener('click',()=>selectConversation(true));
-  historyView.element.addEventListener('toggle',()=>{
-    const visible=historyView.element.open&&!historyView.element.hidden;
-    chatTab.setAttribute('aria-pressed',String(!visible));
-    historyTab.setAttribute('aria-pressed',String(visible));
-  });
+  historyView.element.addEventListener('toggle',syncConversationTabs);
   function syncHistory(){
     historyView.render();
-    historyTab.disabled=historyView.element.hidden;
-    if(historyTab.disabled){
-      chatTab.setAttribute('aria-pressed','true');
-      historyTab.setAttribute('aria-pressed','false');
-    }
+    if(historyTab.disabled!==historyView.element.hidden)historyTab.disabled=historyView.element.hidden;
+    // An open details element hides its siblings even when itself hidden.
+    if(historyTab.disabled&&historyView.element.open)historyView.element.open=false;
+    syncConversationTabs();
   }
   const sentFigure=make('figure'),sentPreview=make('img'),sentCaption=make('figcaption');
   let sentAttachment=null;
@@ -442,11 +446,14 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       const acceptedRevision=++draftRevision;acceptedActivityRevision=acceptedRevision;
       lastScope=getScreenshotScope?.()??null;
       draftScope.clear();
-      const atBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
+      // An accepted question belongs in Chat regardless of how far back
+      // the previous-message list was scrolled. Passive updates stay put.
+      const fromHistory=historyView.element.open;
+      const followReply=fromHistory||scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<48;
       settle('empty');cancelled=false;lastMessage=value;
       historyTurn=history.start({message:value,scope:getContext()});
+      if(fromHistory)historyView.element.open=false;
       syncHistory();
-      if(atBottom&&historyView.element.open)historyView.element.open=false;
       if(sentAttachment)urls.revokeObjectURL(sentAttachment.url);
       sentAttachment=attachment?.take()??null;
       refreshSentAttachment();tools?.resetDraft();
@@ -456,7 +463,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       input.placeholder=phrase('Reply to ADAM…','ADAM’a yanıt ver…');
       doc.defaultView.setTimeout(()=>{
         if(draftRevision===acceptedRevision&&input.value===raw){input.value='';sync();}
-        if(atBottom)scroll.scrollTop=scroll.scrollHeight;
+        if(followReply&&!historyView.element.open)scroll.scrollTop=scroll.scrollHeight;
       });
     },true);
 
