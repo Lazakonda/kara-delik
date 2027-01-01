@@ -7,6 +7,7 @@ export async function checkEntryLabels(browser){
  const assets=new Map();
  for(const file of ['index.html','src/access.css','src/experience-tokens.css','src/access.js','src/access-eye.js','src/motion-preference.js','src/release.js'])
   assets.set(file,await readFile(file));
+ await checkParallelEntry(browser,assets);
  await checkLauncherFailure(browser,assets);
  for(const width of [320,390,1440])for(const lang of ['tr','en'])for(const scheme of ['https','http']){
   const origin=scheme+'://entry-local-fixture.invalid';
@@ -106,6 +107,45 @@ export async function checkEntryLabels(browser){
  console.log('Entry labels: 320/390/1440 TR/EN, stable typing, localized unsupported state, preview, form exit, window blur, mask and retry passed.');
 }
 
+// Hold the parent files. A second-round dependency cannot be discovered
+// through their contents, so this verifies overlap without a speed threshold.
+const lockedFiles=['index.html','src/access-eye.js','src/access.css','src/access.js','src/release.js'];
+async function checkParallelEntry(browser,assets){
+ const origin='https://entry-local-fixture.invalid';
+ const release=assets.get('src/access.js').toString().match(/'\.\/(release\.js\?v=\d+)'/)[1];
+ for(const width of [320,390,1440])for(const lang of ['tr','en']){
+  const page=await browser.newPage({locale:lang==='tr'?'tr-TR':'en-US',viewport:{width,height:760},
+   isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'});
+  page.setDefaultTimeout(6000);
+  let resume;
+  const hold=new Promise(resolve=>{resume=resolve;}),seen=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  try{
+   await page.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url()),file=url.pathname.slice(1)||'index.html';
+    if(url.origin!==origin)return route.fulfill({status:204});
+    seen.push(file);
+    if(req.method()!=='GET'||req.postData()!==null||!lockedFiles.includes(file))return route.abort();
+    if(file==='src/access.js'||file==='src/access.css')await hold;
+    return route.fulfill({headers:{'Cache-Control':'no-store'},body:assets.get(file),
+     contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8'});
+   });
+   const parallel=['access.js','access.css',release].map(name=>page.waitForRequest(req=>{
+    const url=new URL(req.url());
+    return url.origin===origin&&(name===release?url.pathname+url.search:url.pathname)==='/src/'+name;
+   }));
+   await Promise.all([page.goto(origin+'/',{waitUntil:'commit'}),...parallel]);
+   resume();
+   await page.waitForLoadState();
+   assert.deepEqual(seen.sort(),lockedFiles,'one fetch per public asset with no chart or unused motion files');
+   assert(await page.locator('#access-submit').isEnabled());
+   assert.equal(await page.locator('html').getAttribute('lang'),lang);
+   assert.deepEqual(errors,[]);
+  }finally{resume();await page.close();}
+ }
+ console.log('Sign-in: release requested before CSS and script responses, five local requests, 320/390/1440 TR/EN.');
+}
+
 // Fail each static sign-in dependency in isolation. The decorative eye is
 // independent. Refresh is always deliberate and must not submit credentials.
 async function checkLauncherFailure(browser,assets){
@@ -115,6 +155,7 @@ async function checkLauncherFailure(browser,assets){
     isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'});
   page.setDefaultTimeout(6000);
   let failed='',loads=0,hits=0;
+  const requests=[];
   const unexpected=[],errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   try{
@@ -125,6 +166,7 @@ async function checkLauncherFailure(browser,assets){
      unexpected.push([request.method(),file]);return route.abort();
     }
     if(file==='index.html')loads++;
+    requests.push(file);
     if(file===failed){hits++;return route.fulfill({status:503,body:'',contentType:'text/javascript'});}
     return route.fulfill({contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8',
       body:assets.get(file)});
@@ -145,21 +187,23 @@ async function checkLauncherFailure(browser,assets){
     assert(!await page.locator('.access-intro').isVisible());
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    };
-   for(const name of ['access','release','motion-preference','access-eye']){
+   for(const name of ['access','release','motion-preference','access-eye','access.css']){
     const start=loads;
-    failed='src/'+name+'.js';hits=0;
+    failed='src/'+name+(name.endsWith('.css')?'':'.js');hits=0;requests.length=0;
     await page.goto(origin+'/');
-    assert.equal(hits,1);
-    if(name!=='access-eye'){
+    assert.equal(hits,name==='motion-preference'?0:1);
+    assert.deepEqual(requests.sort(),lockedFiles,'outages must not add downloads');
+    if(name==='access'||name==='release'){
      await checkFailure(lang==='tr');
      if(name==='access'){
       await language.click();await checkFailure(lang!=='tr');
       await language.click();await checkFailure(lang==='tr');
      }
      assert.equal(loads,start+1);assert.equal(hits,1);
-     failed='';
+     failed='';requests.length=0;
      await Promise.all([page.waitForEvent('load'),width<500?button.tap():button.click()]);
      assert.equal(loads,start+2);
+     assert.deepEqual(requests.sort(),lockedFiles);
     }
     assert.equal(await status.innerText(),'');
     assert.equal(await button.getAttribute('type'),'submit');
@@ -170,5 +214,5 @@ async function checkLauncherFailure(browser,assets){
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
  }
- console.log('18 sign-in script outages and deliberate reloads; six optional-eye failures leave sign-in usable, no payload requests.');
+ console.log('12 sign-in outages with deliberate reloads. Absent galaxy needs no motion fetch. CSS and eye failures leave sign-in enabled; no payload requests.');
 }

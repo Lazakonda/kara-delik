@@ -1,5 +1,4 @@
-import {readMotionPreference,sceneMotionKey} from './motion-preference.js?v=99150';
-import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100070';
+import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100071';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -15,20 +14,21 @@ let code = '';
 let pending = false;
 let warmupAttempted = false;
 let loginGalaxy, motionOff=false;
-try{motionOff=readMotionPreference(localStorage);}catch{}
 function syncLoginMotion() {
   if (!loginGalaxy) return;
   if (motionOff || pending || form.contains(document.activeElement)) loginGalaxy?.pause();
   else loginGalaxy?.resume();
 }
 const loginCanvas = document.getElementById('access-galaxy');
-if (loginCanvas) import('./galaxy-scene.js?v=99186').then(({ mountGalaxyScene }) => {
-  if (loginCanvas.isConnected) {
-    loginGalaxy = mountGalaxyScene(loginCanvas);
-    syncLoginMotion();
-  }
-}).catch(() => {});
-if (loginCanvas) {
+// Do not make sign-in depend on optional scene modules when there is no galaxy.
+if (loginCanvas) Promise.all([
+  import('./motion-preference.js?v=99150'),
+  import('./galaxy-scene.js?v=99186')
+]).then(([{readMotionPreference,sceneMotionKey},{mountGalaxyScene}])=>{
+  if(!loginCanvas.isConnected)return;
+  try{motionOff=readMotionPreference(localStorage);}catch{}
+  loginGalaxy=mountGalaxyScene(loginCanvas);
+  syncLoginMotion();
   form.addEventListener('focusin', syncLoginMotion);
   form.addEventListener('focusout', () => queueMicrotask(syncLoginMotion));
   globalThis.addEventListener?.('storage',event=>{
@@ -39,7 +39,7 @@ if (loginCanvas) {
       if(loginCanvas.isConnected)syncLoginMotion();
     }catch{}
   });
-}
+}).catch(()=>{});
 
 const phrase = (en, tr) => turkish ? tr : en;
 const bytes = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));

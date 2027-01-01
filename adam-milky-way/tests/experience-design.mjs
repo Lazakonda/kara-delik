@@ -32,11 +32,13 @@ const canvas=node('canvas');sky.append(canvas);
 mountExperienceAtlas(sky)((_,tr)=>tr);
 assert.equal(sky.children[0],canvas);
 assert.match(sky.children[1].children[1].textContent,/ölçekli değil/);
-for(const file of ['access.css','observatory.css']){
- const css=readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
- assert.match(css,/^@import url\('\.\/experience-tokens\.css\?v=\d+'\);/);
-}
+const chart=readFileSync(new URL('../src/observatory.css',import.meta.url),'utf8');
+assert.match(chart,/^@import url\('\.\/experience-tokens\.css\?v=\d+'\);/);
+const entry=readFileSync(new URL('../src/access.css',import.meta.url),'utf8');
+assert.doesNotMatch(entry,/@import\b/);
 const tokens=readFileSync(new URL('../src/experience-tokens.css',import.meta.url),'utf8');
+assert(entry.slice(entry.indexOf('\n')+1).startsWith(tokens+'\n:root {'),
+ 'keep the locked page copy identical to experience-tokens.css');
 const col=key=>tokens.match(new RegExp('--mw-'+key+':#([a-f0-9]{6})'))[1];
 const lumi=key=>col(key).match(/../g).map(x=>parseInt(x,16)/255)
  .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);
