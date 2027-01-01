@@ -28,7 +28,7 @@ import {createScopedLayerMask,mountChartObjectTree} from './chart-object-tree.js
 import {chartDataWindow} from './chart-data-window.js?v=99950';
 import {mountCandleDataView,candlePriceLabels,candleChangeText} from './candle-data-view.js?v=100003';
 import {mountEconomicCalendar} from './economic-calendar-view.js?v=100033';
-import {renderWatchListCards} from './watch-list-cards.js?v=100009';
+import {renderWatchListCards} from './watch-list-cards.js?v=100046';
 import {privateWatchSummary,watchSparkline} from './watchlist-evidence.js?v=99569';
 import {mountChartTabs} from './chart-tabs-view.js?v=99877';
 import {mountChartSelectPopover} from './chart-select-popover.js?v=100039';
@@ -97,7 +97,7 @@ import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChar
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99657';
 import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=100043';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99658';
-import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=100044';
+import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=100046';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99663';
 import {isAdamHelp,adamHelpLines} from './adam-help.js?v=99586';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100045";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100046";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';

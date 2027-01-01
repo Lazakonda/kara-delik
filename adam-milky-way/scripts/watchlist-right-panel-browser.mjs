@@ -21,10 +21,17 @@ const now=${now};
 Date.now=()=>now*1000;
 const language=location.search==='?tr'?1:0;
 const byId=id=>document.getElementById(id),phrase=(en,tr)=>language?tr:en,priceText=String,symbolList=byId('watchlist');
-const symbols=[['XAU/USD',''],['EUR/USD',''],['BTC/USD','XBTUSD'],['NASDAQ 100 CFD','']];
-const items=[['XAUUSD',phrase('Gold','Altın'),'Emtia'],['EURUSD','Avro','Forex'],['BTCUSD','Bitcoin','Kripto'],['USTEC','Nasdaq','Index']];
+const symbols=[['XAU/USD',''],['EUR/USD',''],['BTC/USD','XBTUSD'],['NASDAQ 100 CFD',''],['S&P 500 CFD','']];
+const items=[['XAUUSD',phrase('Gold','Altın'),'Emtia'],['EURUSD','Avro','Forex'],['BTCUSD','Bitcoin','Kripto'],['USTEC','Nasdaq','Index'],['US500','S&P 500','Index']];
+// Exercise real catalog spellings without adding aliases to visible labels.
+const names=(()=>{
+ const forexSymbols=[],metalSymbols=[],energySymbols=[];
+ ${take(code,'const markets = [','const layerNames =')}
+ return new Map(markets.flatMap(m=>m.symbols.map(row=>[row[0],row[4]])));
+})();
+names.set('XAU/USD',['Gold','Altın']);
 const markets=[{symbols}];
-const instrumentsByName=new Map(items.map(([code,alias,category],i)=>[symbols[i][0],{group:0,symbol:i,code,name:symbols[i][0],aliases:[alias,alias],category:[category,category]}]));
+const instrumentsByName=new Map(items.map(([code,alias,category],i)=>[symbols[i][0],{group:0,symbol:i,code,name:symbols[i][0],aliases:names.get(symbols[i][0])??[alias,alias],category:[category,category]}]));
 let active=0,replayEnd=null,view='bars',state='ready',source='biquote',loadedInterval='5',feedWarning=false,
  watchlist=symbols.map(item=>item[0]), favoriteWatchKey='',favoriteQuoteExpiry=null;
 const rows=[-1500,-1200,-600,-300,0].map((delta,i)=>[now-30+delta,25+i,30+i,24+i,25+i]);
@@ -112,10 +119,33 @@ try{
    await filter.fill(query);
    assert.deepEqual(await host.locator('[data-watch-symbol]:visible').evaluateAll(rows=>rows.map(row=>row.dataset.watchSymbol)),symbols,query);
    assert.equal(await summary.isVisible(),showGold,query+' selected summary');
-   assert.equal(await status.innerText(),symbols.length?symbols.length+' / 4 '+(tr?'sembol':'symbols'):(tr?'Eşleşen sembol yok':'No matching symbol'));
+   assert.equal(await status.innerText(),symbols.length?symbols.length+' / 5 '+(tr?'sembol':'symbols'):(tr?'Eşleşen sembol yok':'No matching symbol'));
   };
   for(const query of ['42','420','USDXAU','unmatched'])await expectResults(query,[],false);
-  for(const query of ['100','USTEC','nasdaq 100'])await expectResults(query,['NASDAQ 100 CFD'],false);
+  const nasdaq=host.locator('[data-watch-symbol="NASDAQ 100 CFD"]');
+  const title=await nasdaq.getAttribute('title'),label=await nasdaq.getAttribute('aria-label');
+  assert.equal(title,'NASDAQ 100');
+  assert.doesNotMatch(label,/NAS100|US100|US Tech/i);
+  for(const query of ['100','USTEC','nasdaq 100','NAS100','NAS 100','US100','US 100','US Tech 100','USTECH100','US Tech100','USTech 100'])
+   await expectResults(query,['NASDAQ 100 CFD'],false);
+  for(const query of ['SP500','S&P 500','US500'])await expectResults(query,['S&P 500 CFD'],false);
+  for(const query of ['XBT','XBTUSD','Bitcoin'])await expectResults(query,['BTC/USD'],false);
+  for(const query of ['XBTXBTUSD','100US100','BTCUSDBitcoin','NAS100EUR','NAS100 CME','US100 Kraken','NQH2027'])
+   await expectResults(query,[],false);
+  await expectResults('us 100',['NASDAQ 100 CFD'],false);
+  for(const stage of ['wrongPeriod','samePeriod']){
+   await change(stage);
+   assert.equal(await filter.inputValue(),'us 100');
+   assert.equal(await filter.evaluate(el=>document.activeElement===el),true);
+   assert.deepEqual(await host.locator('[data-watch-symbol]:visible').evaluateAll(rows=>rows.map(row=>row.dataset.watchSymbol)),['NASDAQ 100 CFD']);
+   assert.equal(await nasdaq.getAttribute('title'),title);
+   assert.equal(await nasdaq.getAttribute('aria-label'),label);
+   assert.equal(await nasdaq.getAttribute('aria-pressed'),'false');
+   assert(await summary.isHidden());
+  }
+  await expectResults('Gold',['XAU/USD'],true);
+  await expectResults('altin',['XAU/USD'],true);
+  assert.equal(await gold.getAttribute('title'),tr?'Altın':'Gold');
   await expectResults('EUR/USD',['EUR/USD'],false);
   await expectResults('BTCUSD',['BTC/USD'],false);
   for(const stage of ['wrongPeriod','samePeriod']){
@@ -125,7 +155,7 @@ try{
   }
   await expectResults(tr?'altin':'GOLD',['XAU/USD'],true);
   assert.equal(await host.locator('[data-watch-group]:visible').count(),1);
-  await expectResults('',['XAU/USD','EUR/USD','BTC/USD','NASDAQ 100 CFD'],true);
+  await expectResults('',['XAU/USD','EUR/USD','BTC/USD','NASDAQ 100 CFD','S&P 500 CFD'],true);
   assert.equal(await host.locator('[data-watch-group]:visible').count(),4);
   await filter.fill('Bitcoin');await filter.press('Escape');
   assert.equal(await host.evaluate(el=>el.parentElement.id),'watch-side');
@@ -197,7 +227,7 @@ try{
   assert.equal(await number(btc),'—');assert.equal(await number(gold),'—');
   assert.equal(await page.evaluate(()=>window.fixture.reads()),3,'only requested quote reads');
   assert.deepEqual(errors,[]);
-  console.log(width+'px '+lang+': lost connection, same-candle recovery, quote isolation, filter, focus and replay passed.');
+  console.log(width+'px '+lang+': catalog aliases, lost connection, same-candle recovery, quote isolation, filter, focus and replay passed.');
   await change('empty');assert.equal(await host.locator('button').count(),0);
   await host.evaluate(list=>{
    const group=document.createElement('section');group.dataset.watchGroup='';

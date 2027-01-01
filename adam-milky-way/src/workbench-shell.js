@@ -121,8 +121,9 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
       const wasHidden=originallyHidden(button)||Boolean(group&&originallyHidden(group));
       if(!wasHidden)total++;
       // Quotes and badges change independently; match only one identity field at a time.
-      const {watchSymbol,watchCode,watchAlias,watchSearch}=button.dataset;
+      const {watchSymbol,watchCode,watchAlias,watchAlternates,watchSearch}=button.dataset;
       const fields=watchSymbol?[watchSymbol,watchCode,watchAlias]:[button.textContent,button.title,watchSearch];
+      if(want&&watchSymbol&&watchAlternates)fields.push(...watchAlternates.split('\n'));
       button.hidden=wasHidden||Boolean(want&&!fields.some(v=>v&&normalizeWatch(v).includes(want)));
       if(!button.hidden){count++;if(watchSymbol)visible.add(watchSymbol);}
     }

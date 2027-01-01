@@ -24,6 +24,10 @@ export function renderWatchListCards(host,{rows,active,makeButton,formatPrice,fo
    const button=makeButton(row);if(!button)continue;
    button.dataset.watchSymbol=row.symbol;
    button.dataset.watchCode=row.code||'';button.dataset.watchAlias=row.alias||'';
+   // Keep alternate names searchable as separate fields, not in the spoken label.
+   const names=row.item?.aliases;
+   if(Array.isArray(names))button.dataset.watchAlternates=names
+    .filter(name=>typeof name==='string'&&name&&name!==row.alias).join('\n');
    const symbol=make('span','mw-watch-symbol'),label=make('strong','',row.symbol);
    const originalBadge=button.querySelector('.market-symbol-badge');if(originalBadge)symbol.append(originalBadge);
    const labelWrap=make('span','');labelWrap.append(label);
