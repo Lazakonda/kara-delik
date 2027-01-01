@@ -9,6 +9,7 @@ const html=`<!doctype html><meta name=viewport content="width=device-width, init
 <input id=market-search><select id=lens><option value=15 selected>15 dk</option><option value=240>4 saat</option><option value=1440>1 gün</option></select><p id=answer role=status></p>
 <script type=module>
 import {readAdamSymbolSwitch,adamSymbolSwitchReceipt,readAdamMetalCatalog} from '/src/adam-symbol-intent.js';
+import {readAdamMarketCompare} from '/src/adam-market-compare.js';
 import {readAdamExplicitChartPeriod} from '/src/adam-explicit-chart-period.js';
 import {resolveChartQuestion} from '/src/market-search.js';
 import {forexSymbols,metalSymbols,energySymbols,symbolCode,copperReference} from '/src/instruments.js';
@@ -170,7 +171,9 @@ try{
   }
   await page.evaluate(()=>window.usePhrases());
   for(const [input,name] of [
-   ['Bitcoin aç','BTC/USD'],['open Ethereum chart','ETH/USD'],['XBT/USD aç','BTC/USD'],
+   ['NAS100 4 saat aç','NASDAQ 100 CFD'],['US500 aç','S&P 500 CFD'],
+   ['open US Tech 100 chart','NASDAQ 100 CFD'],['Microsoft aç','MSFT'],
+   ['US100’ü göster','NASDAQ 100 CFD'],['Bitcoin aç','BTC/USD'],['open Ethereum chart','ETH/USD'],['XBT/USD aç','BTC/USD'],
    ['Solana grafiğine geç','SOL/USD'],['Nasdaq 100 4 saat aç','NASDAQ 100 CFD'],
    ['S&P 500 aç','S&P 500 CFD'],['Apple aç','AAPL'],['Microsoft aç','MSFT'],['NVIDIA aç','NVDA'],
    ["Bitcoin'i aç",'BTC/USD'],['Ethereum’u göster','ETH/USD'],["Solana'yı aç",'SOL/USD'],
@@ -188,7 +191,13 @@ try{
   const beforeReplay=await page.evaluate(()=>window.scope());
   await ask("Bakır'ı göster",/COPPERUSDT · XCU\/USD/);
   assert.deepEqual(await page.evaluate(()=>window.scope()),beforeReplay);
-  for(const input of ["Bitcoin'i aç?",'“Solana’yı aç”',"BTC'yi açma","BTC'yi ve ETH'yi aç",
+  for(const input of ['US100/USD aç','NAS100/EUR analiz et','CME:US100 aç','Kraken US100 göster','US100 NQH2027 aç',
+   'US100 ve BTC aç','US Tech 100 ve US500 aç','NAS 100 veya ETH aç','US100 yerine XAU/USD aç']){
+   await ask(input,/Tek bir piyasa belirt/);
+   assert.deepEqual(await page.evaluate(()=>window.scope()),beforeReplay,input);
+  }
+  for(const input of ['NAS100 açma','US100 4 saat aç?','“US100 aç”','NAS100 emir aç',
+   'NQH2027 aç','NDX aç',"Bitcoin'i aç?",'“Solana’yı aç”',"BTC'yi açma","BTC'yi ve ETH'yi aç",
    "BTC/USDT'yi aç","NQ'yu aç","MNQ'yu aç","BTC'yi emir aç","BTC'yi sat","SOL;u göster",
    'Bitcoin aç?','Nasdaq 100 15 dk aç？','Open Microsoft?','“Solana aç”',
    'Bitcoin açma','Nasdaq 100 ve Ethereum aç','BTC/USDT aç','NQ aç','MNQ aç','sol kenarı göster']){

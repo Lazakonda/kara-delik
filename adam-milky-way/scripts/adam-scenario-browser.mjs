@@ -20,6 +20,7 @@ const volumeProfiles=new Map(); // VP renderer has its own browser fixture.
 import {isAdamH4Auto as readH4Auto,formatH4BreakoutReading,normalizeGannSettings,readH4BreakoutGann,compareH4BreakoutGann} from '/src/h4-breakout-gann.js';
 import {heikinAshiBars} from '/src/chart-presentation.js';
 import {readScenarioRequest} from '/src/adam-scenario-request.js';
+import {readAdamMarketCompare} from '/src/adam-market-compare.js';
 import {normalizeAdam} from '/src/adam-conversation.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '/src/adam-rsi-atr-reading.js';
 import {rsiText} from '/src/adam-rsi-display.js';
@@ -336,7 +337,7 @@ window.clearingState=()=>{
 ${source('function isAdamBareDraw(', 'function isAdamFxCandleReadiness(')}
 byId('question-form').onsubmit=e=>{
  e.preventDefault();const rawMessage=document.querySelector('input').value;output.textContent='';
- ${source('  const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;', '  const scopedAction=')}
+ ${source('  if(adamIndexAliasConflict(rawMessage)){', '  const scopedAction=')}
  ${source('  if(chartReadingDock?.isOpen()&&rawMessage.length<=100', '  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))')}
  ${source('  if(chartReadingDock?.isOpen()&&isAdamClearChart(rawMessage))','  if(chartReadingDock?.isOpen()&&isAdamFxVsIctQuestion(rawMessage))')}
  ${source('  const tradeStudyRequest=', '  const indicatorTalk=')}
@@ -1818,22 +1819,50 @@ try{
     assert.equal(await canvas.getAttribute('data-draws'),pannedDraws);
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
-  await loadedFixture.click();
+  // The preceding cases simulate offline and background states. Start the
+  // live tour only after the new document can actually paint foreground frames.
+  await page.bringToFront();
   await page.emulateMedia({reducedMotion:'no-preference'});
+  await loadedFixture.click();
+  await page.waitForFunction(()=>!document.hidden&&navigator.onLine&&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches&&!window.getFixtureStudy().running,
+    null,{timeout:5000});
   const analyzeAndShow='Analiz edip grafikte göster';
   const animateAnalysis='Grafiği animasyonla analiz et';
   for(const prompt of ['Grafiğe çizerek analiz et','Grafikte çizerek analiz et',analyzeAndShow,animateAnalysis]){
     const trace=await page.locator('#trace').textContent();
     const drawn=Number(await canvas.getAttribute('data-draws'));
     const priorVisible=await canvas.getAttribute('data-visible');
-    await send(prompt);await wait(/Kapanmış mumlar/);
+    await send(prompt);
+    try{
+      await wait(/Kapanmış mumlar/);
+    }catch(error){
+      const state=await page.evaluate(offset=>({
+        hidden:document.hidden,running:window.getFixtureStudy().running,
+        phases:document.querySelector('canvas').dataset.phases,
+        progress:document.querySelector('#trace').textContent.slice(offset).slice(-320),
+        response:document.querySelector('output').textContent.slice(0,160)
+      }),trace.length);
+      console.error('Synthetic chart tour failed',width,prompt,state);
+      throw error;
+    }
     assert.match((await page.locator('#trace').textContent()).slice(trace.length),/Çizim grafikte doğrulandı/);
+    assert.equal(await page.evaluate(()=>window.getFixtureStudy().running),false,prompt);
     assert(Number(await canvas.getAttribute('data-draws'))>drawn);
     assert.equal(await canvas.getAttribute('data-visible'),priorVisible);
     assert.equal(await canvas.getAttribute('data-offset'),'0');
     assert.doesNotMatch(await answer.innerText(),/Giriş koşulu|TP |SL |Okuma kapsamı:/);
   }
   const restoredDraws=await canvas.getAttribute('data-draws');
+  const stableTrace=await page.locator('#trace').textContent();
+  for(const prompt of ['US100/USD analiz et','CME:NAS100 grafiğini analiz et','Kraken US 100 göster','US100 ve BTC aç']){
+    await send(prompt);
+    assert.match(await answer.innerText(),/Tek bir piyasa belirt.*Grafiği değiştirmedim/,prompt);
+    assert.equal(await page.evaluate(()=>window.getFixtureStudy().running),false,prompt);
+    assert.equal(await page.locator('#trace').textContent(),stableTrace,prompt);
+    assert.equal(await canvas.getAttribute('data-draws'),restoredDraws,prompt);
+  }
+  console.log('Four Turkish chart tours and four conflicting index requests verified at',width);
   for(const prompt of ['Grafiğe çizerek analiz etme','Grafiğe çizerek analiz et ve emir aç',
     'Resmi grafiğe çizerek analiz et','Planı grafikte çizerek analiz et',
     'Analiz edip grafikte gösterme',analyzeAndShow+' ve emir aç','Resmi '+analyzeAndShow.toLocaleLowerCase('tr'),

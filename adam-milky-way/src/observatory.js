@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100041";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100042";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -265,7 +265,8 @@ const markets = [
   { name: 'Metals', tr: 'Metaller', position: [74, 63], symbols: metalSymbols },
   { name: 'Indices', tr: 'Endeksler', position: [87, 73], symbols: [
     ['S&P 500 CFD', '', 'SP:SPX', 'US500', sharedMarketLabel('S&P 500','SP500')],
-    ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC', sharedMarketLabel('NASDAQ 100','Nasdaq100')],
+    ['NASDAQ 100 CFD', '', 'NASDAQ:NDX', 'USTEC', sharedMarketLabel('NASDAQ 100','Nasdaq100',
+      'NAS100','NAS 100','US100','US 100','US Tech 100','USTECH100','US Tech100','USTech 100')],
   ] },
   { name: 'Stocks', tr: 'Hisseler', position: [57, 73], symbols: [
     ['AAPL', '', 'NASDAQ:AAPL', undefined, sharedMarketLabel('Apple')],
@@ -10651,6 +10652,20 @@ const adamChartSymbolShortcuts=Object.freeze({btc:'BTC/USD',xbt:'BTC/USD',bitcoi
 function adamIndexName(input){
   return String(input??'').replace(/\bs\s*&\s*p\s*500\b/gi,'SP500');
 }
+// The short index names refer only to the existing USTEC CFD. Do not let
+// a longer alias win over a second symbol or swallow a different product
+// in the free-text analysis fallback. Explicit comparisons validate both.
+function adamIndexAliasConflict(input){
+  const text=String(input).toLowerCase().replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'');
+  const alias=/\b(?:nas|us(?:\s*tech)?)\s*100\b/g;
+  if(!alias.test(text)||readAdamMarketCompare(text)?.targets?.length===2)return false;
+  const marked=text.replaceAll('#',' ').replace(alias,'#');
+  if(/[:/]\s*#|#\s*\//.test(marked))return true;
+  const rest=marked.replaceAll('#',' ');
+  if(/\b(?:kraken|binance|cme|spot|futures?|vadeli|m?nq[a-z]?\d*|ndx|usd[tc]?|eur|gbp|jpy|chf|cad|aud|try|btc|eth|sol|xbt|gold|altin|bakir|gumus)\b/.test(rest))return true;
+  const other=resolveChartQuestion(rest,instruments);
+  return Boolean(other.unknown||other.choices.some(item=>item.code!=='USTEC'));
+}
 function readAdamMarketSwitch(input){
   return readAdamSymbolSwitch(adamIndexName(input),target=>{
     const shortcut=Object.hasOwn(adamChartSymbolShortcuts,target)?adamChartSymbolShortcuts[target]:null;
@@ -13045,6 +13060,11 @@ byId('question-form').addEventListener('submit', (event) => {
     return;
   }
   const submitted = chartReadingDock?.isOpen()?(chartReadingDock.commandText?.(rawMessage)??rawMessage):rawMessage;
+  if(adamIndexAliasConflict(rawMessage)){
+    replyAdam(phrase('These shortcuts refer only to NASDAQ 100 CFD (USTEC). Specify a single market. The chart is unchanged.',
+      'Bu kısaltmalar yalnız NASDAQ 100 CFD (USTEC) içindir. Tek bir piyasa belirt. Grafiği değiştirmedim.'));
+    return;
+  }
   const choiceTurn=chartQuestion,drawChoice=choiceTurn?.drawChoice;
   if(drawChoice)delete choiceTurn.drawChoice;
   const scopedAction=chartReadingDock?.isOpen()?readWorkspaceAction(submitted):null;

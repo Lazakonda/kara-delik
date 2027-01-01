@@ -143,18 +143,24 @@ export async function checkPicker(browser,origin){
    assert(await page.locator('#chart').evaluate(n=>n===document.activeElement));
    const expected=['XAU/USD'];
    for(const [query,name] of [['Bitcoin','BTC/USD'],['Ethereum','ETH/USD'],['Solana','SOL/USD'],
-       ['Nasdaq 100','NASDAQ 100 CFD'],['S&P 500','S&P 500 CFD'],['Microsoft','MSFT']]){
+       ['Nasdaq 100','NASDAQ 100 CFD'],['US100','NASDAQ 100 CFD'],['NAS100','NASDAQ 100 CFD'],
+       ['US Tech 100','NASDAQ 100 CFD'],['NAS 100','NASDAQ 100 CFD'],['US 100','NASDAQ 100 CFD'],['S&P 500','S&P 500 CFD'],['Microsoft','MSFT']]){
     await launch.press('Enter');
     await search.fill(query);
     assert.equal(await rows.count(),1,query);
     assert.equal(await rows.first().getAttribute('data-market-search-symbol'),name,query);
-    assert.equal(await rows.first().getAttribute('title'),query==='Nasdaq 100'?'NASDAQ 100':query);
+    assert.equal(await rows.first().getAttribute('title'),name==='NASDAQ 100 CFD'?'NASDAQ 100':query);
+    if(width>=844&&name==='NASDAQ 100 CFD'){
+     const preview=page.locator('#workspace-symbol-preview');
+     assert.equal(await preview.getAttribute('data-symbol'),name);
+     assert.match(await preview.locator('p').textContent(),/^USTEC · (Indices|Endeksler) · Biquote$/);
+    }
     assert(await rows.first().evaluate(hit),query);
     await search.press('Enter');expected.push(name);
     assert.deepEqual(await page.evaluate(()=>window.picks),expected);
    }
    await launch.press('Enter');
-   for(const query of ['BTC/USDT','XBT/USDT','NQ','MNQ']){
+   for(const query of ['BTC/USDT','XBT/USDT','NQ','MNQ','NQH2027','NDX','US100/USD','NAS100/EUR']){
     await search.fill(query);await search.press('Enter');
     assert.equal(await rows.count(),0,query);
     assert.deepEqual(await page.evaluate(()=>window.picks),expected);
