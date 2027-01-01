@@ -20,7 +20,7 @@ export function mountAdamSlashMenu({input,phrase,isPending=()=>false}){
  }
  function refresh(){
    const found=adamSlashMatches(input.value);
-   if(!found||isPending()||input.value===ignored){dismiss();return;}
+   if(!found||doc.activeElement!==input||isPending()||input.value===ignored){dismiss();return;}
    const key=JSON.stringify([input.value,phrase('No command found','Komut bulunamadı')]);
    const changed=key!==rendered||box.hidden;
    if(changed){
@@ -52,14 +52,16 @@ export function mountAdamSlashMenu({input,phrase,isPending=()=>false}){
    input.focus({preventScroll:true});
    dismiss();
  }
+ input.addEventListener('blur',dismiss);
+ input.addEventListener('focus',refresh);
  input.addEventListener('input',()=>{ignored=null;refresh();});
  input.addEventListener('keydown',event=>{
-   if(box.hidden||event.isComposing||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey)return;
+   if(box.hidden||event.isComposing||event.keyCode===229||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey)return;
    if(!['Escape','ArrowDown','ArrowUp','Enter'].includes(event.key))return;
    event.preventDefault();event.stopImmediatePropagation();
    if(event.key==='Escape'){ignored=input.value;dismiss();}
    else if(event.key==='Enter'){
-     if(active>=0)options[active].dispatchEvent(new Event('adam-choose'));
+     if(!event.repeat&&active>=0)options[active].dispatchEvent(new Event('adam-choose'));
    }else if(options.length){
      active=(active+(event.key==='ArrowDown'?1:-1)+options.length)%options.length;
      mark();revealActive();

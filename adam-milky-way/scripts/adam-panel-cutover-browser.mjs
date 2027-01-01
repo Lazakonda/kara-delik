@@ -29,6 +29,7 @@ function renderChartAnswer(){
  else if(chartQuestion.intent==='levels'&&!chartQuestion.plot)present('Teyitli giriş yok. Üst zaman dilimi doğrulanmalı.','ready');
 }
 chartReadingDock.open({focus:false});
+window.refreshDock=chartReadingDock.refresh;
 form.addEventListener('submit',e=>{e.preventDefault();const input=byId('question-input').value;
  ${take('    const scanStatusScope=readScanSymbolCoverage(input);','    const action=chartReadingDock.workspace')}
 });
@@ -63,6 +64,38 @@ try{
     },true);
    });
    const sent=[];
+   // A held Enter must only accept the draft, not send it on autorepeat.
+   await draft.fill('/gri');
+   const grey=locale==='tr'?'gri':'Grey zones';
+   await page.keyboard.down('Enter');
+   assert.equal(await draft.inputValue(),grey);
+   await page.keyboard.down('Enter');await page.keyboard.up('Enter');
+   assert.deepEqual(await page.evaluate(()=>window.submissions),[]);
+   assert.equal(await draft.inputValue(),grey);
+   await draft.press('Enter');sent.push(grey);
+   assert.deepEqual(await page.evaluate(()=>window.submissions),sent);
+
+   await draft.fill('/fx');
+   for(const flags of [{isComposing:true},{keyCode:229},{repeat:true}]){
+    const blocked=await draft.evaluate((el,flags)=>{
+     const event=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...flags});
+     el.dispatchEvent(event);return event.defaultPrevented;
+    },flags);
+    assert.equal(blocked,!!flags.repeat,'do not consume IME composition');
+    assert.equal(await draft.inputValue(),'/fx');assert(await box.isVisible());
+   }
+   await draft.press('Tab');
+   assert(await draft.evaluate(el=>document.activeElement!==el));
+   await page.evaluate(()=>window.refreshDock());
+   assert(await box.isHidden());assert.equal(await draft.getAttribute('aria-activedescendant'),null);
+   await draft.focus();
+   assert(await box.isVisible());assert.equal(await draft.inputValue(),'/fx');
+   await draft.fill('/');await draft.press('ArrowDown');
+   assert.equal(await draft.getAttribute('aria-activedescendant'),'adam-slash-option-1');
+   await draft.press('Enter');assert.equal(await draft.inputValue(),grey);
+   await draft.press('Shift+Enter');
+   assert.equal(await draft.inputValue(),grey+'\n');
+   assert.deepEqual(await page.evaluate(()=>window.submissions),sent);
    for(const [key,tr,en] of [['gri','gri','Grey zones'],['vp','VP çiz','Show the volume profile'],
      ['fx','FX çiz','Draw FX'],['ıct','ICT çiz','Draw ICT'],['analiz','Analiz et','Analyze'],
      ['snipe','gri','Grey zones'],['gray','gri','Grey zones'],['analyze','Analiz et','Analyze']]){

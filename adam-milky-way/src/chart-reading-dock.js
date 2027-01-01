@@ -10,7 +10,7 @@ import {createAdamChartPreview} from './adam-chart-preview.js?v=99471';
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
 import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=100058';
-import {mountAdamSlashMenu} from './adam-slash-menu.js?v=100058';
+import {mountAdamSlashMenu} from './adam-slash-menu.js?v=100066';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
 import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99947';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99680';
@@ -415,6 +415,8 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
     input.addEventListener('keydown',event=>{
       if(pane.hidden||event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
       event.preventDefault();
+      // Holding Enter after accepting a shortcut must not send the new draft.
+      if(event.repeat)return;
       if(!pending&&decidedDraft().kind==='ok'&&input.value.trim()&&adamSlashMatches(input.value)===null)form.requestSubmit();
     });
     form.addEventListener('submit',event=>{
