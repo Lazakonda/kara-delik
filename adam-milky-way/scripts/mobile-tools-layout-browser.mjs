@@ -25,10 +25,50 @@ line.onclick=()=>{line.setAttribute('aria-pressed','true');document.querySelecto
 const scope=JSON.stringify(['biquote','XAU/USD','5','',null]);
 let items=[{kind:'trend',a:{time:60,price:400},b:{time:120,price:402}},{kind:'gannfan',a:{time:120,price:402},b:{time:300,price:410}}];
 let completeHistory=false;window.loadFinalAnchor=()=>{completeHistory=true;};
+let owner='tab-1',replaying=false;
 const saved=mountSavedDrawingsPanel({doc:document,phrase,storage:localStorage,
- getChart:()=>({scope,items,times:completeHistory?[60,120,300]:[60,120],label:'XAU/USD · 5 dk'}),
+ getChart:()=>replaying?null:({scope,owner,items,times:completeHistory?[60,120,300]:[60,120],label:'XAU/USD · 5 dk'}),
  apply:(key,next)=>{if(key!==scope)return false;items=next;return true;},returnToChart:()=>get('chart').focus()});
 window.clearDrawings=()=>{items=[];};window.drawings=()=>items;
+window.checkSavedReopen=async()=>{
+ const dialog=get('mw-saved-drawings'),field=dialog.querySelector('input'),save=dialog.querySelector('button[type=submit]');
+ const open=()=>saved.open(get('chart'));
+ const closed=()=>new Promise(resolve=>dialog.addEventListener('close',()=>resolve(),{once:true}));
+ const fill=text=>{field.value=text;field.dispatchEvent(new Event('input',{bubbles:true}));};
+ const next=async()=>{const done=closed();dialog.close();await done;open();};
+ const original=items;
+ open();fill('old');
+ const done=closed();
+ dialog.close();owner='tab-2';open();field.focus();fill('new');
+ await done;
+ fill('reopened');
+ const active=dialog.open&&document.activeElement===field&&!save.disabled;
+ save.click();
+ const sets=saved.execute({kind:'list'},scope).sets;
+ const once=sets.length===1&&sets[0].name==='reopened'&&sets[0].scope===scope&&
+   JSON.stringify(sets[0].objects)===JSON.stringify(original);
+ // Identical symbol, feed and interval but the dialog belongs to another tab.
+ await next();fill('foreign');owner='tab-3';save.click();
+ const isolated=saved.execute({kind:'list'},scope).sets.length===1&&field.disabled&&save.disabled;
+ await next();completeHistory=true;items=[];owner='tab-4';
+ dialog.querySelector('li button')?.click();
+ const blocked=dialog.open&&items.length===0&&field.disabled;
+ if(!dialog.open)open();
+ await next();replaying=true;
+ dialog.querySelector('li button')?.click();
+ const replaySafe=dialog.open&&items.length===0&&field.disabled;
+ replaying=false;
+ if(!dialog.open)open();
+ await next();
+ const canRestore=!!dialog.querySelector('li button');
+ if(canRestore){
+  const restored=closed();dialog.querySelector('li button').click();
+  if(!dialog.open)await restored;
+ }
+ const restored=canRestore&&!dialog.open&&document.activeElement===get('chart')&&
+   JSON.stringify(items)===JSON.stringify(original);
+ return {active,once,isolated,blocked,replaySafe,restored};
+};
 mountChartWorkspace({chart,phrase,openSavedDrawings:button=>saved.open(button),getStatus:()=>({mode:'current',caption:'biquote',hint:'Kaynak'})});
 document.body.dataset.ready='yes';
 </script></html>`;
@@ -48,6 +88,10 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.locator('body[data-ready=yes]').waitFor();
+  const reopened=await page.evaluate(()=>window.checkSavedReopen());
+  console.log('Saved drawing reopen and scope checks',width,reopened);
+  assert.deepEqual(reopened,{active:true,once:true,isolated:true,blocked:true,replaySafe:true,restored:true});
+  await page.reload();await page.locator('body[data-ready=yes]').waitFor();
   const workspace=page.locator('#mission-workspace'),chart=page.locator('#chart'),tools=page.locator('.workbench-mobile [data-workbench-tool=tools]');
   const chartRail=page.locator('.workspace-rail'),popup=page.locator('.workbench-rail:popover-open');
   assert(await chart.isVisible());

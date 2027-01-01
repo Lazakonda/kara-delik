@@ -13,7 +13,9 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
   const list=make('ul'),feedback=make('p');
   feedback.setAttribute('role','status');feedback.className='mw-saved-drawings-feedback';
   dialog.append(header,context,form,list,feedback);doc.body.append(dialog);
-  let bound=null,trigger=null,focusChartOnClose=false;
+  // The owner is transient; saved sets still belong to a market and timeframe.
+  let bound=null,owner=null,trigger=null,focusChartOnClose=false;
+  const matches=chart=>Boolean(bound&&chart?.scope===bound&&chart.owner===owner);
   function execute(action,expectedScope=null){
     const now=getChart();
     if(!now?.scope||expectedScope!==null&&now.scope!==expectedScope)return {kind:'scope'};
@@ -27,13 +29,14 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
     return apply(now.scope,result.objects)?result:{kind:'scope'};
   }
   function update({keepStatus=false}={}){
-    const chart=getChart(),exact=bound&&chart?.scope===bound;
+    const chart=getChart(),exact=matches(chart);
     title.textContent=phrase('Saved drawings','Kayıtlı Çizimler');
     close.textContent=phrase('Close','Kapat');
     caption.textContent=phrase('Drawing set name','Çizim setinin adı');
     name.placeholder=phrase('Example: ICT lines','Örnek: ICT çizgi');
     save.textContent=phrase('Save current drawings','Çizimleri kaydet');
-    context.textContent=exact?chart.label:phrase('Open a candle chart to save and load its drawings.','Çizimlerini kaydetmek ve açmak için mum grafiğine geç.');
+    context.textContent=exact?chart.label:bound?phrase('The chart changed. Reopen Saved drawings.',
+      'Grafik değişti. Kayıtlı Çizimler penceresini yeniden aç.'):phrase('Open a candle chart to save and load its drawings.','Çizimlerini kaydetmek ve açmak için mum grafiğine geç.');
     save.disabled=!exact||!chart.items.length||!name.value.trim();
     name.disabled=!exact;
     if(!keepStatus)feedback.textContent='';
@@ -45,8 +48,8 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
       count.textContent=String(set.objects.length)+' '+phrase('objects','nesne');
       load.append(label,count);row.append(load);
       load.addEventListener('click',()=>{
-        const now=getChart();
-        if(now?.scope!==bound){update();return;}
+        if(!dialog.open||!list.contains(load))return;
+        if(!matches(getChart())){update();return;}
         const result=execute({kind:'restore',name:set.name},bound);
         if(result.kind==='restore'){
           focusChartOnClose=true;dialog.close();return;
@@ -62,20 +65,29 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
   }
   function open(button){
     if(!dialog.open){
-      trigger=button;bound=getChart()?.scope??null;focusChartOnClose=false;name.value='';
+      const chart=getChart();
+      trigger=button;bound=chart?.scope??null;owner=chart?.owner;focusChartOnClose=false;name.value='';
       update();dialog.showModal();title.focus({preventScroll:true});
     }
   }
-  name.addEventListener('input',()=>{const chart=getChart();save.disabled=!bound||chart?.scope!==bound||!chart.items.length||!name.value.trim();});
+  name.addEventListener('input',()=>{
+    if(!dialog.open)return;
+    const chart=getChart();
+    if(!matches(chart)){update();return;}
+    save.disabled=!chart.items.length||!name.value.trim();
+  });
   close.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('close',()=>{
-    if(focusChartOnClose){focusChartOnClose=false;returnToChart();}else trigger?.focus({preventScroll:true});
-    bound=null;
+    // close is queued. A newer dialog may already own the field and chart.
+    if(dialog.open)return;
+    const target=trigger,toChart=focusChartOnClose;
+    trigger=null;bound=null;owner=null;focusChartOnClose=false;
+    if(toChart)returnToChart();else target?.focus({preventScroll:true});
   });
   form.addEventListener('submit',e=>{
     e.preventDefault();
-    const chart=getChart();
-    if(!bound||chart?.scope!==bound){update();return;}
+    if(!dialog.open)return;
+    if(!matches(getChart())){update();return;}
     const result=execute({kind:'save',name:name.value},bound);
     if(result.kind==='saved'){name.value='';update({keepStatus:true});}
     feedback.textContent=({
@@ -85,5 +97,5 @@ export function mountSavedDrawingsPanel({doc,phrase,storage,getChart,apply,retur
       unavailable:phrase('This browser could not save the drawings.','Tarayıcı çizimleri kaydedemedi.')
     })[result.kind]??phrase('Draw at least one object and enter a name.','Bir çizim yap ve sete ad ver.');
   });
-  return {open,execute,refresh:()=>{if(dialog.open&&getChart()?.scope!==bound)update();}};
+  return {open,execute,refresh:()=>{if(dialog.open&&!matches(getChart()))update();}};
 }

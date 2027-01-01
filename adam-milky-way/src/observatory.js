@@ -95,7 +95,7 @@ import {adamLayerTransaction} from './adam-layer-transaction.js?v=99644';
 import {adamScenarioProof,adamScenarioProofResult} from './adam-decision-proof.js?v=99644';
 import {chartObjects,readAdamChartObject,readAdamChartObjectRemoval,readAdamChartClarification} from './chart-object-catalog.js?v=99657';
 import {mountChartOrbit} from './chart-orbit-menu.js?v=99657';
-import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=99663';
+import {mountSavedDrawingsPanel} from './saved-drawings-panel.js?v=100043';
 import {mountChartIndicatorToolbar,mountChartPlotDetails} from './chart-indicator-toolbar.js?v=99658';
 import {mountWorkbench,mountChartWorkspace} from './workbench-shell.js?v=100029';
 import { mountPairWorkspace } from './chart-pair-workspace.js?v=99663';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100042";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100043";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -18448,8 +18448,8 @@ if(workbench&&drawingTools){
   savedDrawings=mountSavedDrawingsPanel({
     doc:document,phrase,storage:drawingStorage,
     getChart(){
-      const value=marketDrawings.get();
-      return view==='bars'&&state==='ready'&&replayEnd===null&&value.scope?{scope:value.scope,items:value.items,
+      const value=marketDrawings.get(),scope=objectTreeScope();
+      return scope&&scope===value.scope&&!pairWorkspace?.isOpen()?{scope,owner:objectTreeCurrentKey(scope),items:value.items,
         times:bars.map(bar=>bar[0]),label:[currentSymbol()[0],loadedInterval+phrase('m',' dk'),source].join(' · ')}:null;
     },
     apply(scope,items){
