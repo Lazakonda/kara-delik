@@ -28,13 +28,14 @@ window.mounts=(window.mounts||0)+1;
 finishTerminalBoot();`;
 let requests=[],mountRequests=0,releaseHeld;
 let respondSlow=()=>{},onceRoot=0,onceDependency=0;
+let rootRequests=0;
 const server=createServer((request,response)=>{
  const url=new URL(request.url,'http://localhost');
  if(url.pathname==='/'){
   const mode=url.searchParams.get('mode');
   const warm=url.searchParams.has('early')?{bundle:{chartAliases:[],chartHints:[]}}:null;
   response.setHeader('Set-Cookie','fixture-mode='+mode+'; SameSite=Lax; Path=/');
-  return response.setHeader('Content-Type','text/html; charset=utf-8').end(prepareTerminalBoot(fixture,{turkish:true,warm,timeout:1450,slowAfter:220}));
+  return response.setHeader('Content-Type','text/html; charset=utf-8').end(prepareTerminalBoot(fixture,{turkish:!url.searchParams.has('en'),warm,timeout:1450,slowAfter:220}));
  }
  if(url.pathname.endsWith('.css'))return response.setHeader('Content-Type','text/css').end('');
  const mode=request.headers.cookie?.match(/fixture-mode=([a-z-]+)/)?.[1];
@@ -64,6 +65,15 @@ const server=createServer((request,response)=>{
  }
  if(url.pathname==='/src/observatory.js'){
   response.setHeader('Cache-Control','no-store');
+  if(mode?.startsWith('root-')){
+   rootRequests++;
+   const status={'root-limit':429,'root-denied':403,'root-missing':404,
+    'root-then-limit':rootRequests===1?503:429,'root-timeout':408}[mode]??503;
+   if(rootRequests>1&&['root-timeout','root-transient','root-noise','root-unknown'].includes(mode))
+    return response.setHeader('Content-Type','text/javascript').end('document.documentElement.removeAttribute("data-adam-starting");document.getElementById("adam-entry-wait").remove();');
+   if(status===429)response.setHeader('Retry-After','60');
+   return response.writeHead(status).end();
+  }
   if(mode==='files')return response.writeHead(503).end();
   response.setHeader('Content-Type','text/javascript');
   if(mode==='runtime')return response.end('throw new Error("test-private-value");');
@@ -84,6 +94,48 @@ try{
   const context=await browser.newContext({viewport:{width,height:700},isMobile:width<500,hasTouch:width<500});
   const page=await context.newPage();
   page.setDefaultTimeout(5000);
+  // The current entry URL must be the one that failed. A different version,
+  // stale sample or missing Resource Timing cannot turn a 503 into a 429.
+  await page.addInitScript(()=>{
+   const mode=new URL(location.href).searchParams.get('mode');
+   if(!['root-noise','root-unknown'].includes(mode))return;
+   const read=performance.getEntriesByType.bind(performance);
+   performance.getEntriesByType=type=>{
+    if(type!=='resource')return read(type);
+    if(mode==='root-unknown')return [];
+    const name=document.querySelector('script[src*="observatory.js"]').src;
+    const sample={initiatorType:'script',responseStatus:429,name,startTime:performance.now()};
+    return [{...sample,startTime:-9000},{...sample,name:name+'&wrong=fixture-private'},
+     {...sample,responseStatus:'429'},{...sample,responseStatus:429.5}];
+   };
+  });
+  for(const en of [false,true]){
+   for(const [mode,expected,code] of [['root-limit',1,429],['root-denied',1,403],['root-missing',1,404],['root-then-limit',2,429]]){
+    rootRequests=0;
+    await page.goto(url+'/?mode='+mode+'&private=fixture-private'+(en?'&en':''),{waitUntil:'commit'});
+    const status=page.locator('#adam-entry-status[data-phase=files]');
+    await status.waitFor();
+    assert.equal(rootRequests,expected,mode);
+    const text=await status.textContent();
+    assert(text.includes(en?'BOOT-01':'AÇ-01')&&text.includes('observatory.js · HTTP '+code));
+    assert.doesNotMatch(text,/fixture-private|bootRetry|http:|[?]v=/);
+    if(code===429)assert.match(text,en?/too many requests/i:/çok fazla istek/i);
+    const back=page.getByRole('button',{name:en?'Return to sign-in':'Giriş ekranına dön'});
+    assert(await back.isVisible());assert(await back.evaluate(el=>el===document.activeElement));
+    assert.equal(await page.getByText('Grafik hazır').isVisible(),false);
+    if(mode==='root-limit'){
+     await context.setOffline(true);await page.waitForSelector('#adam-entry-status[data-phase=offline-failed]');
+     await context.setOffline(false);await status.waitFor();
+     assert.equal(await status.textContent(),text);assert.equal(rootRequests,expected);
+    }
+   }
+  }
+  for(const mode of ['root-transient','root-timeout','root-noise','root-unknown']){
+   rootRequests=0;await page.goto(url+'/?mode='+mode,{waitUntil:'commit'});
+   await page.getByText('Grafik hazır').waitFor();
+   assert.equal(rootRequests,2,mode);
+  }
+  console.log(width+'px: TR/EN 429, 403, 404 and 503 to 429, recovery, focus, offline and current evidence passed.');
   for(const [mode,phase,code] of [['files','files','AÇ-01'],['dependency','files','AÇ-01'],['runtime','startup','AÇ-02'],['dependency-runtime','startup','AÇ-02']]){
    await page.goto(url+'/?mode='+mode,{waitUntil:'commit'});
    await page.waitForSelector('#adam-entry-status[data-phase='+phase+']');
