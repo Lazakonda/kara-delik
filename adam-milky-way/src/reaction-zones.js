@@ -67,9 +67,15 @@ export function reactionZones(rows,end,seconds,now=Math.floor(Date.now()/1000)){
           }
         }else z.inside=false;
       }
-      if(!sides[s]||z.touch===null||z.arrow===null&&i-z.touch>3){
-        const area=candidate(i,lower),other=sides[1-s];
-        if(area&&(!sides[s]||z.touch!==null||(lower?area.bottom>z.top:area.top<z.bottom))&&
+    }
+    // Both replacements see the same survivors at this close. A broken
+    // opposite area must not veto a new base just because it ran second.
+    const [below,above]=sides;
+    for(let s=0;s<2;s++){
+      const lower=s===0,z=lower?below:above;
+      if(!z||z.touch===null||z.arrow===null&&i-z.touch>3){
+        const area=candidate(i,lower),other=lower?above:below;
+        if(area&&(!z||z.touch!==null||(lower?area.bottom>z.top:area.top<z.bottom))&&
            (!other||(lower?area.top<other.bottom:area.bottom>other.top)))sides[s]=area;
       }
     }

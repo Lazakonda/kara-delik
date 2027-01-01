@@ -47,6 +47,66 @@ for(const sec of [60,300,900,1800,3600,7200,14400,86400])for(const lower of [tru
   assert.equal(paintReactionZones(ctx,[test],{...axes,bottom:25},true),0);
   assert.deepEqual(bars,before);
 }
+// A close can retire one side and confirm a replacement on the other.
+// Inverting all prices must mirror every closed prefix, not just the last one.
+const rollover=[...Array(9).fill([107,108,106,107]),[109,110,108,109],[108,108.5,107,108],
+ [107,108,106,107],[108,110,107,109.5],[109.5,110,109,109.75],[109.5,110,109,109.75],
+ [109.75,110,108.75,109.75],[109.75,110.25,109.5,110],[110,113,109.75,112],[112,113,109,111]];
+function checkMirror(prices,sec,start=1){
+ const series=[prices,prices.map(([o,h,l,c])=>[220-o,220-l,220-h,220-c])]
+  .map(list=>Object.freeze(list.map((b,i)=>Object.freeze([(i+1)*sec,...b]))));
+ for(let end=start;end<=prices.length;end++){
+  const now=(end+1)*sec;
+  const [a,b]=series.map(rows=>{
+   const closed=rows.slice(0,end);
+   const out=reactionZones(closed,end,sec,now);
+   assert.equal(out.count,end);
+   assert.deepEqual(reactionZones(rows,end,sec,now),out);
+   assert.deepEqual(packedReactionZones(rows,end,sec,now),out);
+   return out.zones;
+  });
+  assert.equal(a.length,b.length);
+  for(const z of a){
+   const opposite=b.find(r=>r.lower!==z.lower);
+   assert(opposite);
+   for(const k of ['formed','origin','tests','inside','touch','ambiguous','arrow'])
+    assert.equal(z[k],opposite[k],k+' at prefix '+end);
+   for(const [u,v] of [[z.bottom,opposite.top],[z.top,opposite.bottom],[z.mid,opposite.mid]])
+    assert(Math.abs(u+v-220)<1e-10);
+   if(z.arrow!==null)assert.equal(z.tip+opposite.tip,220);
+  }
+ }
+ return series;
+}
+for(const sec of [60,300,900,1800,3600,7200,14400,86400]){
+ const series=checkMirror(rollover,sec);
+ for(const [side,rows] of series.entries()){
+  const read=n=>reactionZones(rows,n,sec,(n+1)*sec).zones;
+  assert.equal(read(17).length,2);
+  const [z]=read(18);
+  assert.deepEqual([z.lower,z.formed,z.origin,z.mid,z.touch,z.arrow],[!side,17,15,side?110.75:109.25,null,null]);
+  const [hit]=read(19);
+  assert.deepEqual([hit.bottom,hit.top,hit.touch,hit.arrow,hit.tip],[z.bottom,z.top,18,18,side?111:109]);
+  assert.equal(reactionZones(rows,19,sec,20*sec-1).zones.length,0);
+  const calls=[],ctx=new Proxy({},{get:(_,k)=>(...args)=>calls.push([k,...args])});
+  const axes={first:10,position:i=>20+i*12,y:p=>1200-p*10,left:10,right:320,step:12,top:10,bottom:200};
+  assert.equal(paintReactionZones(ctx,[z],axes,true),0);
+  assert.equal(paintReactionZones(ctx,[hit],axes,true),1);
+  assert.deepEqual(calls.find(t=>t[0]==='arc').slice(1,3),[axes.position(8),axes.y(hit.tip)]);
+ }
+}
+// Seeded whole-price paths, with mixed overlapping wicks and multiple breaks.
+let seed=310;
+const roll=n=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)%n;
+for(let trial=0;trial<32;trial++){
+ let close=110;
+ const path=Array.from({length:80},()=>{
+  const open=close;
+  close=Math.max(70,Math.min(150,open+roll(13)-6));
+  return [open,Math.max(open,close)+1+roll(5),Math.min(open,close)-1-roll(5),close];
+ });
+ checkMirror(path,300,12);
+}
 // Simultaneous tests cannot assign an intrabar order.
 const dual=[...input.slice(0,12),[106,109,105,107],[106,107,104,105],[105,106,103,104],[104,110,99,104]]
  .map((r,i)=>[(i+1)*60,...r]);
