@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100051';
-export const releaseLabel = '5.1.316';
+export const releaseVersion = '100052';
+export const releaseLabel = '5.1.317';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.
@@ -94,6 +94,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     files:'Grafik yüklenemedi (AÇ-01). Bağlantını kontrol edip giriş ekranından tekrar dene.',
     limited:'Sunucuya çok fazla istek gönderildi (AÇ-01). Bir süre bekleyip tekrar dene.',
     unavailable:'Sunucu grafik dosyasını göndermedi (AÇ-01). Giriş ekranına dönebilirsin.',
+    server:'Sunucu grafik dosyasını iletemedi (AÇ-01). Biraz sonra tekrar dene.',
     recovering:'Grafik dosyaları yeniden yükleniyor',
     startup:'Grafik açılırken uygulama hatası oluştu (AÇ-02).',
     styles:'Grafik düzeni yüklenemedi (AÇ-05). Giriş ekranına dönüp tekrar dene.',
@@ -103,6 +104,7 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     files:'The chart could not load (BOOT-01). Check your connection and try again from sign-in.',
     limited:'Too many requests (BOOT-01). Wait a while before trying again.',
     unavailable:'The server did not provide the chart file (BOOT-01). You can return to sign-in.',
+    server:'The server could not send a chart file (BOOT-01). Try again later.',
     recovering:'Retrying chart files',
     startup:'The application encountered an error while starting the chart (BOOT-02).',
     styles:'The chart layout could not load (BOOT-05). Return to sign-in and try again.',
@@ -157,25 +159,28 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
     const failedAsset=rootUrl=>{
       try{
         const files=globalThis.performance?.getEntriesByType?.('resource')??[];
-        const script=item=>item.initiatorType==='script'||item.initiatorType==='link';
-        const root=files.findLast(item=>script(item)&&item.name===rootUrl&&item.startTime>=attemptStart);
-        // Only the current root request can end the retry cycle on a 4xx.
-        // A timeout (408), missing timing or a transient outage can recover.
-        const code=root?.responseStatus;
-        if(root?.initiatorType==='script'&&Number.isInteger(code)&&code>=400&&code<500&&code!==408){
-          return {detail:' observatory.js · HTTP '+code,stop:true,limited:code===429};
-        }
+        // Hints can fail independently of the import, even on a successful
+        // boot. Only use actual script requests from this attempt.
+        const script=item=>item.initiatorType==='script'&&Number.isFinite(item.startTime)&&item.startTime>=attemptStart;
+        const root=files.findLast(item=>script(item)&&item.name===rootUrl);
+        if(!Number.isInteger(root?.responseStatus))return null;
+        const describe=(name,code,nested)=>({
+          detail:' '+name+' · HTTP '+code,
+          message:code===429?copy.limited:code>=500?copy.server:code===408?copy.files:copy.unavailable,
+          // A transient root failure can recover. A failed nested module
+          // remains failed in this document even with a new root URL.
+          stop:nested||(code<500&&code!==408)
+        });
+        const code=root.responseStatus;
+        if(code>=400&&code<=599)return describe('observatory.js',code,false);
+        if(code<200||code>=300)return null;
         for(let i=files.length-1;i>=0;i--){
           const item=files[i];
-          if(!script(item)||!Number.isInteger(item.responseStatus)||item.responseStatus<400||item.responseStatus>599||
-             !terminalScript(item.name,true)||item.startTime<attemptStart)continue;
+          if(!script(item)||item.startTime<root.startTime||!Number.isInteger(item.responseStatus)||
+             item.responseStatus<400||item.responseStatus>599||!terminalScript(item.name,true))continue;
           const name=new URL(item.name).pathname.split('/').pop();
-          if(name==='observatory.js'&&item!==root)continue;
-          if(name==='chart-core-pack.js'||name==='adam-reading-copy.js')continue; // optional, own fallback
-          // A successful root followed by a failed nested import stays failed in
-          // this document's module map. A new root URL cannot retry that import.
-          const nested=name!=='observatory.js'&&root?.responseStatus>=200&&root.responseStatus<300&&item.startTime>=root.startTime;
-          return {detail:' '+name+' · HTTP '+item.responseStatus,nested};
+          if(name==='observatory.js'||name==='chart-core-pack.js'||name==='adam-reading-copy.js')continue;
+          return describe(name,item.responseStatus,true);
         }
       }catch{}
       return null;
@@ -272,8 +277,8 @@ export function prepareTerminalBoot(html, { turkish = false, version = releaseVe
       if(entry&&asset!==entry||waiting)return;
       const evidence=failedAsset(asset.src);
       detail=evidence?.detail??'';
-      fileCopy=evidence?.limited?copy.limited:evidence?.stop?copy.unavailable:copy.files;
-      if(event.isTrusted&&!evidence?.stop&&!evidence?.nested&&asset.type==='module'&&attempts<delays.length&&
+      fileCopy=evidence?.message??copy.files;
+      if(event.isTrusted&&!evidence?.stop&&asset.type==='module'&&attempts<delays.length&&
         (entry||new URL(asset.src).search==='?v=${version}')){
         entry=asset;waiting=true;
       }

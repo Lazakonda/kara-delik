@@ -33,7 +33,8 @@ const server=createServer((request,response)=>{
  const url=new URL(request.url,'http://localhost');
  if(url.pathname==='/'){
   const mode=url.searchParams.get('mode');
-  const warm=url.searchParams.has('early')?{bundle:{chartAliases:[],chartHints:[]}}:null;
+  const warm=mode?.startsWith('nested-')?{bundle:{chartAliases:[],chartHints:['critical.js?v=234']}}:
+    url.searchParams.has('early')?{bundle:{chartAliases:[],chartHints:[]}}:null;
   response.setHeader('Set-Cookie','fixture-mode='+mode+'; SameSite=Lax; Path=/');
   return response.setHeader('Content-Type','text/html; charset=utf-8').end(prepareTerminalBoot(fixture,{turkish:!url.searchParams.has('en'),warm,timeout:1450,slowAfter:220}));
  }
@@ -55,6 +56,11 @@ const server=createServer((request,response)=>{
   }
   return response.end(body);
  }
+ if(mode?.startsWith('nested-')&&url.pathname==='/src/critical.js'){
+  const status={'nested-limit':429,'nested-denied':403,'nested-missing':404,'nested-server':503,
+    'nested-retry':503,'nested-ok':200}[mode];
+  return response.writeHead(status,{'Cache-Control':'no-store','Content-Type':'text/javascript'}).end();
+ }
  if(url.pathname.endsWith('dependency.js')){
   if(mode==='dependency-once'){
    if(++onceDependency===1)return response.writeHead(503,{'Cache-Control':'no-store'}).end();
@@ -65,6 +71,13 @@ const server=createServer((request,response)=>{
  }
  if(url.pathname==='/src/observatory.js'){
   response.setHeader('Cache-Control','no-store');
+  if(mode?.startsWith('nested-')){
+   rootRequests++;
+   if(mode==='nested-retry'&&rootRequests===1)return response.writeHead(503).end();
+   // Give the hint a head start. Its result alone does not identify a failed import.
+   return setTimeout(()=>response.setHeader('Content-Type','text/javascript').end(
+    'import "./critical.js?v=234"; window.mounted=(window.mounted||0)+1; document.documentElement.removeAttribute("data-adam-starting"); document.getElementById("adam-entry-wait").remove();'),65);
+  }
   if(mode?.startsWith('root-')){
    rootRequests++;
    const status={'root-limit':429,'root-denied':403,'root-missing':404,
@@ -98,18 +111,50 @@ try{
   // stale sample or missing Resource Timing cannot turn a 503 into a 429.
   await page.addInitScript(()=>{
    const mode=new URL(location.href).searchParams.get('mode');
-   if(!['root-noise','root-unknown'].includes(mode))return;
+   if(!['root-noise','root-unknown','nested-server','root-server'].includes(mode))return;
    const read=performance.getEntriesByType.bind(performance);
    performance.getEntriesByType=type=>{
     if(type!=='resource')return read(type);
     if(mode==='root-unknown')return [];
     const name=document.querySelector('script[src*="observatory.js"]').src;
     const sample={initiatorType:'script',responseStatus:429,name,startTime:performance.now()};
+    if(mode==='nested-server'||mode==='root-server'){
+     const unrelated={...sample,name:new URL('/src/hint.js?private=fixture-private',location.href).href};
+     return [...read(type),{...unrelated,initiatorType:'link'},{...unrelated,startTime:-1},
+      {...unrelated,startTime:NaN},{...unrelated,name:new URL('/src/adam-reading-copy.js',location.href).href}];
+    }
     return [{...sample,startTime:-9000},{...sample,name:name+'&wrong=fixture-private'},
      {...sample,responseStatus:'429'},{...sample,responseStatus:429.5}];
    };
   });
   for(const en of [false,true]){
+   for(const [mode,code,count] of [['nested-limit',429,1],['nested-denied',403,1],['nested-missing',404,1],
+     ['nested-server',503,1],['nested-retry',503,2],['root-server',503,3],['nested-ok',200,1]]){
+    rootRequests=0;
+    await page.goto(url+'/?mode='+mode+'&private=fixture-private'+(en?'&en':''),{waitUntil:'commit'});
+    if(code===200){
+     await page.getByText('Grafik hazır').waitFor();
+     assert.equal(await page.evaluate(()=>window.mounted),1);
+    }else{
+     const status=page.locator('#adam-entry-status[data-phase=files]');
+     await status.waitFor();
+     const text=await status.textContent();
+     const filename=mode==='root-server'?'observatory.js':'critical.js';
+     assert(text.includes(en?'BOOT-01':'AÇ-01')&&text.includes(filename+' · HTTP '+code),text);
+     assert.doesNotMatch(text,/fixture-private|hint.js|bootRetry|http:|[?]v=|Check your connection|Bağlantını kontrol/i);
+     if(code===429)assert.match(text,en?/too many requests/i:/çok fazla istek/i);
+     else if(code>=500)assert.match(text,en?/try again later/i:/biraz sonra tekrar dene/i);
+     else assert.match(text,en?/did not provide/i:/göndermedi/i);
+     assert.equal(await page.getByText('Grafik hazır').isVisible(),false);
+     assert(await page.locator('#adam-entry-retry').evaluate(el=>!el.hidden&&el===document.activeElement));
+     if(mode==='nested-limit'){
+      await context.setOffline(true);await page.waitForSelector('#adam-entry-status[data-phase=offline-failed]');
+      await context.setOffline(false);await status.waitFor();
+      assert.equal(await status.textContent(),text);
+     }
+    }
+    assert.equal(rootRequests,count,mode);
+   }
    for(const [mode,expected,code] of [['root-limit',1,429],['root-denied',1,403],['root-missing',1,404],['root-then-limit',2,429]]){
     rootRequests=0;
     await page.goto(url+'/?mode='+mode+'&private=fixture-private'+(en?'&en':''),{waitUntil:'commit'});

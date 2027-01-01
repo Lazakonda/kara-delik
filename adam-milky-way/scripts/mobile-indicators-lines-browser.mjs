@@ -88,6 +88,10 @@ try{
   assert.equal(await labels.count(),1);await labels.first()[width<500?'tap':'click']();
   assert.equal(await labels.first().getAttribute('aria-pressed'),'true');
   await dlg.getByRole('button',{name:'Kapat',exact:true}).click();await dlg.waitFor({state:'hidden'});
+  // The dialog can already be hidden before its close event returns
+  // the controls to the chart. Wait for the real layout before tapping.
+  await page.locator('#home > #layers').waitFor({state:'attached'});
+  assert.equal(await page.locator('#home > #chart-presets').count(),1);
   assert.equal(await page.evaluate(()=>window.fixture.same()),true);
   const canvas=page.locator('#graph'),orbit=page.locator('.chart-orbit');
   const tap=(x,y)=>width<500?page.touchscreen.tap(x,y):page.mouse.click(x,y);
