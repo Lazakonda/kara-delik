@@ -157,6 +157,37 @@ try{
   await set('normal');await pick('ETH/USD');await active.filter({hasText:'ETH/USD'}).waitFor();
   console.log('Native tab preloads reject a response from before a disconnect at '+width);
   assert.equal(await tabs.count(),2);assert.equal((await get()).scope.symbol,'ETH/USD');
+  // Browser/OS shortcuts, IME events and keys handled earlier are not tab commands.
+  const keyOnTab=async(key,options)=>active.evaluate((tab,[key,{handled,...init}])=>{
+   const event=new KeyboardEvent('keydown',{key,...init,cancelable:true,bubbles:true});
+   if(handled)event.preventDefault();
+   tab.dispatchEvent(event);
+   return event.defaultPrevented;
+  },[key,options]);
+  const shortcutCases=[['ArrowLeft',{altKey:true}],['Home',{ctrlKey:true}],['ArrowRight',{metaKey:true}],
+   ['ArrowLeft',{shiftKey:true}],['Home',{isComposing:true}],['ArrowRight',{keyCode:229}],['ArrowRight',{handled:true}]];
+  const stripState=()=>active.evaluate(tab=>[tab.dataset.chartTab,tab===document.activeElement,
+   tab.closest('.mw-chart-tabs').getAttribute('aria-busy'),window.fixture.get()]);
+  await active.focus();
+  const steady=await stripState();
+  assert.deepEqual(steady.slice(1,3),[true,'false']);
+  for(const [key,opts] of shortcutCases){
+   assert.equal(await keyOnTab(key,opts),!!opts.handled,key+JSON.stringify(opts));
+   assert.deepEqual(await stripState(),steady);
+  }
+  await set('delay');await active.press('Home');
+  await status.filter({hasText:'Yükleniyor: BTC/USD'}).waitFor();
+  const pending=await stripState();
+  assert.deepEqual(pending.slice(0,3),[steady[0],true,'true']);
+  for(const [,opts] of shortcutCases){
+   assert.equal(await keyOnTab('Escape',opts),!!opts.handled);
+   assert.deepEqual(await stripState(),pending);
+  }
+  await active.press('Escape');
+  await page.evaluate(()=>window.fixture.release(false));
+  assert.deepEqual(await stripState(),[steady[0],true,'false',pending[3]]);
+  assert.equal(await status.innerText(),'');
+  console.log(width+'px: modified, composing and consumed keys preserve tab, focus and pending read; plain Escape cancels.');
   await page.locator('#lens').selectOption('15');await page.locator('#chart-types select').selectOption('line');
   await assertActive(/ETH\/USD · 15 dk/);
   await set('normal');await active.press('Home');await active.filter({hasText:'BTC/USD'}).waitFor();

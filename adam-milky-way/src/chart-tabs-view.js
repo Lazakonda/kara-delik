@@ -144,13 +144,16 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
   return {kind:closed?'ready':'unavailable'};
  }
  plus.addEventListener('click',()=>{if(allowed()&&tabs.list().length<8)openSearch(add);});
+ // Leave shortcuts and composition (including legacy IME key 229) to their owner.
+ const plainKey=e=>!e.defaultPrevented&&!e.isComposing&&e.keyCode!==229&&
+  !e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey;
  list.addEventListener('keydown',event=>{
-  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  if(!plainKey(event)||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
   const rows=tabs.list(),index=rows.findIndex(x=>x.active);
   const next=event.key==='Home'?0:event.key==='End'?rows.length-1:(index+(event.key==='ArrowRight'?1:-1)+rows.length)%rows.length;
   event.preventDefault();void select(rows[next].id);
  });
- wrap.addEventListener('keydown',e=>{if(e.key==='Escape'&&transition.cancel()){e.stopPropagation();revealActive(true);}});
+ wrap.addEventListener('keydown',e=>{if(e.key==='Escape'&&plainKey(e)&&transition.cancel()){e.stopPropagation();revealActive(true);}});
  refresh();
  return {refresh,list:tabs.list,add,select,close:closeTab};
 }
