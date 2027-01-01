@@ -172,7 +172,11 @@ try{
   for(const [input,name] of [
    ['Bitcoin aç','BTC/USD'],['open Ethereum chart','ETH/USD'],['XBT/USD aç','BTC/USD'],
    ['Solana grafiğine geç','SOL/USD'],['Nasdaq 100 4 saat aç','NASDAQ 100 CFD'],
-   ['S&P 500 aç','S&P 500 CFD'],['Apple aç','AAPL'],['Microsoft aç','MSFT'],['NVIDIA aç','NVDA']
+   ['S&P 500 aç','S&P 500 CFD'],['Apple aç','AAPL'],['Microsoft aç','MSFT'],['NVIDIA aç','NVDA'],
+   ["Bitcoin'i aç",'BTC/USD'],['Ethereum’u göster','ETH/USD'],["Solana'yı aç",'SOL/USD'],
+   ["BTC'yi aç",'BTC/USD'],["XAU/USD'yi aç",'XAU/USD'],["EURUSD'yi göster",'EUR/USD'],
+   ["NASDAQ 100'ü aç",'NASDAQ 100 CFD'],["S&P 500'ü aç",'S&P 500 CFD'],
+   ["USTEC'i aç",'NASDAQ 100 CFD'],["Microsoft'u aç",'MSFT']
   ]){
    const before=await page.evaluate(()=>window.scope());
    await ask(input,/yükleniyor/);
@@ -182,12 +186,17 @@ try{
    assert((await answer.textContent()).includes('açıldı: '+name),input);
   }
   const beforeReplay=await page.evaluate(()=>window.scope());
-  for(const input of ['Bitcoin aç?','Nasdaq 100 15 dk aç？','Open Microsoft?','“Solana aç”',
+  await ask("Bakır'ı göster",/COPPERUSDT · XCU\/USD/);
+  assert.deepEqual(await page.evaluate(()=>window.scope()),beforeReplay);
+  for(const input of ["Bitcoin'i aç?",'“Solana’yı aç”',"BTC'yi açma","BTC'yi ve ETH'yi aç",
+   "BTC/USDT'yi aç","NQ'yu aç","MNQ'yu aç","BTC'yi emir aç","BTC'yi sat","SOL;u göster",
+   'Bitcoin aç?','Nasdaq 100 15 dk aç？','Open Microsoft?','“Solana aç”',
    'Bitcoin açma','Nasdaq 100 ve Ethereum aç','BTC/USDT aç','NQ aç','MNQ aç','sol kenarı göster']){
    await ask(input,/soru işareti|örnek olarak|Başka araç|bulunamadı/);
    assert.deepEqual(await page.evaluate(()=>window.scope()),beforeReplay,input);
   }
   await page.evaluate(()=>window.replay());
+  await ask("Bitcoin'i aç",/mum tekrarından çık/);
   await ask('Bitcoin aç',/mum tekrarından çık/);
   await ask('15 dakikadan 4 saate geç',/mum tekrarından çık/);
   await ask('EURUSD’ye geç',/mum tekrarından çık/);

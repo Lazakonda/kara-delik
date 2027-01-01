@@ -23,7 +23,12 @@ export function readAdamSymbolSwitch(input,resolve){
       .filter(Boolean).some(v=>normalized(v).replace(/[ /]/g,'')===key));
     return exact.length===1?{kind:'resolved',instrument:exact[0]}:null;
   }
-  let target=(suffix?.[1]??prefix[1]).replace(/ (?:ya|ye|a|e)$/,'').trim();
+  // For "BTC'yi aç" and "Ethereum’u göster", require the apostrophe in
+  // the original request. Never trim a ticker ending or accept a separator
+  // such as ";" as an apostrophe. The full remaining name must still match.
+  const objectEnding=suffix&&/ (?:ac(?:ar)?|goster(?:ir)?)$/.test(text)&&
+    /[\p{L}\p{N}]['’]y?[iıuüİ](?=\s)/iu.test(String(input));
+  let target=(suffix?.[1]??prefix[1]).replace(objectEnding?/ y?[iu]$/:/ (?:ya|ye|a|e)$/,'').trim();
   // Two-word currency names are accepted only in these exact metal-chart forms.
   const exactMetalAmount=/^(?:avustralya dolari cinsinden (?:altin|gumus)|japon yeni cinsinden gumus)$/.test(target);
   if(!exactMetalAmount&&!/^[a-z0-9]{2,16}(?:(?:\/| ?\/ ?| )[a-z0-9]{2,16}){0,2}$/.test(target))return null;
@@ -31,7 +36,7 @@ export function readAdamSymbolSwitch(input,resolve){
   const code=s=>normalized(s).replace(/[ /]/g,'');
   const matches=item=>[item.name,item.code,...(item.aliases??[])].filter(Boolean).some(v=>code(v)===code(target));
   let result=resolve(target);
-  if(!result.instrument&&!result.choices?.length&&/^[a-z0-9]{5,18}(?:ye|ya)$/.test(target)){
+  if(!objectEnding&&!result.instrument&&!result.choices?.length&&/^[a-z0-9]{5,18}(?:ye|ya)$/.test(target)){
     target=target.slice(0,-2);result=resolve(target);
   }
   const choices=(result.choices??[]).filter(matches);

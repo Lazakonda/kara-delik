@@ -18,6 +18,19 @@ for(const [input,name] of [['EURUSD’ye geç','EUR/USD'],['EURUSDye geç','EUR/
  assert.equal(read(input)?.instrument?.name,name,input);
 assert.equal(read('altın grafiğini aç').instrument.name,'XAU/USD');
 for(const [input,name] of [
+ ["Bitcoin'i aç",'BTC/USD'],['Ethereum’u göster','ETH/USD'],["Solana'yı aç",'SOL/USD'],
+ ["BTC'yi aç",'BTC/USD'],['BTC’Yİ AÇ','BTC/USD'],['XAU/USD’yi aç','XAU/USD'],["EURUSD'yi göster",'EUR/USD'],
+ ['Adam, lütfen ETH’yi gösterir misin','ETH/USD'],["WTI'yı aç",'WTI']
+]){
+ assert.equal(read(input)?.instrument?.name,name,input);
+ assert.equal(read(correctChartText(input))?.instrument?.name,name,input);
+}
+assert.deepEqual(read("Bakır’ı göster").choices,['COPPERUSDT','XCU/USD']);
+for(const input of ["BTC'yi açma","BTC'yi ve ETH'yi aç","BTC'yi al","BTC'yi işlem aç",
+ "BTC/USDT'yi aç","NQ'yu aç","MNQ'yu göster","BTC'yi alarm aç","ABC/USD'yi aç",
+ "BTCYI aç","EURUSDye’yi aç","BTCEUR'i aç","BTC'yi geç","open BTC'yi","BTC;yi aç","ETH'yi değil BTC'yi aç"])
+ assert.notEqual(read(input)?.kind,'resolved',input);
+for(const [input,name] of [
  ['Altının euro grafiğini aç','XAU/EUR'],['Euro cinsinden altın grafiğine geç','XAU/EUR'],
  ['Altının dolar grafiğini aç','XAU/USD'],['USD cinsinden altın grafiğine geç','XAU/USD']
 ]){
