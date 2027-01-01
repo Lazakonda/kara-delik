@@ -10,7 +10,7 @@ const html=`<!doctype html><meta name="viewport" content="width=device-width,ini
 <script type=module>
 import {mountPriceAlertPanel} from '/src/price-alert-panel.js';
 import {createLiveMarketView} from '/src/live-market-view.js';
-const language=location.search==='?en'?0:1;
+let language=location.search==='?en'?0:1;
 const phrase=(en,tr)=>language?tr:en;
 ${production.slice(start,end)}
 let clock=1800000000000;Date.now=()=>clock;
@@ -26,6 +26,8 @@ window.tick=(price,delay=100)=>{
  clock+=delay;p.feed({...ctx,key:'gold',symbol:'XAU/USD',kind:'quote',verified:true,basis:'mid',price,at:clock},token);
 };
 window.moved=()=>p.boundaries({roof:105,floor:96});
+window.setBand=(roof,floor)=>p.boundaries({roof,floor});
+window.translate=()=>{language=1-language;window.refresh();};
 window.prepareClose=()=>{clock=Math.ceil(clock/300000)*300000+5000;
  const prev=clock-5000,fields={...ctx,kind:'closed',basis:'provider-close',verified:true,accepted:true};
  p.update({...ctx,baseline:{...fields,price:100,at:prev}},{language});
@@ -176,6 +178,69 @@ try{
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.deepEqual(errors,[]);await page.close();
   console.log(width+'px '+lang+': exact manual threshold, pause, crossing, retained log and tiny level.');
+ }
+ // Presets must round-trip through the same strict decimal input as a manual level.
+ // Redrawing or firing an existing alarm must not imply a bad replacement was accepted.
+ for(const width of [320,390,1440])for(const lang of ['tr','en']){
+  const tr=lang==='tr',page=await browser.newPage({isMobile:width<500,hasTouch:width<500,viewport:{width,height:760}});
+  page.setDefaultTimeout(8000);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?'+lang);
+  await page.locator('body[data-ready=yes]').waitFor();
+  const panel=page.locator('.price-alert'),out=panel.locator('output'),field=panel.locator('input[type=text]');
+  const submit=panel.locator('button[type=submit]'),error=panel.locator('form [role=alert]');
+  const roof=panel.getByRole('button',{name:/Use roof|Çatıyı seç/}),floor=panel.getByRole('button',{name:/Use floor|Zemini seç/});
+  await panel.locator('summary').click();
+  await panel.locator('select').first().selectOption('touch');
+  const pick=async(button,price)=>{
+   await button.click();
+   const raw=await field.inputValue();
+   assert.match(raw,/^[0-9]+(?:[.,][0-9]+)?$/);
+   assert.equal(Number(raw.replace(',','.')),price);
+   assert.ok(raw.length<=32);assert.equal(await error.isVisible(),false);
+   assert.notEqual(await field.getAttribute('aria-invalid'),'true');
+  };
+  await page.evaluate(()=>window.setBand(2e-8,1e-8));
+  await pick(roof,2e-8);
+  assert.equal(await out.textContent(),'','choosing a preset cannot arm it');
+  await submit.click();assert.ok((await out.textContent()).endsWith(tr?'0,00000002':'0.00000002'));
+  await pick(floor,1e-8);await submit.click();
+  assert.ok((await out.textContent()).endsWith(tr?'0,00000001':'0.00000001'));
+  await page.evaluate(()=>window.setBand(1e21,1.2345678912345678e-8));
+  await pick(floor,1.2345678912345678e-8);await pick(roof,1e21);
+  await page.evaluate(()=>{window.refresh();window.tick(100);});
+  await pick(roof,101);await submit.click();
+  const old=await out.textContent();assert.ok(old.endsWith('101'));
+  await page.evaluate(()=>window.setBand(2e-31,1e-31));
+  await roof.click();assert.equal(await field.inputValue(),'101');
+  assert.ok((await error.innerText()).includes('32'));assert.equal(await out.textContent(),old);
+  assert.equal(await submit.isDisabled(),true);
+  await page.evaluate(()=>window.moved());assert.equal(await submit.isDisabled(),true);
+  await panel.locator('form').evaluate(form=>form.requestSubmit());
+  assert.equal(await error.isVisible(),true);assert.equal(await out.textContent(),old);
+  await page.evaluate(()=>window.setBand(1e-30,1e-31));
+  await pick(roof,1e-30);assert.equal((await field.inputValue()).length,32);
+  await page.evaluate(()=>window.moved());
+  for(const bad of ['1e-8','0','1.2.3']){
+   await field.fill(bad);
+   assert.equal(await submit.isEnabled(),true);assert.equal(await error.isVisible(),false);
+   await submit.click();await page.evaluate(()=>{window.moved();window.refresh();});
+   assert.equal(await field.getAttribute('aria-invalid'),'true');
+   assert.equal(await field.getAttribute('aria-errormessage'),await error.getAttribute('id'));
+   assert.equal(await error.isVisible(),true);
+   assert.match(await error.innerText(),tr?/pozitif bir fiyat/:/positive price/);
+   assert.equal(await out.textContent(),old);
+  }
+  await page.evaluate(()=>window.translate());
+  assert.match(await error.innerText(),tr?/positive price/:/pozitif bir fiyat/);
+  await page.evaluate(()=>{window.translate();window.tick(102);});
+  assert.equal(await page.evaluate(()=>window.count()),1);
+  assert.match(await out.textContent(),tr?/Alarm çaldı.*101/:/Alarm fired.*101/);
+  assert.equal(await error.isVisible(),true);await pick(floor,95);
+  await submit.click();assert.ok((await out.textContent()).endsWith('95'));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(errors,[]);await page.close();
+  console.log(width+'px '+lang+': boundary decimals, bounded copy, redraw-safe field errors and retained alarm.');
  }
  // A tab can show a paused level or a historical crossing from another
  // instrument. Use two FX prices which would both round to 1.083 on gold.

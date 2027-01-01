@@ -17,6 +17,10 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   const option=(select,value)=>{const opt=make('option',select);opt.value=value;return opt;};
   const close=option(mode,'close'),touch=option(mode,'touch'),up=option(direction,'up'),down=option(direction,'down');
   const [sound,soundCaption]=field('input');sound.type='checkbox';sound.checked=true;
+  const priceError=make('small',form);
+  priceError.id='price-alarm-level-error';priceError.hidden=true;priceError.setAttribute('role','alert');
+  level.setAttribute('aria-errormessage',priceError.id);
+  let levelProblem='';
   const bounds=make('div',form),roof=make('button',bounds),floor=make('button',bounds);
   roof.type=floor.type='button';bounds.hidden=true;
   const help=make('small',form),buttons=make('div',form),arm=make('button',buttons),remove=make('button',buttons);
@@ -35,7 +39,19 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     panel.open=true;level.focus({preventScroll:true});level.scrollIntoView({block:'nearest',behavior:'instant'});
   }});
   const matching=()=>chart&&current&&['symbol','interval','source'].every(k=>chart[k]===current[k]);
+  // The output describes the active alarm. A rejected edit is a separate
+  // field message, so a chart refresh or actual crossing cannot erase it.
+  function showPriceError(problem){
+    levelProblem=problem;
+    level.setAttribute('aria-invalid',String(Boolean(problem)));
+    priceError.hidden=!problem;
+    set(priceError,!problem?'':problem==='size'?
+      phrase('This level exceeds 32 characters. Enter a price manually or choose another level.',
+        'Bu seviye 32 karakteri aşıyor. Fiyatı elle gir veya başka bir seviye seç.'):
+      phrase('Enter one positive price without a thousands separator.','Binlik ayırıcı kullanmadan pozitif bir fiyat gir.'));
+  }
   function labels(){
+    showPriceError(levelProblem);
     set(summary,phrase('Price alarm','Fiyat alarmı'));
     set(levelCaption,phrase('Price','Fiyat'));
     set(modeCaption,phrase('Condition','Koşul'));
@@ -61,7 +77,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   const staleFormOrigin=()=>Boolean(level.value.trim()&&differentAlarmFormScope(formOrigin(),chart));
   function renderFormOrigin(){
     const stale=staleFormOrigin(),origin=formOrigin();
-    arm.disabled=!chart?.ready||stale;
+    arm.disabled=!chart?.ready||stale||levelProblem==='size';
     originNotice.hidden=!stale;
     set(originNotice,stale?phrase('This price was entered on a different chart. Enter a price for this chart to set the alarm.',
       'Bu fiyat başka bir grafikte girildi. Alarmı kurmak için bu grafikte fiyatı yeniden gir.')+' · '+
@@ -94,7 +110,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   async function activate(raw,selected,side,wantsSound,baseline=selected==='close'?chart?.baseline:freshAlarmBaseline({mode:'touch'},Date.now())){
     if(!chart?.ready)return null;
     if(!/^\d+(?:[.,]\d+)?$/.test(raw)||!Number.isFinite(Number(raw.replace(',','.')))||Number(raw.replace(',','.'))<=0){
-      set(output,phrase('Enter one positive price without a thousands separator.','Binlik ayırıcı kullanmadan pozitif bir fiyat gir.'));
+      showPriceError('invalid');
       return;
     }
     if(selected==='touch'&&chart.source!=='biquote')return;
@@ -102,6 +118,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
       basis:selected==='touch'?'mid':'provider-close',mode:selected,level:Number(raw.replace(',','.')),direction:side},
       Date.now(),baseline);
     if(!candidate)return;
+    showPriceError('');
     confirmation=null;ownedCopy=null;clearDraftUndo();
     const version=++armVersion;current=candidate;fired=null;unavailableTone=!wantsSound;
     // The first quote after arming may cross the last verified price. Only
@@ -116,7 +133,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   form.addEventListener('submit',event=>{
     event.preventDefault();
-    if(staleFormOrigin()){renderFormOrigin();return;}
+    if(staleFormOrigin()||levelProblem==='size'){renderFormOrigin();return;}
     void activate(level.value.trim(),mode.value,direction.value,sound.checked);
   });
   function removeCurrent(){
@@ -126,7 +143,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   remove.addEventListener('click',removeCurrent);
   undo.addEventListener('click',()=>{
     if(!matchesUndo()){clearDraftUndo();return;}
-    level.value='';mode.value='close';direction.value='up';
+    level.value='';showPriceError('');mode.value='close';direction.value='up';
     formDraftRevision++;ownedCopy=null;manualOrigin=null;clearDraftUndo();renderFormOrigin();
     set(draftNotice,phrase('Copied settings cleared. No alarm was changed.','Aktarılan ayarlar geri alındı. Alarm değiştirilmedi.'));
     draftNotice.hidden=false;
@@ -138,7 +155,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     if(locale!==language){locale=language;labels();}
     if(!current&&staleUntouchedAlarmCopy(ownedCopy,next,{revision:formDraftRevision,price:level.value,
       mode:mode.value,direction:direction.value})){
-      level.value='';mode.value='close';direction.value='up';
+      level.value='';showPriceError('');mode.value='close';direction.value='up';
       formDraftRevision++;ownedCopy=null;manualOrigin=null;clearDraftUndo();
       set(draftNotice,phrase('Copied settings were cleared because the chart changed. No alarm was changed.',
         'Grafik değiştiği için aktarılan ayarlar temizlendi. Alarm değiştirilmedi.'));
@@ -179,7 +196,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     }
   }
   function draftSlot(scope){
-    if(!scope||!chart?.ready||panel.hidden||current||!chart.key||
+    if(!scope||!chart?.ready||panel.hidden||current||levelProblem||!chart.key||
       ['symbol','interval','source'].some(key=>chart[key]!==scope[key])||
       level.value!==''||mode.value!=='close'||direction.value!=='up')return null;
     return JSON.stringify([chart.key,formDraftRevision]);
@@ -187,6 +204,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   for(const control of [level,mode,direction]){
     for(const event of ['input','change'])control.addEventListener(event,()=>{
       const priceEdited=control===level&&event==='input';
+      if(priceEdited)showPriceError('');
       if(!level.value.trim())manualOrigin=null;
       else if(priceEdited||!manualOrigin)manualOrigin=priceEdited?
         captureAlarmFormScope(chart):ownedCopy?.scope??captureAlarmFormScope(chart);
@@ -282,6 +300,7 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
     panel.open=true;
     const copied=level.value===preview.asInput&&mode.value===preview.mode&&direction.value===preview.direction;
     if(copied){
+      showPriceError('');
       undoCopy={key:chart.key,revision:formDraftRevision,price:level.value,mode:mode.value,direction:direction.value};
       ownedCopy={...undoCopy,scope:captureAlarmFormScope(chart)};manualOrigin=null;renderFormOrigin();
       draftNotice.hidden=true;set(draftNotice,'');undo.hidden=false;
@@ -290,8 +309,15 @@ export function mountPriceAlertPanel(anchor,{phrase,format=String,formatTime=at=
   }
   function choose(price,side){
     if(chart?.ready&&Number.isFinite(price)&&price>0){
-      formDraftRevision++;ownedCopy=null;clearDraftUndo();
-      level.value=String(price);direction.value=side;manualOrigin=captureAlarmFormScope(chart);
+      // The manual parser deliberately refuses exponents and grouping. Never
+      // truncate a preset or arm the previous draft after a failed copy.
+      const raw=price.toLocaleString('en-US',{notation:'standard',useGrouping:false,maximumSignificantDigits:17});
+      confirmation=null;
+      if(raw.length>level.maxLength||Number(raw)!==price){
+        showPriceError('size');renderFormOrigin();level.focus();return;
+      }
+      formDraftRevision++;ownedCopy=null;clearDraftUndo();showPriceError('');
+      level.value=raw;direction.value=side;manualOrigin=captureAlarmFormScope(chart);
       renderFormOrigin();panel.open=true;level.focus();
     }
   }
