@@ -74,7 +74,7 @@ import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fv
 import {isAdamChartDataQuestion,adamChartDataRows,adamPreviousUtcRanges,isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from './adam-chart-data-question.js?v=99898';
 import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
-import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs,isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=99958';
+import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs,isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=100048';
 import {explainAdamMark} from './adam-teach.js?v=99473';
 import {adamPlanEvidence} from './adam-plan-evidence.js?v=99472';
 import {describeBreakEvidence} from './adam-break-evidence.js?v=99469';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100047";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100048";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -13123,7 +13123,7 @@ byId('question-form').addEventListener('submit', (event) => {
       return;
     }
     const result=Object.hasOwn(ref,'result')?ref.result:(ref.result=scenarioHistoricalAnalogs(ref.rows,ref));
-    const percent=new Intl.NumberFormat(language==='tr'?'tr-TR':'en-US',{style:'percent',maximumFractionDigits:1});
+    const percent=new Intl.NumberFormat(phrase('en-US','tr-TR'),{style:'percent',maximumFractionDigits:1});
     replyAdam(formatAdamHistoricalAnalogs(ref,result,{phrase,format,time:timeLabel,percent:value=>percent.format(value)}));
     return;
   }
