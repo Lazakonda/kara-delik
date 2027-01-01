@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {forexSymbols,metalSymbols,energySymbols,symbolCode,copperReference} from '../src/instruments.js';
 import {marketSearchMatches,resolveChartQuestion} from '../src/market-search.js';
+import {readAdamMarketCompare} from '../src/adam-market-compare.js';
 import {readAdamSymbolSwitch} from '../src/adam-symbol-intent.js';
 import {readAdamExplicitChartPeriod} from '../src/adam-explicit-chart-period.js';
 import {adamChatPhrase} from '../src/adam-chat-phrases.js';
@@ -14,15 +15,17 @@ function take(a,b){
  assert(i>=0&&j>i,a);return code.slice(i,j);
 }
 const scope={forexSymbols,metalSymbols,energySymbols,symbolCode,copperReference,readAdamSymbolSwitch,
- resolveChartQuestion,readAdamExplicitChartPeriod,byId:()=>({options:[{value:'240'}]}),isChartMarketPeriod:()=>true};
-const {markets,instruments,read,period}=runInNewContext(
+ resolveChartQuestion,readAdamMarketCompare,readAdamExplicitChartPeriod,byId:()=>({options:[{value:'240'}]}),isChartMarketPeriod:()=>true};
+const {markets,instruments,read,period,conflict}=runInNewContext(
  take('const markets = [','const layerNames =')+
  take('const majorCurrencies =','const knownWorkspaceSymbol')+
  take('const adamChartSymbolShortcuts=','function currentAdamFvgReference(')+
- '({markets,instruments,read:readAdamMarketSwitch,period:readAdamPeriodSwitch})',scope);
+ '({markets,instruments,read:readAdamMarketSwitch,period:readAdamPeriodSwitch,conflict:adamIndexAliasConflict})',scope);
 const lookup=q=>marketSearchMatches(q,instruments);
 const ask=q=>{const input=correctChartText(adamChatPhrase(q));return period(input)??read(input);};
+const nasdaq=['NAS100','US100','NAS 100','US 100','US Tech 100','USTECH100','US Tech100','USTech 100'];
 const aliases=[
+ ...nasdaq.map(q=>[q,'NASDAQ 100 CFD']),
  ['Bitcoin','BTC/USD'],['BİTCOİN','BTC/USD'],['XBT','BTC/USD'],['XBTUSD','BTC/USD'],['XBT/USD','BTC/USD'],
  ['Ethereum','ETH/USD'],['Solana','SOL/USD'],['NASDAQ 100','NASDAQ 100 CFD'],['Nasdaq100','NASDAQ 100 CFD'],
  ['S&P 500','S&P 500 CFD'],['SP500','S&P 500 CFD'],['Apple','AAPL'],['Microsoft','MSFT'],['NVIDIA','NVDA']
@@ -40,7 +43,19 @@ for(const [q,name] of aliases){
   if(cmd.includes('4 saat'))assert.equal(choice.interval,'240');
  }
 }
-for(const q of ['BTC/USDT','ETH/USDT','SOL/USDT','XBT/USDT','Bitcoin/USDT','NQ','MNQ','NQH2027','BTC/EUR','XBT/EUR']){
+for(const q of nasdaq){
+ const row=lookup(q).direct;
+ for(const text of [q+' analiz et','open '+q+' chart',q+' ile XAU/USD karşılaştır',q+' 4 saat aç',q+'’ü göster'])
+  assert.equal(conflict(text),false,text);
+ for(const text of [q+'/USD','Kraken '+q,'CME:'+q,q+' veya ETH',q+' ve US500',q+' NQH2027',q+' vadeli',q+' yerine XAU/USD'])
+  assert.equal(conflict(text),true,text);
+ assert.equal(row,lookup('USTEC').direct,q);
+ assert.equal(row.code,'USTEC');assert.equal(markets[row.group].symbols[row.symbol][1],'');
+ assert.equal(ask(q+'’ü göster')?.instrument,row,q);
+ for(const blocked of [q+' açma','do not open '+q,q+' ve BTC aç',q+' veya US500 aç',q+' için emir aç',q+' yerine ETH aç',q+' sat'])
+  assert(!ask(blocked)?.instrument,blocked);
+}
+for(const q of ['NDX','NQ1!','MNQH2027','US100/USD','NAS100/EUR','US100USDT','CME:NQ','BTC/USDT','ETH/USDT','SOL/USDT','XBT/USDT','Bitcoin/USDT','NQ','MNQ','NQH2027','BTC/EUR','XBT/EUR']){
  assert.equal(lookup(q).direct,null,q);
  assert(!ask(q+' aç')?.instrument,q);
 }
@@ -53,7 +68,7 @@ assert.equal(lookup('USTEC').direct.name,'NASDAQ 100 CFD');
 assert.equal(lookup('US500').direct.name,'S&P 500 CFD');
 assert.equal(instruments.length,167);
 for(const item of instruments)assert.equal(lookup(item.name).direct,item,item.name);
-console.log('Picker and explicit chart commands agree: 14 names, 42 commands and 167 canonical rows; ambiguous and unsupported targets kept separate.');
+console.log(`Picker and explicit chart commands agree: ${aliases.length} names, ${aliases.length*3+nasdaq.length} commands and 167 canonical rows; ambiguous and unsupported targets kept separate.`);
 
 // Names shown on the chart and in watch cards use the first two slots;
 // lookup-only spellings (such as XBT) must never become localized labels.
