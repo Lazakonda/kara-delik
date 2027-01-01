@@ -40,6 +40,7 @@ const chartReadingDock={response:()=>{byId('result').textContent='working';}};
 function renderChartAnswer(){
  byId('result').textContent=chartQuestion?.workspaceReply??'';
  const model=chartQuestion?.h4Report;
+ window.proof=model?.report;
  reportView.show(model?.scope===adamH4Scope()?model:null);
 }
 function replyAdam(text){chartQuestion={workspaceReply:text};renderChartAnswer();}
@@ -50,6 +51,11 @@ document.querySelector('form').onsubmit=e=>{
  if(req)askAdamH4(req);else replyAdam('not a study');
 };
 window.fixture=(next={})=>{
+ if(next.precision){
+  sample[20]=bar(20);
+  sample[102]=bar(102,103,107,next.precision==='gain'?102.5:99,105);
+  window.proof=null;
+ }
  if(next.stride)sample.forEach((row,i)=>{row[0]=base+next.stride*i;});
  if(next.symbol)symbol=next.symbol;
  if(next.source)source=next.source;
@@ -100,6 +106,9 @@ try{
   assert.match(await panel.innerText(),tr?/Kapanan işlem.*Net sonuç.*Kâr faktörü/s:/Closed trades.*Net result.*Profit factor/s);
   assert.equal(await panel.locator('svg polyline').count(),2);
   assert.equal((await page.evaluate(()=>window.fixture())).fetches.length,before);
+  assert.equal(await panel.locator('tbody tr').nth(2).locator('td').first().textContent(),'0 USD');
+  assert.deepEqual(await panel.locator('polyline').evaluateAll(lines=>lines.map(l=>new Set(Array.from(l.points,p=>p.y)).size)),[1,1]);
+  assert.equal(await panel.locator('svg').getAttribute('preserveAspectRatio'),'none');
   await send(tr?'Gann zaman pencerelerini çiz':'Draw H4 Gann windows');
   await wait('XAU/USD');
   const pixels=()=>page.locator('#plot').evaluate(el=>el.getContext('2d').getImageData(0,0,260,120).data.some((v,i)=>i%4===3&&v>0));
@@ -128,6 +137,46 @@ try{
    if(!valid)assert.match(drawing,unavailable);
    assert.equal(await pixels(),valid);
   }
+  // Closed-trade amounts below a cent must stay visible in both the table and the timeline.
+  const sep=tr?',':'.',local=s=>s.replace('.',sep);
+  for(const [outcome,factor] of [['loss',0.001],['gain',0.001],['loss',1]]){
+   await page.evaluate(precision=>window.fixture({precision}),outcome);
+   await submit(tr?'4s kırılım testi tick 0,000000001 çarpan '+local(String(factor))+' para USD':
+     'H4 Gann backtest tick 0.000000001 multiplier '+factor+' currency USD');
+   await page.waitForFunction(f=>window.proof?.rules.pointValue===f,factor);
+   const report=await panel.evaluate(el=>({
+    rows:Array.from(el.querySelectorAll('tbody tr'),r=>Array.from(r.querySelectorAll('td'),c=>c.textContent)),
+    copy:el.textContent,net:window.proof.base.net,dd:window.proof.base.drawdownPct,
+    ys:Array.from(el.querySelector('polyline').points,p=>p.y),selection:el.querySelector('output').textContent,
+    aria:el.querySelector('input').getAttribute('aria-valuetext')
+   }));
+   const {rows,net,dd,copy,selection,aria,ys}=report;
+   const profit=outcome==='gain';
+   assert.equal(rows[0][0],'1');assert.equal(rows[0][1],'0');
+   assert.equal(rows[1][1],'—');assert.equal(rows[3][1],'—');
+   assert.equal(rows[3][0],profit?'∞':'0');
+   assert.equal(rows[2][1],'0 USD');assert.equal(rows[4][1],'0 USD · 0%');
+   assert.equal(net>0,profit);assert.equal(dd===0,profit);
+   const expected=local(factor===1?'-1.21':profit?'0.0021067':'-0.001205')+' USD';
+   assert.equal(rows[2][0],expected,'raw net: '+net+' / '+rows[4][0]);
+   assert.equal(aria,selection);assert.ok(selection.includes(expected));
+   if(!profit)assert.ok(rows[4][0].includes(local(factor===1?'0.0001205':'0.0000001205')+'%'));
+   assert.ok(copy.includes('1 × '+local('0.000000001')));
+   assert.ok(copy.includes((tr?'Puan çarpanı ':'Point multiplier ')+local(String(factor))));
+   assert.ok(copy.includes(tr?'önceki 100 mumun':'previous 100 bars'));
+   assert.ok(copy.includes(tr?'24 mum':'24 bars'));
+   assert.ok(copy.includes(tr?'Eğri aralığı':'Curve range'));
+   assert.ok(Math.max(...ys)-Math.min(...ys)>100);
+   await panel.getByRole('slider').press('Home');
+   assert.equal((await panel.locator('output').textContent()).split('0 USD').length,3);
+   await panel.getByRole('slider').press('End');
+   assert.equal(await panel.locator('output').textContent(),selection);
+  }
+  await page.evaluate(()=>window.fixture({precision:'loss'}));
+  await submit('H4 Gann backtest tick 0.000000000001 multiplier 0.000000000001 currency USD');
+  await page.waitForFunction(()=>window.proof?.rules.pointValue===1e-12);
+  assert.ok((await panel.innerText()).includes('1 × 1E-12'));
+  assert.match(await panel.locator('output').textContent(),/-1[.,]205E-12 USD/);
   console.log('H4 breakout and Gann verified source, ownership, settings and report at '+width+'px '+lang.toUpperCase()+'.');
   await page.close();
  }

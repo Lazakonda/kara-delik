@@ -9,18 +9,31 @@ export function mountH4BreakoutReport({doc,phrase:t,timeLabel}){
   const title=node('h3',t('4h breakout backtest','4 saatlik kırılım geçmiş testi'));
   const description=node('p'),costs=node('p'),warnings=node('p'),data=node('table'),stage=node('div'),legend=node('p');
   stage.className='adam-five-stage';
-  const graph=svg('svg',{viewBox:'0 0 360 148',role:'img','aria-label':t('Cumulative closed-trade profit or loss','Kapanan işlemlerin kümülatif kârı veya zararı')});
+  const graph=svg('svg',{viewBox:'0 0 360 148',preserveAspectRatio:'none',role:'img','aria-label':t('Cumulative closed-trade profit or loss','Kapanan işlemlerin kümülatif kârı veya zararı')});
   const slider=node('input'),selection=node('output');
   slider.type='range';slider.min='0';slider.step='1';
   slider.setAttribute('aria-label',t('Inspect backtest time','Geçmiş test zamanını incele'));
   stage.append(graph,slider);root.append(title,description,costs,data,legend,stage,selection,warnings);
   let previous=null;
   const locale=t('en-US','tr-TR');
-  const format=(n,max=2)=>Number.isFinite(n)?n.toLocaleString(locale,{maximumFractionDigits:max}):n===Infinity?'∞':'—';
+  // Keep the usual rounding for amounts, but never turn small non-zero results into zero.
+  // Show model inputs at their supplied precision, independently of display precision.
+  function format(n,max=2){
+    if(!Number.isFinite(n))return n===Infinity?'∞':'—';
+    if(n===0)return '0';
+    const magnitude=Math.abs(n),input=max===null;
+    if(!input&&magnitude>=10**(-max)&&magnitude<1e10)
+      return n.toLocaleString(locale,{maximumFractionDigits:max});
+    return n.toLocaleString(locale,{maximumSignificantDigits:input?17:5,
+      notation:magnitude<1e-9||magnitude>=1e10?'scientific':'standard'});
+  }
+  const parameter=n=>format(n,null);
   const pct=n=>Number.isFinite(n)?format(n)+'%':'—';
-  const status=(rule,config)=>[t('Capital','Sermaye')+' '+format(rule.capital)+' '+rule.currency,
-    t('Size','Boyut')+' '+format(rule.quantity),t('Fee per side','Yön başına komisyon')+' '+pct(rule.commissionPct),
-    t('Slippage','Fiyat kayması')+' '+rule.slippageTicks+' × '+format(rule.tickSize??0,8),
+  const status=(rule,config)=>[t('Capital','Sermaye')+' '+parameter(rule.capital)+' '+rule.currency,
+    t('Size','Boyut')+' '+parameter(rule.quantity),
+    t('Point multiplier','Puan çarpanı')+' '+parameter(rule.pointValue),
+    t('Fee per side','Yön başına komisyon')+' '+parameter(rule.commissionPct)+'%',
+    t('Slippage','Fiyat kayması')+' '+rule.slippageTicks+' × '+parameter(rule.tickSize),
     t('Gann spacing','Gann aralıkları')+' '+config.offsets.join(' / ')+' · ±'+config.radius].join(' · ');
   function show(model){
     if(model===previous)return;
@@ -46,6 +59,10 @@ export function mountH4BreakoutReport({doc,phrase:t,timeLabel}){
       const row=node('tr'),th=node('th',label);th.scope='row';row.append(th,node('td',value(a)),node('td',value(b)));body.append(row);
     }
     warnings.textContent=[
+      t('The target is '+parameter(rules.targetPct)+'% above the high of the previous '+rules.lookback+' bars, not the entry price.',
+        'Hedef, giriş fiyatının değil, önceki '+rules.lookback+' mumun zirvesinin %'+parameter(rules.targetPct)+' üzerindedir.'),
+      t('Time exit: count '+rules.exitBars+' bars from the signal, then exit at the next open.',
+        'Sinyalden itibaren '+rules.exitBars+' mum sayılır. Süre dolarsa çıkış bir sonraki açılıştadır.'),
       t('Historical OHLC model, not a broker result or return guarantee. When both levels touch in the same candle, the stop is taken first.',
         'Bu geçmiş OHLC modeli; aracı kurum sonucu veya getiri garantisi değil. Aynı mumda iki seviyeye de temas varsa önce stop sayılır.'),
       t('Candidate signal bars within a time window: ','Zaman penceresine denk gelen kırılım barları: ')+r.withinWindows+'/'+r.candidateBars+'.',
@@ -59,9 +76,10 @@ export function mountH4BreakoutReport({doc,phrase:t,timeLabel}){
     const series=[a.curve,b.curve];
     const stamps=[...new Set(series.flatMap(items=>items.map(p=>p.at)))].sort((x,y)=>x-y);
     const values=[0,...series.flatMap(items=>items.map(p=>p.value))];
-    const lo=Math.min(...values),hi=Math.max(...values),span=Math.max(1,hi-lo);
+    const lo=Math.min(...values),hi=Math.max(...values),span=hi-lo;
+    legend.textContent+=' · '+t('Curve range: ','Eğri aralığı: ')+(span?format(lo)+' … ':'')+money(hi);
     const first=stamps[0],last=stamps.at(-1);
-    const x=at=>10+340*(at-first)/Math.max(1,last-first),y=v=>132-116*(v-lo)/span;
+    const x=at=>10+340*(at-first)/Math.max(1,last-first),y=v=>span>0?132-116*((v-lo)/span):74;
     const zero=y(0),baseTone='#35c4ac',filteredTone='#c6a5f4';
     const defs=svg('defs',{}),fill=svg('linearGradient',{id:'adam-h4-net-fill',x1:'0',x2:'0',y1:16,y2:132,gradientUnits:'userSpaceOnUse'});
     const offset=Math.max(0,Math.min(1,(zero-16)/116));
