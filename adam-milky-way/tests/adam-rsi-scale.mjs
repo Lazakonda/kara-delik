@@ -105,6 +105,30 @@ for(const tr of [false,true]){
     assert.equal(secondary.getAttribute('points'),null);assert.equal(down.getAttribute('points'),null);
     position(2);assert.match(slider.getAttribute('aria-valuetext'),tr?/49,90/:/49\.90/);
   }
+  // A candle is identified by its close, not its position within each trace.
+  const end=Date.UTC(2027,0,1,0,5)/1000;
+  const batch=[{...rsi,until:end},{...simple,points:[1,2,3,4],until:end},
+    {...simple,label:'MACD',until:end},{...simple,label:'EMA 20 / 50',until:end,cadence:600},
+    {...simple,label:'VWAP · UTC',until:end-cadence,priceLabels:['4.51','4.52']}];
+  const select=i=>tabs.children[i].onclick();
+  const stamp=()=>view.panel.children[2].children[1].textContent;
+  const check=(index,time)=>{
+    assert.equal(slider.value,String(index));
+    assert.equal(stamp(),time);assert(slider.getAttribute('aria-valuetext').endsWith(' · '+time));
+    assert(Math.abs(+dot.getAttribute('cx')-trace()[index][0])<.006);
+  };
+  const latest='2027-01-01 00:05 UTC',before='2026-12-31 23:55 UTC';
+  const missing=phrase('Selected close unavailable. Latest: ','Seçilen kapanış yok. Son değer: ')+latest;
+  view.show(batch);position(3);select(1);check(1,before);
+  assert(slider.getAttribute('aria-valuetext').startsWith('ATR 14  2 · '));
+  select(1);check(1,before);select(2);check(1,missing);
+  select(3);check(0,before);select(4);check(0,before);
+  assert(slider.getAttribute('aria-valuetext').startsWith('VWAP · UTC  4.51 · '));
+  select(0);check(3,before);position(4);select(3);check(1,missing);
+  position(0);check(0,before);select(0);check(3,before);
+  view.show(batch);check(3,before);
+  view.show([...batch]);check(5,latest);
+  position(0);view.show(null);view.show(batch);check(5,latest);
   view.show(null);assert(view.panel.hidden);assert.equal(slider.oninput,null);
 }
 console.log('RSI scale: 0/50/100, narrow changes, UTC rollover, TR/EN, plot and cursor alignment, clean switches passed.');

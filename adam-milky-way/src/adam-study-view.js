@@ -23,7 +23,7 @@ export function mountStudyView({doc,phrase}){
   const downMarker=svg('circle',{r:2.6,fill:'#f396b6',stroke:'#161719','stroke-width':1});
   graph.append(ref,rails,path,secondary,down,guide,point,marker,downMarker);stage.append(graph,slider);caption.append(output,stamp);
   panel.append(tabs,stage,caption);
-  let active=null;
+  let active=null,inspectedAt=null;
   function select(i){
     const {label,points,base=null,until,cadence,companion,plusDI,minusDI}=active[i];
     const aligned=v=>Array.isArray(v)&&v.length===points.length;
@@ -57,16 +57,23 @@ export function mountStudyView({doc,phrase}){
     ref.setAttribute('x1',rsi?left:4);
     ref.setAttribute('visibility',base!==null&&min<base&&base<max?'visible':'hidden');
     ref.setAttribute('y1',y(base??min));ref.setAttribute('y2',y(base??min));
-    slider.max=String(points.length-1);slider.value=slider.max;
+    // Warm-up periods can differ. Match the inspected close exactly, never
+    // the same index or a neighbouring bar. A fallback is not a new selection.
+    const offset=inspectedAt===null?0:(until-inspectedAt)/cadence;
+    const exact=Number.isSafeInteger(offset)&&offset>=0&&offset<points.length;
+    slider.max=String(points.length-1);
+    slider.value=String(points.length-1-(exact?offset:0));
     const legend=directional?['#91ddcb','#efbd76','#f396b6'].map(color=>{
       const span=make('span');span.style.color=color;return span;
     }):null;
     if(legend)output.replaceChildren(legend[0],' · ',legend[1],' · ',legend[2]);
-    const inspect=()=>{
+    const inspect=(moved=false)=>{
       const j=Number(slider.value),v=points[j];
       guide.setAttribute('x1',x(j));guide.setAttribute('x2',x(j));
       point.setAttribute('cx',x(j));point.setAttribute('cy',y(v));
-      const time=new Date((until-(points.length-1-j)*cadence)*1000).toISOString();
+      const at=until-(points.length-1-j)*cadence;
+      if(moved)inspectedAt=at;
+      const time=new Date(at*1000).toISOString();
       const name=label==='MACD'?'MACD Δ':label.startsWith('EMA')?'EMA Δ':label.startsWith('Bollinger')?'%B × 100':label;
       if(multiple){
         marker.setAttribute('cx',x(j));marker.setAttribute('cy',y(seriesB[j]));
@@ -78,15 +85,16 @@ export function mountStudyView({doc,phrase}){
         }else output.textContent='%K '+v.toFixed(2)+'  ·  %D '+companion[j].toFixed(2);
       }else if(rsi)output.textContent=name+'  '+rsiText(v,phrase,2);
       else output.textContent=name+'  '+(active[i].priceLabels?.[j]??Number(v.toPrecision(5)));
-      stamp.textContent=time.slice(5,10)+' '+time.slice(11,16)+' UTC';
-      const spokenTime=rsi?time.slice(0,10)+' '+time.slice(11,16)+' UTC':stamp.textContent;
-      slider.setAttribute('aria-valuetext',output.textContent+' · '+spokenTime);
+      const notice=inspectedAt!==null&&at!==inspectedAt?
+        phrase('Selected close unavailable. Latest: ','Seçilen kapanış yok. Son değer: '):'';
+      stamp.textContent=notice+time.slice(0,10)+' '+time.slice(11,16)+' UTC';
+      slider.setAttribute('aria-valuetext',output.textContent+' · '+stamp.textContent);
     };
-    slider.oninput=inspect;inspect();
+    slider.oninput=()=>inspect(true);inspect();
   }
   function show(series){
     if(active===series)return;
-    active=series;panel.hidden=!series?.length;
+    inspectedAt=null;active=series;panel.hidden=!series?.length;
     tabs.replaceChildren();slider.oninput=null;
     if(panel.hidden)return;
     panel.setAttribute('aria-label',phrase('Indicator history','Gösterge geçmişi'));

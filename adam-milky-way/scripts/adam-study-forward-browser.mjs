@@ -395,6 +395,36 @@ try{
     assert.equal(await panel.locator('svg text').count(),0);
     assert.equal(await curves.count(),1);
   }
+  // Comparing indicators must not silently jump to another candle.
+  await page.evaluate(()=>window.averageSample(120,.02));
+  await ask('Teknik özet ver');
+  const stamp=panel.locator('output + span');
+  const selectStudy=name=>panel.getByRole('button',{name,exact:true}).click();
+  const checkClose=async time=>{
+    assert.equal(await stamp.textContent(),time);
+    assert((await slider.getAttribute('aria-valuetext')).endsWith(' · '+time));
+    assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  };
+  await slider.press('Home');
+  for(const name of ['MACD','RSI 14','ATR 14','EMA','EMA']){
+    await selectStudy(name);
+    await checkClose('1970-01-03 05:05 UTC');
+    assert.equal(await slider.inputValue(),'0');
+  }
+  await slider.press('ArrowRight');await selectStudy('MACD');
+  await checkClose('1970-01-03 05:10 UTC');
+  await ask('RSI 14 oku');await checkClose('1970-01-03 10:00 UTC');
+  await page.evaluate(()=>window.bbSample(2));
+  await ask('RSI ve Bollinger 20 oku');
+  await slider.press('Home');
+  const original=await stamp.textContent();
+  await selectStudy('BB 20');
+  await checkClose('Seçilen kapanış yok. Son değer: 1970-01-03 05:30 UTC');
+  await selectStudy('RSI 14');await checkClose(original);
+  await slider.press('End');await slider.press('ArrowLeft');await selectStudy('BB 20');
+  await checkClose('1970-01-03 05:25 UTC');
+  await page.evaluate(()=>window.otherTab());assert.equal(await panel.isHidden(),true);
+  await ask('RSI ve Bollinger 20 oku');await checkClose('1970-01-03 05:30 UTC');
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('Forward drawing: real legacy/ADAM 5 submit routing, guided callbacks, and progressive canvas pixels at 320/390/1440.');
