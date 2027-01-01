@@ -14,6 +14,7 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {mountWorkbench} from '/src/workbench-shell.js';
 import {renderWatchListCards} from '/src/watch-list-cards.js';
+import {watchChangeBadge} from '/src/watch-evidence-ui.js';
 import {privateWatchSummary,watchSparkline} from '/src/watchlist-evidence.js';
 import {readSnapshotQuote} from '/src/quote-integrity.js';
 import {symbolBadge} from '/src/symbol-badges.js';
@@ -58,6 +59,10 @@ ${take(code,'function renderFavoriteWatch(){','function renderSymbols() {')}
 const bench=mountWorkbench({chart:byId('chart-panel'),drawer:byId('drawer'),reader:byId('reader'),
  symbolList,symbolPin:byId('pin'),refreshWatch:renderFavoriteWatch,phrase});
 window.fixture={
+ daily(value,mode='open'){
+  snapshot.XAUUSD={...quote('XAUUSD',42,mode==='old'?301:0,mode==='old'?'open':mode),dayDiffPercent:value};
+  renderSnapshot();renderFavoriteWatch();
+ },
  open:()=>bench.showInstrument('watchlist'),
  refresh:renderFavoriteWatch,
  network(value){
@@ -113,6 +118,29 @@ try{
   assert.equal(await eur.locator('.mw-watch-numbers strong').innerText(),'—','not a differently identified quote');
   assert.equal(await gold.locator('.mw-watch-spark path').count(),2);
   assert.equal(await btc.locator('.mw-watch-spark path').count(),0);
+  // The catalog and favorites must agree for the same verified quote.
+  const quoteMeta=page.locator('#snapshot-list small');
+  const bound=tr?'%0,01':'0.01%';
+  await gold.focus();
+  for(const n of [.001,-.001,.0049,-.0049,.007,-.007,.01,-.01,1.23,-1.23,null,0]){
+   await page.evaluate(value=>window.fixture.daily(value),n);
+   const badge=await gold.locator('[data-change]').textContent();
+   const meta=await quoteMeta.textContent();
+   if(n===null){assert.equal(badge,'—');assert.doesNotMatch(meta,/%/);}
+   else{
+    if(n!==0&&Math.abs(n)<.01)assert.equal(badge,(n>0?'+':'−')+'<'+bound);
+    if(n===0)assert.equal(badge,tr?'%0':'0%');
+    assert.equal(meta.split(' · ')[0],badge,width+' '+lang+' '+n);
+   }
+   assert(await gold.evaluate(el=>document.activeElement===el));
+  }
+  for(const mode of ['closed','old','unknown']){
+   await page.evaluate(mode=>window.fixture.daily(.001,mode),mode);
+   assert.doesNotMatch(await quoteMeta.textContent(),/%/);
+   assert.equal(await gold.locator('[data-change=missing]').count(),1);
+  }
+  await page.evaluate(()=>window.fixture.daily(0));
+  console.log(width+'px '+lang+': catalog and favorites agree for tiny changes, thresholds, zero and unavailable quotes.');
   const filter=page.locator('.workbench-watch-filter'),summary=host.locator('.mw-watch-overview');
   const status=page.locator('#workbench-instrument-panel [role=status]');
   const expectResults=async(query,symbols,showGold)=>{
