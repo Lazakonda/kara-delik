@@ -24,6 +24,13 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
   if(tab.left<left||tab.width>width)list.scrollLeft+=Math.floor(tab.left-left);
   else if(tab.right>left+width)list.scrollLeft+=Math.ceil(tab.right-left-width);
  }
+ // The user may have moved into chat or another control during the fetch.
+ // Keep the active tab visible without taking the caret back from that control.
+ function revealAfterLoad(result,focus){
+  const target=doc.activeElement;
+  const ownsFocus=focus&&(!target||target===doc.body||wrap.contains(target));
+  if(result.kind==='ready'||(ownsFocus&&result.kind!=='obsolete'))revealActive(ownsFocus);
+ }
  let lastWidth=0;
  const reserve=()=>{
   panel?.style.setProperty('--mw-tabs-height',wrap.offsetHeight+'px');
@@ -101,7 +108,7 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
   }
   const ticket={move,remove};operation=ticket;
   const result=await withTabSignal(ticket,move.view,signal);
-  if(result.kind==='ready'||(focus&&result.kind!=='obsolete'))revealActive(focus);
+  revealAfterLoad(result,focus);
   return {...result,id};
  }
  async function withTabSignal(ticket,scope,signal){
@@ -120,7 +127,7 @@ export function mountChartTabs({before,phrase,getScope,allowed,read,install,owne
   }
   const ticket={add:true,from};operation=ticket;
   const result=await withTabSignal(ticket,scope,signal);
-  if(result.kind==='ready'||(focus&&result.kind!=='obsolete'))revealActive(focus);
+  revealAfterLoad(result,focus);
   return {...result,id:result.kind==='ready'?tabs.list().find(x=>x.active)?.id:null};
  }
  async function closeTab(id,options={}){

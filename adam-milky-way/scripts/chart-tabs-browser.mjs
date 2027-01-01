@@ -44,7 +44,9 @@ const fetchBars=(symbol,interval,signal)=>{
  const name=symbol[0],run={name,interval,signal};seen.push(run);
  const result={series:[[300,1,3,1,2]],source:foreign?'bad':symbol[1]?'Kraken':'biquote'};
  if(failed)return Promise.reject(new Error('Fixture provider failed'));
- if(delayed)return new Promise(resolve=>{resumeRead=()=>resolve(result);});
+ if(delayed)return new Promise((resolve,reject)=>{
+  resumeRead=fail=>fail?reject(new Error('Delayed provider failure')):resolve(result);
+ });
  return Promise.resolve(result);
 };
 function loadMarket({verifiedTabBars}={}){
@@ -73,7 +75,7 @@ window.fixture={
  refresh:()=>chartTabs.refresh(),
  get:()=>({scope:currentChartTabScope(),seen:seen.map(({name,interval})=>[name,interval]),applied,source}),
  set:(mode)=>{delayed=mode==='delay';failed=mode==='failure';foreign=mode==='foreign';},
- release:()=>resumeRead?.(),
+ release:fail=>resumeRead?.(fail),
  connection:value=>{online=value;window.dispatchEvent(new Event(value?'online':'offline'));},
  manual:(symbol)=>selectInstrument(instrumentsByName.get(symbol)),
  blocked:(reason)=>{view=reason==='image'?'image':'bars';replayEnd=reason==='replay'?10:null;source=reason==='CSV'?'CSV':reason?'Kraken':source;chartTabs.refresh();}
@@ -100,6 +102,42 @@ try{
   const get=()=>page.evaluate(()=>window.fixture.get());
   const pick=async name=>{await plus[width<500?'tap':'click']();await dialog.getByRole('button',{name,exact:true}).click();};
   assert.equal(await tabs.count(),1);await assertActive(/BTC\/USD · 5 dk/);
+  // A late reply must not take the caret back from someone already typing.
+  const draft=page.locator('#prompt');
+  const editDuring=async(action,target,fail=false)=>{
+   await set('delay');await action();
+   await status.filter({hasText:'Yükleniyor: '+target}).waitFor();
+   const prior=(await get()).scope.symbol;
+   await draft.fill('analiz');
+   await draft.evaluate(el=>el.setSelectionRange(4,4));
+   await page.evaluate(failed=>window.fixture.release(failed),fail);
+   if(fail)await status.filter({hasText:'Grafik değişmedi'}).waitFor();
+   await active.filter({hasText:fail?prior:target}).waitFor();
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   assert.deepEqual(await draft.evaluate(el=>[document.activeElement===el,el.value,el.selectionStart,el.selectionEnd]),
+    [true,'analiz',4,4],width+'px typing during '+target+(fail?' failure':' load'));
+   await page.keyboard.type('X');
+   assert.equal(await draft.inputValue(),'analXiz');
+  };
+  const activate=button=>button[width<500?'tap':'click']();
+  const closeSecond=()=>activate(page.locator('.mw-chart-tab-close').nth(1));
+  await editDuring(()=>pick('ETH/USD'),'ETH/USD',true);
+  assert.equal(await tabs.count(),1);
+  await editDuring(()=>pick('ETH/USD'),'ETH/USD');
+  await editDuring(()=>activate(tabs.nth(0)),'BTC/USD',true);
+  await editDuring(()=>activate(tabs.nth(0)),'BTC/USD');
+  await editDuring(()=>activate(tabs.nth(1)),'ETH/USD');
+  await editDuring(closeSecond,'BTC/USD',true);
+  assert.equal(await tabs.count(),2);
+  await editDuring(closeSecond,'BTC/USD');
+  assert.equal(await tabs.count(),1);
+  await pick('ETH/USD');
+  await status.filter({hasText:'Yükleniyor: ETH/USD'}).waitFor();
+  await page.evaluate(()=>window.fixture.release());
+  await active.filter({hasText:'ETH/USD'}).waitFor();
+  assert(await active.evaluate(node=>node===document.activeElement));
+  console.log(width+'px: delayed add, select and close preserve newer typing on success and failure; native focus retained.');
+  await page.reload();await page.waitForFunction(()=>window.fixture);
   const reserved=await page.locator('#chart-panel').evaluate(n=>parseFloat(n.style.getPropertyValue('--mw-tabs-height')));assert(reserved>30);
   await plus.click();await dialog.getByRole('button',{name:'Kapat'}).click();await dialog.waitFor({state:'hidden'});
   assert.equal(await tabs.count(),1);
