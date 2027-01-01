@@ -1,4 +1,4 @@
-import {closedTail,studyValues} from './adam-technical.js?v=99988';
+import {atrLabel,closedTail,studyValues} from './adam-technical.js?v=100069';
 import {rsiText,rsiZone} from './adam-rsi-display.js?v=99988';
 import {readAdamClosedCandle} from './adam-closed-candle-reading.js?v=99762';
 
@@ -40,8 +40,8 @@ export function formatAdamRsiAtrReading(evidence,{phrase=en=>en,number=String,pr
    const label=type.toUpperCase()+'14: ';
    if(!result)return label+phrase('Not enough valid consecutive closed candles','Yeterli geçerli ve ardışık kapanmış mum yok');
    if(type==='rsi')return label+rsiText(result.value,phrase,1,number)+' · Wilder RSI';
-   return label+price(result.value)+(Number.isFinite(result.percent)?
-    ' · '+phrase('% of close: ','Kapanışa oranı: %')+number(result.percent):'')+
+   return label+atrLabel(result.value,price(result.value),phrase)+(Number.isFinite(result.percent)?
+    ' · '+phrase('% of close: ','Kapanışa oranı: %')+atrLabel(result.percent,number(result.percent),phrase):'')+
     phrase(' · ATR: simple average, not Wilder smoothing.',' · ATR: basit ortalama; Wilder yumuşatması kullanılmaz.');
   }),
   phrase('This is not a trade signal.','Bu bir işlem sinyali değil.')];

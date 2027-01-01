@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {formatMarketPrice} from '../src/quote-integrity.js';
 import {technicalReport} from '../src/adam-technical.js';
 import {readAdamRsiAtrQuestion,adamRsiAtrEvidence,formatAdamRsiAtrReading} from '../src/adam-rsi-atr-reading.js';
 const fixture=direction=>Array.from({length:18},(_,i)=>[(i+1)*300,30+direction*i,31+direction*i,29+direction*i,30+direction*i]);
@@ -73,4 +74,43 @@ assert.doesNotMatch(onlyRsi,/kullanılmaz|ATR/);
 const en=formatAdamRsiAtrReading(direct(mixed,50,['rsi','atr'])).join(' ');
 assert.match(en,/Wilder RSI/);
 assert.match(en,/ATR14: .*simple average/);
+// One small range among flat candles can make a positive ATR smaller
+// than the market display step, even for a valid closed OHLC series.
+for(const tr of [false,true]){
+ const locale=tr?'tr-TR':'en-US',phrase=(en,t)=>tr?t:en;
+ const number=x=>x.toLocaleString(locale,{maximumFractionDigits:6});
+ const parse=s=>Number(s.replace(',','.'));
+ for(const [symbol,base,tick] of [
+  ['BTC/USD',50000,1],['USD/JPY',150,.001],['XAU/USD',2600,.001],
+  ['EUR/USD',1.112,.000001],['BTC/USD',50000,.001],['BTC/USD',50000,1e-10]
+ ]){
+  const data=Array.from({length:16},(_,i)=>[(i+1)*300,base,base+(i===15?tick:0),base,base]);
+  const price=x=>formatMarketPrice(x,symbol,x,locale);
+  const opts={source:'CSV',now:5100,cadence:300,scope:symbol,phrase,priceText:price,timeLabel:String};
+  const reading=direct(data,16,['atr']),atr=(data.at(-1)[2]-base)/14;
+  const percent=100*(atr/base);
+  const short=formatAdamRsiAtrReading(reading,{phrase,price,number})[1].split(' · ');
+  const report=technicalReport(data,{keys:['atr']},opts);
+  const amount=short[0].slice('ATR14: '.length);
+  const relative=short[1].split(': ')[1].replace(/^%/,'');
+  const technical=report.text.split('\n')[0].split(' · ')[1].slice(0,-1);
+  for(const [label,value,original] of [[amount,atr,price(atr)],[relative,percent,number(percent)],[technical,percent,percent.toFixed(2)]]){
+   assert(parse(label)>0,symbol+' '+locale+' lost a positive reading: '+label);
+   if(parse(original)===0){
+    assert(Math.abs(parse(label)/value-1)<.00006,label);
+    assert(!label.includes(tr?'.':','),locale+' '+label);
+   }else assert.equal(label,original);
+  }
+  assert.deepEqual(report.studies[0].points,[0,atr]);
+  assert.equal(reading.values[0][1].value,atr);
+  assert.deepEqual(direct([...data,[5100,base,base*2,base,base]],16,['atr']),reading);
+ }
+ const flat=Array.from({length:15},(_,i)=>[(i+1)*300,100,100,100,100]);
+ const opts={now:4800,cadence:300,scope:'flat',phrase,priceText:String,timeLabel:String};
+ const half=flat.map(([t])=>[t,20000,20007,20000,20000]);
+ assert.match(technicalReport(half,{keys:['atr']},opts).text,/ATR 14  7 · 0\.04%/);
+ assert.match(technicalReport(flat,{keys:['atr']},opts).text,/ATR 14  0 · 0\.00%/);
+ assert.match(formatAdamRsiAtrReading(direct(flat,15,['atr']),{phrase,price:number,number})[1],/^ATR14: 0 · .*: %?0 · ATR:/);
+ assert.match(technicalReport(fixture(0),{keys:['atr']},{...opts,now:5700}).text,/ATR 14  2 · 6\.67%/);
+}
 console.log('ADAM RSI/ATR: shared Wilder RSI, simple ATR, corrected history and replay bounds.');

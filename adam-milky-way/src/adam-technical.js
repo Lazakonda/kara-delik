@@ -196,6 +196,16 @@ function vwapReport(rows,{source,cadence,now,scope,priceText,phrase,timeLabel}){
     details:details.join('\n'),studies:shown.length<2?[]:[{label,row,points:shown,cadence,until,priceLabels:shown.map(fmt)}]};
 }
 
+// An average range can be below the instrument's display increment.
+// Only expand a false zero; never round the series used in calculations.
+export function atrLabel(value,formatted,phrase){
+  if(!Number.isFinite(value))return '—';
+  if(value===0||!/^[-+−]?0(?:[.,]0+)?$/.test(formatted))return formatted;
+  return value.toLocaleString(phrase('en-US','tr-TR'),{
+    maximumSignificantDigits:5,notation:Math.abs(value)<1e-10?'scientific':'standard'
+  });
+}
+
 export function technicalReport(bars,request,{source,now,cadence,scope,phrase,priceText,timeLabel}){
   const data=closedTail(bars,cadence,now),last=data.at(-1);
   const unavailable={text:phrase('Not enough consecutive closed candles.','Yeterli sayıda ardışık kapanmış mum yok.')};
@@ -315,7 +325,12 @@ export function technicalReport(bars,request,{source,now,cadence,scope,phrase,pr
         ()=>phrase('Wilder RSI · thresholds 30 and 70. Flat series = 50.','Wilder RSI · eşikler 30 ve 70. Tamamen yatay seride değer 50.'),rsi,50);
     }
     if(key==='atr'){
-      add('ATR '+(periods.atr??14),atr,x=>concise(x)+' · '+(x*100/last[4]).toFixed(2)+'%',
+      add('ATR '+(periods.atr??14),atr,x=>{
+        // Keep existing rounding at half steps; scale last only on overflow.
+        const scaled=x*100;
+        const percent=Number.isFinite(scaled)?scaled/last[4]:100*(x/last[4]);
+        return concise(x)+(Number.isFinite(percent)?' · '+atrLabel(percent,percent.toFixed(2),phrase)+'%':'');
+      },
         ()=>phrase('Simple mean of true range, also shown relative to the close.','Gerçek aralığın basit ortalaması ve kapanış fiyatına oranı.'),atr);
     }
     if(key==='macd'){
