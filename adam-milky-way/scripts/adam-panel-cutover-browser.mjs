@@ -32,6 +32,9 @@ chartReadingDock.open({focus:false});
 form.addEventListener('submit',e=>{e.preventDefault();const input=byId('question-input').value;
  ${take('    const scanStatusScope=readScanSymbolCoverage(input);','    const action=chartReadingDock.workspace')}
 });
+const baseline=tradeDesk.adamScanSnapshot;
+tradeDesk.adamScanSnapshot=()=>window.zeroCoverage?
+ {total:167,interval:'5',coverage:window.zeroCoverage,confirmed:0,waiting:0,results:[]}:baseline();
 window.sameControl=()=>byId('existing-setting')===existing;
 document.body.dataset.ready='yes';
 </script>`;
@@ -50,6 +53,16 @@ try{
   const input=page.locator('#question-input'),answer=page.locator('#question-answer');
   const ask=async (text,expected)=>{await input.fill(text);await input.press('Enter');assert.match(await answer.innerText(),expected);};
   assert.equal(await page.locator('header#header #mission-workspace').isVisible(),false);
+  for(const [key,label] of [['pending','Bekleyen'],['closed','Seansı kapalı'],['issues','Veri sorunu'],
+    ['expiredAssessments','Süresi dolan değerlendirme'],['expiredSessions','Seans kontrolü gerekli'],['awaitingClose','Mum kapanışı bekliyor']]){
+   await page.evaluate(field=>{window.zeroCoverage={checked:field==='pending'?0:167,assessed:0,pending:0,issues:0,[field]:167};},key);
+   await ask('senaryo tara',/Güncel değerlendirme yok [(]0[/]167[)]/);
+   const message=await answer.innerText();
+   assert(message.includes(label+': 167'),message);
+   assert.doesNotMatch(message,/teyitli senaryo yok|Kapanmış mumlara dayanır|Tetik bekliyor|liste geçici/i);
+   assert.equal(await page.locator('dialog[open]').count(),0);
+  }
+  await page.evaluate(()=>{window.zeroCoverage=null;});
   await ask('senaryo tara',/30\/167 piyasa değerlendirildi/);
   assert.match(await answer.innerText(),/Teyitli: 0 · Tetik bekliyor: 3 · Veri sorunu: 46/);
   await ask('neden 30/167',/30\/167 piyasa değerlendirildi, 167 kontrol edildi/);

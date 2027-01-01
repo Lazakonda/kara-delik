@@ -9,9 +9,25 @@ export function readAdamScanOrWorkspace(input){
  return null;
 }
 export function formatAdamScanSnapshot(report,{phrase=(en)=>en,price=String}={}){
- if(!report?.total)return phrase('No current scan results yet.','Henüz güncel tarama sonucu yok.');
- const c=report.coverage;
- const rows=[phrase('Market scan','Piyasa taraması')+(report.interval?' · '+report.interval+phrase(' min',' dk'):''),
+ const c=report?.coverage;
+ if(!Number.isSafeInteger(report?.total)||report.total<=0||!Number.isSafeInteger(c?.assessed)||c.assessed<0||c.assessed>report.total)
+  return phrase('No current scan results yet.','Henüz güncel tarama sonucu yok.');
+ const heading=phrase('Market scan','Piyasa taraması')+(report.interval?' · '+report.interval+phrase(' min',' dk'):'');
+ // A checked session or an expired reading is not a current assessment.
+ if(c.assessed===0){
+  const counts=[
+   [c.pending,'Pending','Bekleyen'],
+   [c.closed,'Market closed','Seansı kapalı'],
+   [c.awaitingClose,'Awaiting candle close','Mum kapanışı bekliyor'],
+   [c.expiredAssessments,'Expired assessments','Süresi dolan değerlendirme'],
+   [c.expiredSessions,'Sessions to recheck','Seans kontrolü gerekli'],
+   [c.issues,'Data issues','Veri sorunu']
+  ].filter(([n])=>Number.isSafeInteger(n)&&n>0&&n<=report.total)
+   .map(([n,en,tr])=>phrase(en,tr)+': '+n);
+  return [heading,phrase('No current assessment','Güncel değerlendirme yok')+' (0/'+report.total+').',
+   counts.join(' · '),phrase('No order was sent.','Emir gönderilmedi.')].filter(Boolean).join('\n');
+ }
+ const rows=[heading,
    phrase(c.assessed+'/'+report.total+' markets assessed.',c.assessed+'/'+report.total+' piyasa değerlendirildi.'),
    phrase('Confirmed: ','Teyitli: ')+report.confirmed+' · '+phrase('Awaiting trigger: ','Tetik bekliyor: ')+report.waiting+
    ' · '+phrase('Data issues: ','Veri sorunu: ')+c.issues];

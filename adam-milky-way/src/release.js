@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100039';
-export const releaseLabel = '5.1.304';
+export const releaseVersion = '100040';
+export const releaseLabel = '5.1.305';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.
@@ -9,7 +9,7 @@ export async function warmChartImports(){
      navigator.connection?.saveData||!document.head)return null;
   let timer;
   try{
-    const bundle=await Promise.race([import('./chart-core-pack.js?v=100039'),
+    const bundle=await Promise.race([import('./chart-core-pack.js?v=100040'),
       new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1600);})]);
     return {bundle};
   }catch{return null;}
@@ -24,7 +24,7 @@ function chartImportTags(bundle){
   const {chartAliases,chartHints}=bundle;
   const safe=xs=>Array.isArray(xs)&&xs.length<=150&&xs.every(x=>typeof x==='string'&&/^[a-z0-9-]+[.]js[?]v=[0-9]{1,8}$/.test(x));
   if(!safe(chartAliases)||!safe(chartHints))return empty;
-  const target='./src/chart-core-pack.js?v=100039';
+  const target='./src/chart-core-pack.js?v=100040';
   const imports=Object.fromEntries(chartAliases.map(name=>['./src/'+name,target]));
   return {aliases:'<script type="importmap">'+JSON.stringify({imports})+'</script>',
     hints:chartHints.map(name=>'<link rel="modulepreload" href="src/'+name+'">').join('')};

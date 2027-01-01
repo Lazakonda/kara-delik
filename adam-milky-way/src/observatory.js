@@ -35,7 +35,7 @@ import {mountChartSelectPopover} from './chart-select-popover.js?v=100039';
 import {readAdamMarketCompare,adamComparableReturns} from './adam-market-compare.js?v=99565';
 import {readScanSymbolCoverage,formatScanSymbolCoverage} from './adam-scan-symbol-coverage.js?v=99656';
 import {asksAdamScanCoverage,formatAdamScanCoverage} from './adam-scan-coverage.js?v=99655';
-import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=100021';
+import {readAdamScanOrWorkspace,formatAdamScanSnapshot} from './adam-scan-chat.js?v=100040';
 import {fxSelection,fxReport} from './adam-fx-reading.js?v=99895';
 import {readAdamWatchLevelIntent} from './adam-watch-level-intent.js?v=99723';
 import {readSlopedChannelDrawing,readPreviousSlopedChannelDrawing,slopedChannelPlotItems,readFxChannelDrawing,fxChannelPlotItems} from './sloped-channel.js?v=99958';
@@ -175,7 +175,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100039";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100040";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
