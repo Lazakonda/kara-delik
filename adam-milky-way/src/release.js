@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100040';
-export const releaseLabel = '5.1.305';
+export const releaseVersion = '100041';
+export const releaseLabel = '5.1.306';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.
@@ -9,7 +9,20 @@ export async function warmChartImports(){
      navigator.connection?.saveData||!document.head)return null;
   let timer;
   try{
-    const bundle=await Promise.race([import('./chart-core-pack.js?v=100040'),
+    const pack=import('./chart-core-pack.js?v=100040');
+    // Start only the two standalone sheets after unlock. Preloading the
+    // @import sheet across document.open can repeat it on uncached responses.
+    // The written document still owns style order, errors and recovery.
+    try{
+      for(const name of ['mission-shell','classic-quality']){
+        const hint=document.createElement('link');
+        if(!hint.relList?.supports?.('preload'))break;
+        hint.rel='preload';hint.as='style';
+        hint.href=new URL('src/'+name+'.css?v='+releaseVersion,location.href).href;
+        document.head.appendChild(hint);
+      }
+    }catch{} // A missing hint cannot prevent a normal boot.
+    const bundle=await Promise.race([pack,
       new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1600);})]);
     return {bundle};
   }catch{return null;}

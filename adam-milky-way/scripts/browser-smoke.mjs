@@ -260,6 +260,8 @@ try {
      window.chartMountCount=(window.chartMountCount||0)+1;
      document.body.dataset.graph='ready';finishTerminalBoot();`;
    const sizes=[];
+   const sheets=['mission-shell','classic-quality'].map(n=>'/src/'+n+'.css?v='+version);
+   const allSheets=[...sheets,'/src/observatory.css?v='+version];
    for(const offlinePack of [false,true]){
      const graph=await browser.newContext({viewport:{width,height:760},locale:'tr-TR'});
      await graph.route(productTowerBadge,badgeMock);
@@ -267,12 +269,32 @@ try {
      page.on('pageerror',e=>errors.push(e.message));
      page.on('request',req=>{const path=new URL(req.url()).pathname;if(path.endsWith('.js'))files.push(path);});
      await page.route(/\/src\/observatory[.]js[?]v=/,r=>r.fulfill({status:200,contentType:'text/javascript',body:startupGraph}));
-     if(offlinePack)await page.route(/\/src\/chart-core-pack[.]js[?]v=/,r=>r.fulfill({status:503,body:''}));
+     const css=[];
+     let beforePack;
+     page.on('request',request=>{
+       const {pathname,search}=new URL(request.url());
+       if(/^\/src\/(?:observatory|classic-quality|mission-shell)[.]css$/.test(pathname))css.push(pathname+search);
+     });
+     await page.route(/\/src\/chart-core-pack[.]js[?]v=/,async route=>{
+       // Observe, rather than sleep: the pack has not responded yet.
+       beforePack=await page.evaluate(()=>({
+         hints:[...document.head.querySelectorAll('link[rel=preload][as=style]')].map(link=>{
+           const u=new URL(link.href);
+           return u.origin===location.origin?u.pathname+u.search:'external';
+         }),
+         cleared:document.getElementById('access-password')?.value==='',
+         applied:[...document.styleSheets].some(sheet=>/mission-shell|classic-quality|observatory/.test(sheet.href))
+       }));
+       return offlinePack?route.fulfill({status:503,body:''}):route.continue();
+     });
      await page.goto(pairOrigin+'/');
      await page.locator('#access-password').fill(password);
      assert(!files.includes('/src/chart-core-pack.js')&&!files.includes('/src/observatory.js'));
+     assert.deepEqual(css,[],'no chart layout before unlock');
      await page.locator('#access-submit').click();
      await page.locator('body[data-graph=ready]').waitFor({timeout:15000});
+     assert.deepEqual(beforePack,{hints:sheets,cleared:true,applied:false});
+     assert.deepEqual(css.sort(),[...allSheets].sort(),'one request per chart stylesheet, including after a pack failure');
      assert.equal(await page.evaluate(()=>window.chartMountCount),1);
      assert.equal(files.filter(p=>p==='/src/chart-core-pack.js').length,1);
      assert.equal(files.includes('/src/reaction-zones.js'),offlinePack);
@@ -421,7 +443,8 @@ try {
  assert.equal(await loginInput.inputValue(),'');
  assert.equal(await loginInput.evaluate(el=>el===document.activeElement),true);
  await page.evaluate(()=>Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:window.legacyAbortTimeout}));
- assert(!seen.some(url=>url.includes('observatory.js')||url.includes('chart-core-pack.js')));
+ assert(!seen.some(url=>url.includes('observatory.js')||url.includes('chart-core-pack.js')||
+   /^\/src\/(?:observatory|classic-quality|mission-shell)[.]css/.test(url)),'invalid password must not start chart downloads');
  await page.getByLabel('Parola',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Terminali aç'}).click();
  await page.getByRole('heading',{name:'Fixture terminal'}).waitFor();
