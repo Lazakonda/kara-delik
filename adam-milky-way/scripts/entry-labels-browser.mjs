@@ -5,8 +5,9 @@ import {readFile} from 'node:fs/promises';
 // read a terminal payload, use a real credential, or send data off-page.
 export async function checkEntryLabels(browser){
  const assets=new Map();
- for(const file of ['index.html','src/access.css','src/access.js','src/access-eye.js','src/motion-preference.js','src/release.js'])
+ for(const file of ['index.html','src/access.css','src/experience-tokens.css','src/access.js','src/access-eye.js','src/motion-preference.js','src/release.js'])
   assets.set(file,await readFile(file));
+ await checkLauncherFailure(browser,assets);
  for(const width of [320,390,1440])for(const lang of ['tr','en'])for(const scheme of ['https','http']){
   const origin=scheme+'://entry-local-fixture.invalid';
   const page=await browser.newPage({locale:lang==='tr'?'tr-TR':'en-US',viewport:{width,height:760},
@@ -103,4 +104,71 @@ export async function checkEntryLabels(browser){
   }finally{await page.close();}
  }
  console.log('Entry labels: 320/390/1440 TR/EN, stable typing, localized unsupported state, preview, form exit, window blur, mask and retry passed.');
+}
+
+// Fail each static sign-in dependency in isolation. The decorative eye is
+// independent. Refresh is always deliberate and must not submit credentials.
+async function checkLauncherFailure(browser,assets){
+ const origin='https://entry-local-fixture.invalid';
+ for(const width of [320,390,1440])for(const lang of ['tr','en']){
+  const page=await browser.newPage({locale:lang==='tr'?'tr-TR':'en-US',viewport:{width,height:760},
+    isMobile:width<500,hasTouch:width<500,reducedMotion:'reduce'});
+  page.setDefaultTimeout(6000);
+  let failed='',loads=0,hits=0;
+  const unexpected=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  try{
+   await page.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url()),file=url.pathname.slice(1)||'index.html';
+    if(url.origin!==origin)return route.fulfill({status:204});
+    if(request.method()!=='GET'||!assets.has(file)||request.postData()!==null){
+     unexpected.push([request.method(),file]);return route.abort();
+    }
+    if(file==='index.html')loads++;
+    if(file===failed){hits++;return route.fulfill({status:503,body:'',contentType:'text/javascript'});}
+    return route.fulfill({contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8',
+      body:assets.get(file)});
+   });
+   const input=page.locator('#access-password'),button=page.locator('#access-submit'),reveal=page.locator('#access-reveal');
+   const status=page.locator('#access-status'),preview=page.locator('#access-preview'),language=page.locator('#access-language');
+   const checkFailure=async tr=>{
+    assert.equal(await page.locator('html').getAttribute('lang'),tr?'tr':'en');
+    assert(await status.isVisible());
+    assert.equal(await status.getAttribute('role'),'status');
+    assert.match(await status.innerText(),tr?/Giriş ekranı yüklenemedi/:/Sign-in could not load/);
+    assert(await input.isDisabled()&&await reveal.isDisabled());
+    assert.equal(await button.getAttribute('type'),'button');
+    assert(await button.isEnabled()&&await button.isVisible());
+    assert.equal(await button.innerText(),tr?'Sayfayı yenile':'Reload page');
+    assert.equal(await preview.getAttribute('href'),tr?'preview.html#turkce':'preview.html');
+    assert(await preview.isVisible());
+    assert(!await page.locator('.access-intro').isVisible());
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   };
+   for(const name of ['access','release','motion-preference','access-eye']){
+    const start=loads;
+    failed='src/'+name+'.js';hits=0;
+    await page.goto(origin+'/');
+    assert.equal(hits,1);
+    if(name!=='access-eye'){
+     await checkFailure(lang==='tr');
+     if(name==='access'){
+      await language.click();await checkFailure(lang!=='tr');
+      await language.click();await checkFailure(lang==='tr');
+     }
+     assert.equal(loads,start+1);assert.equal(hits,1);
+     failed='';
+     await Promise.all([page.waitForEvent('load'),width<500?button.tap():button.click()]);
+     assert.equal(loads,start+2);
+    }
+    assert.equal(await status.innerText(),'');
+    assert.equal(await button.getAttribute('type'),'submit');
+    assert(await input.isEnabled()&&await reveal.isEnabled()&&await button.isEnabled());
+    assert.equal(await input.inputValue(),'');
+    assert.deepEqual(unexpected,[]);
+   }
+   assert.deepEqual(errors,[]);
+  }finally{await page.close();}
+ }
+ console.log('18 sign-in script outages and deliberate reloads; six optional-eye failures leave sign-in usable, no payload requests.');
 }
