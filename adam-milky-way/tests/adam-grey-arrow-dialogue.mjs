@@ -128,6 +128,18 @@ for(const tr of [true,false]){
    tr?/Likidite katmanı kapalı/:/liquidity layer is off/);
  assert.deepEqual(rows,before);
 }
+// A time-expired second area must not cause a false dual-touch explanation.
+for(const tr of [true,false])for(const early of [true,false]){
+ const i=early?155:156;
+ const seed=[...prefix.slice(0,12),[106,109,105,107],[106,107,104,105],[105,106,103,104]];
+ const rows=[...seed,...Array.from({length:i-seed.length},()=>[104,105,103,104]),[104,110,99,104]]
+  .map((b,j)=>[(j+1)*300,...b]);
+ const lines=[];
+ render(route(tr?'Ok çıktı mı?':'Did an arrow appear?',reaction[0]),rows,0,(en,local)=>tr?local:en,text=>lines.push(text));
+ assert.equal(lines.length,1);
+ assert.equal(lines[0].includes(tr?'iki alana':'both areas'),early);
+ assert.equal(lines[0].includes(tr?'↓ Dönüş kapanışı: 47400':'↓ Rejection close: 47400'),!early);
+}
 const mirror=([o,h,l,c])=>[206-o,206-l,206-h,206-c];
 const outside=[102,105,101.5,104];
 for(const tr of [false,true])for(const lower of [true,false]){

@@ -41,15 +41,18 @@ export function reactionZones(rows,end,seconds,now=Math.floor(Date.now()/1000)){
   // Keep at most one area on each side. An untouched, closer base can take
   // priority only when confirmed, never on the bar that tested the old area.
   const sides=[null,null];
+  const expired=(z,i)=>i-z.formed>144||z.arrow!==null&&i-z.arrow>48;
   for(let i=base+11;i<end;i++){
     const [,o,h,l,c]=rows[i];
-    const hit=z=>z&&l<=z.top&&h>=z.bottom;
+    // Age is known before this bar. A break at its close, however, cannot
+    // resolve which of two still-active areas the candle touched first.
+    const hit=z=>z&&!expired(z,i)&&l<=z.top&&h>=z.bottom;
     const both=hit(sides[0])&&hit(sides[1]);
     for(let s=0;s<2;s++){
       const lower=s===0,z=sides[s];
       if(z){
         const broken=lower?c<z.bottom:c>z.top;
-        if(broken||i-z.formed>144||z.arrow!==null&&i-z.arrow>48){
+        if(broken||expired(z,i)){
           sides[s]=null;
         }else if(hit(z)){
           if(!z.inside){z.tests++;z.inside=true;}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {reactionZones,paintReactionZones} from '../src/reaction-zones.js';
+import {reactionZones as packedReactionZones} from '../src/chart-core-pack.js';
 import {readAdamLayerCommand,readAdamLayerStatus,readGreyZoneQuestion,canApplyAdamLayer} from '../src/adam-layer-command.js';
 import {readFileSync} from 'node:fs';
 
@@ -52,6 +53,35 @@ const dual=[...input.slice(0,12),[106,109,105,107],[106,107,104,105],[105,106,10
 const both=reactionZones(dual,dual.length,60);
 assert.equal(both.zones.length,2);
 assert(both.zones.every(z=>z.ambiguous&&z.arrow===null));
+// Both active areas count even if the close breaks one. A time-expired
+// area is already absent before the candle, so cannot block the other.
+const pair=dual.slice(0,15).map(b=>b.slice(1));
+for(const sec of [60,300,900,1800,3600,7200,14400,86400])for(const reverse of [false,true]){
+ for(const oldArrow of [false,true]){
+  const seed=oldArrow?[...pair,[103,104,100.1,102]]:pair;
+  const last=oldArrow?15+48:11+144;
+  for(const i of [last,last+1,last+2])for(const [low,close] of [[99,104],[99,99.5],[102,104]]){
+   const rows=[...seed,...Array.from({length:i-seed.length},()=>[104,105,103,104]),[104,110,low,close]]
+    .map((r,j)=>[(j+1)*sec,...(reverse?mirror(r):r)]);
+   const now=(i+2)*sec,ambiguous=i===last&&low===99;
+   const result=reactionZones(rows,i+1,sec,now);
+   assert.deepEqual(packedReactionZones(rows,i+1,sec,now),result);
+   const area=result.zones.find(z=>z.formed===14);
+   assert.equal(area.lower,reverse);
+   assert.equal(area.touch,i);
+   assert.equal(Boolean(area.ambiguous),ambiguous);
+   assert.equal(area.arrow,ambiguous?null:i);
+   if(!ambiguous)assert.equal(area.tip,reverse?96:110);
+   if(i>last)assert.equal(result.zones.length,1);
+   const before=reactionZones(rows,i,sec,now);
+   assert.deepEqual(before,reactionZones(rows.slice(0,i),i,sec,now));
+   assert.equal(before.zones.find(z=>z.formed===14).touch,null);
+   assert.deepEqual(reactionZones(rows,i+1,sec,now-1).zones,[]);
+   rows[i-1][0]-=sec;
+   assert.deepEqual(reactionZones(rows,i+1,sec,now).zones,[]);
+  }
+ }
+}
 for(const q of ['gri','gri alan','ADAM gri çiz','Grey zones','snipe','snipe çiz'])
   assert.deepEqual(readAdamLayerCommand(q),{id:'reaction',enabled:true});
 for(const q of ['likidite aç','EQH/EQL çiz','Show liquidity zones'])
