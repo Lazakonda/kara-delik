@@ -26,7 +26,12 @@ for(const tr of [true,false]){
     volumeDataEpoch:0,volumeProfilePainted:null,volumeProfiles:new Map(),timeLabel:String,
     phrase:(en,t)=>tr?t:en,Date:{now:()=>1800000000000},currentSymbol:()=>['SOL/USD','SOLUSD'],
     priceText,loadMinuteVolumeProfile:async()=>null,replyAdam:(t,d)=>{ctx.answer=t;ctx.detail=d;},
-    draw:()=>{ctx.p=ctx.currentVolumeProfile();ctx.volumeProfilePainted=ctx.volumeProfileKey();}};
+    adamPriceScaleScope:()=>'test',
+    draw:()=>{
+      ctx.p=ctx.currentVolumeProfile();
+      ctx.chartFrame={first:0,closedCount:ctx.p.count,scaleScope:'test'};
+      ctx.volumeProfilePainted=ctx.volumeProfileKey();
+    }};
   runInNewContext(code,ctx);
   for(const tf of [5,15,30,60,240,1440])for(let j=1;j<10;j++){
     ctx.loadedInterval=String(tf);

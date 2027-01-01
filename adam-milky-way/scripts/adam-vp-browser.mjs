@@ -37,7 +37,7 @@ const adamFxActiveTab=()=>tab;
 ${app.slice(start,end)}
 function draw(){
  draws++;canvas.width=innerWidth-20;canvas.height=300;
- const right=canvas.width-50,bottom=270,priceY=p=>220-(p-100)*45;
+ const right=canvas.width-50,bottom=270,priceY=p=>(window.panY||0)+220-(p-100)*45;
  const {first,last}=volumeProfileWindow();
  chartFrame={first,closedCount:last-first,scaleScope:tab};volumeProfilePainted=null;
  ${paint}
@@ -80,6 +80,7 @@ window.setReadiness=(mode)=>{state=['loading','error','archive-only'].includes(m
 window.hasVp=()=>Boolean(volumeProfilePainted);
 window.vpSnapshot=()=>({draws,painted:window.hasVp(),frame:chartFrame,key:volumeProfileKey(),
    entries:[...volumeProfiles],bitmap:canvas.toDataURL()});
+window.moveToPrice=v=>{window.panY=v;draw();};
 window.zoom=(n)=>{span=n;draw();};
 window.bumpVolumeEpoch=()=>{volumeDataEpoch++;draw();};
 window.vpReading=()=>{const p=volumeProfiles.get(volumeProfileKey())?.profile;return {kind:p?.kind,res:p?.resolution,count:p?.sampleCount};};
@@ -101,7 +102,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
- for(const width of [390,1440]){
+ for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
   page.setDefaultTimeout(3500);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -284,6 +285,42 @@ try{
     await page.evaluate(()=>{window.resetVp();window.zoom(60);});
   }
   mode='fine';
+  // Vertical panning can hide every bin without moving the candle window.
+  // Hold the minute request so even its failure must respect the last paint.
+  for(const en of [false,true])for(const result of ['fine','bad'])for(const restore of [false,true]){
+    mode=result;
+    await page.evaluate(en=>{
+      window.setVpEnglish(en);window.resetVp();window.moveToPrice(0);
+      document.querySelector('#answer').textContent='';
+    },en);
+    const started=Promise.withResolvers(),gate=Promise.withResolvers();
+    paused={started:started.resolve,release:gate.promise};
+    await page.getByLabel('ADAM').fill(en?'Draw VP':'VP çiz');
+    await page.getByRole('button',{name:'Gönder'}).click();
+    await started.promise;
+    assert(await page.evaluate(()=>window.hasVp()));
+    await page.evaluate(()=>window.moveToPrice(600));
+    assert.equal(await page.evaluate(()=>window.hasVp()),false);
+    if(restore)await page.evaluate(()=>window.moveToPrice(0));
+    const before=await page.evaluate(()=>window.vpSnapshot());
+    gate.resolve();paused=null;
+    await page.evaluate(()=>window.lastVpTask);
+    const text=await page.locator('#answer').textContent();
+    assert.equal(await page.evaluate(()=>window.hasVp()),restore);
+    if(restore){
+      assert.match(text,/POC.*VAH.*VAL/);
+      assert.equal(await page.evaluate(()=>window.vpReading().res),result==='fine'?1:undefined);
+    }else{
+      assert.match(text,en?/price scale/:/fiyat ölçeği/);
+      assert.doesNotMatch(text,/POC|VAH|VAL|çizildi|drawn|[0-9]/i);
+      assert.deepEqual(await page.evaluate(()=>window.vpSnapshot()),before,'no hidden update or forced pan');
+      await page.evaluate(()=>window.moveToPrice(0));
+      assert(await page.evaluate(()=>window.hasVp()),'returning to the price range reveals the retained profile');
+    }
+  }
+  await page.evaluate(()=>{window.resetVp();window.setVpEnglish(false);});
+  mode='fine';
+  console.log(width+'px VP: offscreen and restored range, delayed minute data and fallback in TR/EN.');
   for(const form of ['“VP çiz”','VP çiz?','VP’yi çizme','BTC VP’yi çiz','FX çiz ve VPyi göster','ADAM, VP çiz ve FX çiz','VP çiz; işlemi aç','Bu grafiğe VP ekleme','VP’yi grafiğe ekle?','BTC grafiğine VP ekle','Grafiğe VP ve FX ekle','“VP’yi grafiğe yansıt”'])
     await ask(form,/uygulanmadı/,false);
   await page.evaluate(()=>window.resetVp());
@@ -315,5 +352,5 @@ try{
   await ask('VP gizle',/kaldırdım/i,false);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM VP Chromium 390/1440: submit, real canvas, closed Kraken rows, invalid volume/gap, tab isolation, show/hide, and delayed replies cannot overwrite newer chat.');
+ console.log('ADAM VP Chromium 320/390/1440: submit, real canvas, closed Kraken rows, invalid volume/gap, tab isolation, show/hide, and delayed replies cannot overwrite newer chat.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

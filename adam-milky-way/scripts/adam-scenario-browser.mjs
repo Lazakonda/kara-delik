@@ -500,10 +500,11 @@ const server=createServer(async(req,res)=>{
  try{res.setHeader('Content-Type','text/javascript').end(await readFile('.'+path));}catch{res.writeHead(404).end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-let browser;
-try{
- browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
- for(const width of [390,1440]){
+// The fixture server only serves static, read-only data. Each width owns a
+// browser so focus, visibility and animation frames cannot cross test runs.
+async function runViewport(width){
+ const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
+ try{
   const page=await browser.newPage({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390,
    reducedMotion:width===390?'reduce':'no-preference'});
   const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log(e.message);});
@@ -3357,7 +3358,15 @@ try{
    assert.doesNotMatch(await answer.textContent(),/Kraken|biquote|5 dk|5m/);
   }
   assert.deepEqual(errors,[]);await page.close();
- }
+ }finally{await browser.close();}
+}
+try{
+ const widths=[390,1440];
+ // Never tear down the shared server until both browsers finish, even on failure.
+ const results=await Promise.allSettled(widths.map(runViewport));
+ const failures=results.flatMap((result,i)=>result.status==='rejected'?
+   [new Error('ADAM scenario failed at '+widths[i]+'px',{cause:result.reason})]:[]);
+ if(failures.length)throw new AggregateError(failures,'ADAM browser scenarios failed');
  console.log('Loaded-close fallback excludes invalid OHLC rows and forming candles without claiming plan verification.');
  console.log('Recheck readiness shows the last verified close for a paused draft without promising a new close.');
  console.log('Wait questions report a recorded pre-confirmation stop touch instead of an entry threshold.');
@@ -3471,4 +3480,4 @@ try{
  console.log('Scoped plan closed candle age passed.');
  console.log('Scoped plan source provenance passed.');
  console.log('ADAM: 390 and 1440 px, typed XAU, cursor, stop, replot, new close, stale scope, text-only, previous outcome and open-candle exclusion, read-only wait explanation, decision evidence, plot receipt, clipped canvas, stale guard and scoped review receipt read-only invalidation scoped filtered options and scored alternatives passed.');
-}finally{await browser?.close();server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+}finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
