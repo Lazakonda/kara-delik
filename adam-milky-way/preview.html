@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Example analysis | ADAM Milky Way</title>
-<link rel="icon" href="media/adam-tab.svg?v=100082" type="image/svg+xml">
+<link rel="icon" href="media/adam-tab.svg?v=100083" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#141517;color:#edf0f2;--line:#353a40;--muted:#bec6cd;--accent:#a0dfd3}
 *{box-sizing:border-box}
@@ -93,7 +93,7 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 </head>
 <body>
 <header>
-<span><img src="media/adam-tab.svg?v=100082" alt="">ADAM / Milky Way</span>
+<span><img src="media/adam-tab.svg?v=100083" alt="">ADAM / Milky Way</span>
 <nav class="en-only" aria-label="Preview navigation"><a href="./">Back to sign-in</a></nav>
 <nav class="tr-only" lang="tr" aria-label="Önizleme bağlantıları"><a href="./">Girişe dön</a></nav>
 </header>
@@ -209,14 +209,14 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <p>After signing in, open a Kraken BTC/USD chart. Try one command at a time.</p>
 <ol>
 <li><code>Draw Volume Profile</code><p>Use a chart with verified volume. If fewer than 12 closed candles are visible, zoom out.</p></li>
-<li><code>Draw liquidity zones</code><p>Choose “Apply layer change” on the same chart. Equal highs and lows (EQH/EQL) are price patterns, not order book data.</p></li>
+<li><code>Draw liquidity zones</code><p>ADAM opens the layer directly and marks any equal highs and lows (EQH/EQL) it finds. These marks use price, not order book data.</p></li>
 <li><code>Look at similar past setups</code><p>For a saved plan on this chart, compare earlier closed candles. With enough examples, ADAM shows the sample size, observed rate and uncertainty interval. This is not a forecast.</p></li>
 </ol>
 <p>Prefer a written reading without drawings? Type <code>Analyze, just write it</code>.</p>
 <details>
 <summary>Grey areas, arrows and missing VP</summary>
 <dl>
-<div><dt><code>Show grey areas and arrows</code></dt><dd>Choose “Apply layer change” on the same chart. Grey areas mark where price moved away from a swing high or low. They’re separate from EQH/EQL.</dd></div>
+<div><dt><code>Show grey areas and arrows</code></dt><dd>This opens the layer directly. Grey areas show where price moved away from a swing high or low. They’re separate from EQH/EQL. Arrows require a confirmed close.<p>For a preview instead, type <kbd>Grey zones</kbd> and select “Apply layer change” on the same chart.</p></dd></div>
 <div><dt><code>Why is there no grey arrow?</code></dt><dd>A touch alone isn’t enough. ADAM checks the wick and where the candle closed relative to the midpoint of an existing area. An arrow marks a past reaction, not a trade signal.</dd></div>
 <div><dt><code>Why is volume profile missing?</code></dt><dd>Check whether VP is on and whether the visible candles have usable volume. This question won’t change the chart.</dd></div>
 </dl>
@@ -227,14 +227,14 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <p>Giriş yaptıktan sonra Kraken BTC/USD grafiğini aç. Komutları tek tek yaz.</p>
 <ol>
 <li><code>VP çiz</code><p>Doğrulanmış hacim verisi gerekir. 12’den az kapanmış mum görünüyorsa grafiği uzaklaştır.</p></li>
-<li><code>EQH/EQL çiz</code><p>Aynı grafikte “Katman değişikliğini uygula”yı seç. Eşit tepe ve dipler fiyattan hesaplanır, emir defteri verisi değildir.</p></li>
+<li><code>EQH/EQL çiz</code><p>Katman doğrudan açılır. ADAM bulduğu eşit tepe ve dipleri işaretler. Bunlar fiyat seviyeleridir, emir defteri verisi değildir.</p></li>
 <li><code>Geçmişe bak</code><p>Bu grafikte kayıtlı bir plan varsa önceki kapanmış mumlarla karşılaştır. Yeterli örnekte sayıyı, gözlenen oranı ve belirsizlik aralığını görürsün. Bu bir tahmin değil.</p></li>
 </ol>
 <p>Çizim istemiyorsan <code>Analiz et sadece yaz</code> yaz.</p>
 <details>
 <summary>Gri alanlar, oklar ve görünmeyen VP</summary>
 <dl>
-<div><dt><code>Gri alanları ve okları çiz</code></dt><dd>Kısayol: <kbd>gri</kbd>. Aynı grafikte “Katman değişikliğini uygula”yı seç. Gri alanlar, fiyatın bir tepe veya dipten uzaklaştığı bölgeleri gösterir. EQH/EQL’den ayrıdır.</dd></div>
+<div><dt><code>Gri alanları ve okları çiz</code></dt><dd>Katman doğrudan açılır. Gri alanlar fiyatın bir tepe veya dipten uzaklaştığı yerleri gösterir. EQH/EQL’den ayrıdır. Ok için kapanış teyidi gerekir.<p>Önizleme için <kbd>gri</kbd> yaz. Çizmek istersen aynı grafikte “Katman değişikliğini uygula”yı seç.</p></dd></div>
 <div><dt><code>Griye değdi, neden ok yok?</code></dt><dd>Fiyatın önceden oluşan alana değmesi yetmez. ADAM fitili ve mumun orta çizginin hangi tarafında kapandığını kontrol eder. Ok geçmişteki tepkiyi gösterir, işlem sinyali değildir.</dd></div>
 <div><dt><code>VP neden yok?</code></dt><dd>ADAM, VP’nin açık olup olmadığını ve ekrandaki mumların hacim verisini kontrol eder. Bu soru grafiği değiştirmez.</dd></div>
 </dl>

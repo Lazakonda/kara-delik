@@ -141,10 +141,10 @@ const prefix=[...Array.from({length:9},()=>[103,104,102,103]),[101,102,100,101],
 const renderStart=source.indexOf('  if(chartQuestion.greyHelp){');
 const renderEnd=source.indexOf('  if(chartQuestion.layerCommandResult){',renderStart);
 assert(renderStart>0&&renderEnd>renderStart);
-const render=runInNewContext('(chartQuestion,rows,chartOffset,phrase,present)=>{'+
+const render=runInNewContext('(chartQuestion,rows,chartOffset,phrase,present,reactionOn=true)=>{'+
  'const chartReadingDock={showResearchAction(action){if(action!==null)throw Error("edit");}},'+
  'adamLayerOwner=()=>"A",greyViewportKey=()=>"view",revealed=()=>rows,replayEnd=null,loadedInterval=5,'+
- 'currentAdamNamedLayerStatus=id=>({kind:id==="reaction"?"on":"off"}),priceText=String,timeLabel=String,'+
+ 'currentAdamNamedLayerStatus=id=>({kind:id==="reaction"&&reactionOn?"on":"off"}),priceText=String,timeLabel=String,'+
  'reactionReading=(data,end)=>reactionZones(data,end,300,1800000000);'+source.slice(renderStart,renderEnd)+'}',
  {reactionZones,greyReactionReason:reason,candlePriceLabels});
 for(const tr of [true,false]){
@@ -156,6 +156,12 @@ for(const tr of [true,false]){
   assert.equal(lines.length,1);
   return lines[0];
  };
+ const off=[];
+ render(route(tr?'Gri neden yok?':'Why are grey zones missing?'),rows,0,
+   (en,local)=>tr?local:en,text=>off.push(text),false);
+ assert.equal(off.length,1);
+ assert.match(off[0],tr?/“Gri çiz”/:/“Draw grey zones”/);
+ assert.doesNotMatch(off[0],/apply|uygula/i);
  const legend=answer(tr?namedDots[0]:shortDots[5],0);
  assert.match(legend,tr?/Kırmızı nokta üst fitilin.*mavi nokta alt fitilin.*Temas.*%20.*ok.*sığmayabilir.*sinyali değil/s:
   /red dot.*upper wick.*blue dot.*lower wick.*touch.*20%.*arrow.*not a trade signal/is);
@@ -167,6 +173,14 @@ for(const tr of [true,false]){
  assert.doesNotMatch(answer(question,1),/↑|4800/);
  assert.match(answer(tr?'LİKİDİTE neden yok?':'Liquidity details',0),
    tr?/Likidite katmanı kapalı/:/liquidity layer is off/);
+ // Help should point to the direct command, not a second action that
+ // will never appear. Both questions are read-only, including after a grey turn.
+ for(const q of tr?['EQH/EQL kısayolu ne?','Likidite neden yok?']:
+   ['How do I draw EQH/EQL?','Why are liquidity zones missing?']){
+  const hint=answer(q,0);
+  assert.match(hint,tr?/“EQH\/EQL çiz”/:/“Draw EQH\/EQL”/);
+  assert.doesNotMatch(hint,/apply|uygula/i);
+ }
  assert.deepEqual(rows,before);
 }
 // A time-expired second area must not cause a false dual-touch explanation.

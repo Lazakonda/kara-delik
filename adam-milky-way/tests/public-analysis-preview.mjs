@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {readAdamLayerCommand,readGreyZoneQuestion} from '../src/adam-layer-command.js';
+import {readAdamLayerCommand,readGreyZoneQuestion,readLiquidityLayerCommand} from '../src/adam-layer-command.js';
 import {readAdamVolumeProfile} from '../src/adam-volume-profile.js';
 import {readFileSync} from 'node:fs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
@@ -48,6 +48,35 @@ assert.match(page,/not order book data/);
 assert.match(page,/emir defteri verisi değildir/);
 // Exercise the words a visitor can actually copy, not a second sample list.
 const src=read('src/observatory.js');
+// Match the drawing route used in chat. The optional confirmation belongs
+// only to the bare preview, never to a command copied from a drawing example.
+const start=src.indexOf('function directAdamDraw('),end=src.indexOf('function runAdamDirectDraw(',start);
+assert(start>0&&end>start);
+const direct=runInNewContext(src.slice(start,end)+';directAdamDraw',{readAdamLayerCommand});
+const sections=[...page.matchAll(/<section [^>]*aria-labelledby="start-(en|tr)">([\s\S]*?)<\/section>/g)];
+assert.deepEqual(sections.map(m=>m[1]),['en','tr']);
+for(const [,lang,body] of sections){
+  const tr=lang==='tr';
+  const eq=[...body.matchAll(/<li><code>([^<]+)<\/code><p>([^<]+)<\/p><\/li>/g)]
+    .filter(([,command])=>readLiquidityLayerCommand(command)?.id==='liquidity');
+  assert.equal(eq.length,1);
+  const grey=body.match(/<dt><code>([^<]+)<\/code><\/dt><dd>([^<]+)<p>([\s\S]*?)<\/p><\/dd>/);
+  assert(grey,'keep direct drawing and optional preview steps separate');
+  for(const [id,[,command,description]] of [['liquidity',eq[0]],['reaction',grey]]){
+    const request=readLiquidityLayerCommand(command);
+    assert.deepEqual(request,{id,enabled:true});
+    assert.deepEqual(direct(command,request),request,command);
+    assert.match(description,tr?/doğrudan/:/directly/);
+    assert.doesNotMatch(description,/apply|uygula/i);
+  }
+  const preview=grey[3].match(/<kbd>([^<]+)<\/kbd>/)?.[1];
+  assert.equal(preview,tr?'gri':'Grey zones');
+  const pending=readLiquidityLayerCommand(preview);
+  assert.deepEqual(pending,{id:'reaction',enabled:true});
+  assert.equal(direct(preview,pending),null);
+  assert.match(grey[3],tr?/Önizleme.*Katman değişikliğini uygula/:/preview.*Apply layer change/);
+  assert.equal((body.match(/Katman değişikliğini uygula|Apply layer change/g)||[]).length,1);
+}
 const a=src.indexOf('function readAdamChartVolumeProfile('),b=src.indexOf('// Resolve the selected candle window',a);
 assert(a>0&&b>a);
 const profile=runInNewContext(src.slice(a,b)+';readAdamChartVolumeProfile',{readAdamVolumeProfile});

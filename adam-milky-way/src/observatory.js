@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100082";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100083";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9636,8 +9636,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
       }
       const status=currentAdamNamedLayerStatus('reaction');
       if(status.kind!=='on'){
-        present(status.kind==='off'?phrase('Grey areas are off. Type “Grey zones” to enable them.',
-          'Gri alanlar kapalı. Açmak için “Gri” yaz.'):status.kind==='outside-focus'?
+        present(status.kind==='off'?phrase('Grey areas are off. Type “Draw grey zones” to enable them.',
+          'Gri alanlar kapalı. Açmak için “Gri çiz” yaz.'):status.kind==='outside-focus'?
           phrase('Exit layer focus.','Katman odağını kapat.'):phrase('Open one standard candle chart.','Tek bir standart mum grafiği aç.'));return;
       }
       const data=revealed(),end=data.length-chartOffset;
@@ -9668,8 +9668,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     if(chartQuestion.greyHelp==='shortcut'){
       chartReadingDock?.showResearchAction(null);
-      present(phrase('Type “Draw EQH/EQL” and tap “Apply layer change”. For grey reaction areas type “Grey zones”.',
-        '“EQH/EQL çiz” yazıp “Katman değişikliğini uygula”ya dokun. “EQH/EQL detay” ile oku. Dönüş alanları için “gri” yaz.'));return;
+      present(phrase('“Draw EQH/EQL” opens the liquidity layer directly. Type “Liquidity zone details” to read it. For grey reaction areas, use “Draw grey zones”.',
+        '“EQH/EQL çiz” likidite katmanını doğrudan açar. “EQH/EQL detay” ile seviyeleri oku. Gri dönüş alanları için “Gri çiz” yaz.'));return;
     }
     if(chartQuestion.greyHelp==='method'){
       present(phrase('Two similar highs (EQH) or lows (EQL) form a grey zone. Each pivot needs two closed candles on either side. A close through the outer edge between them cancels the pair. This uses price, not order volume.',
@@ -9681,8 +9681,8 @@ function renderChartAnswer(decisionInput,{afterDraw=false}={}) {
     }
     const status=currentAdamNamedLayerStatus('liquidity');
     const reason={
-      off:phrase('The liquidity layer is off. Send “Draw EQH/EQL” and apply the change.',
-        'Likidite katmanı kapalı. “EQH/EQL çiz” yazıp katman değişikliğini uygula.'),
+      off:phrase('The liquidity layer is off. Type “Draw EQH/EQL” to enable it.',
+        'Likidite katmanı kapalı. Açmak için “EQH/EQL çiz” yaz.'),
       hidden:phrase('The object tree hides the liquidity layer. Make it visible there.',
         'Likidite katmanı nesne ağacında gizli. Oradan görünür yap.'),
       'outside-focus':phrase('Another layer is in focus. Exit layer focus.',
