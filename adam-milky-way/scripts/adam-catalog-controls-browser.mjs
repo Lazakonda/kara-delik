@@ -178,6 +178,10 @@ try{
   await configuration({swing:'lower',offset:0});
   const initialClicks=await page.evaluate(()=>window.fixture.clicks());
   for(const q of ['Gri çiz?', 'Griyi tekrar çiz?', 'Griyi çizer misin ve sat', 'Gri çizmesene',
+    'Gri animasyonlu çiz?', 'Griyi animasyonlu çizme', 'Gri animasyonlu aç', 'Animasyonlu çiz',
+    '“Griyi animasyonlu olarak çiz”','Gri ve likidite animasyonlu çiz','Gri animasyonla çiz ve sat',
+    'Gri animasyonla çiz\nFX çiz','EQH/EQL animasyonlu çiz?', 'Likiditeyi animasyonlu olarak gizle',
+    'EQH animasyonlu çiz', 'Gri/animasyonlu çiz', 'Griyi neden animasyonlu çizmedin?',
     'Gri ve FX çizer misin?', 'Gri alanları kapatıp likidite çizsene','“Griyi çizer misin?”',
     'Griyi neden tekrar çiz', 'Griye değdi mi?', 'Gri bölgeyi çizme', 'Sadece EQH ekler misin?',
     'Gri/çizsene','EQH/EQL ve SMA20 ekler misin?','Yeniden çiz','Griyi nasıl çizerim?']){
@@ -185,25 +189,34 @@ try{
   }
   for(const q of ['gri','gri aç','likidite aç'])
     assert.deepEqual(await submitDraw(q),[false,false,1,1,false],q);
-  for(const q of ['Gri bölgeyi çizer misin?','Gri alanları oklarıyla çizer misin?','Griyi gösterir misin?',
+  for(const q of ['Gri animasyonlu çiz','Griyi animasyonlu çiz','Griyi animasyonlu olarak çiz',
+    'Gri bölgeyi animasyonla çizer misin?', 'Gri alanı tekrar animasyonlu çiz',
+    'ADAM griyi animasyonlu grafiğe çiz','Griyi grafikte animasyonlu olarak çiz',
+    'Gri bölgeyi çizer misin?','Gri alanları oklarıyla çizer misin?','Griyi gösterir misin?',
     'Gri çizsene','Griyi tekrar çiz','Griyi bir daha çiz','ADAM gri alanı yeniden çizebilir misin?',
     'Lütfen gri bölgeleri ekler misin.','Snipe göstersene','GRİYİ ÇİZERMİSİN?'.normalize('NFD')]){
     assert.deepEqual(await submitDraw(q),[true,false,0,1,true],q);
   }
   assert.equal(await page.evaluate(()=>window.fixture.clicks()),initialClicks);
   await configuration({greyHidden:true});
+  assert.deepEqual(await submitDraw('Likiditeyi animasyonlu çiz'),[true,false,1,1,true]);
+  assert.match(await answer.textContent(),/nesne ağacında gizli/);
   assert.deepEqual(await submitDraw('Likidite bölgelerini grafikte çizer misin?'),[true,false,1,1,true]);
   assert.match(await answer.textContent(),/nesne ağacında gizli/);
   await configuration({greyHidden:false});
-  for(const q of ['Likidite bölgelerini grafikte çizer misin?','EQH/EQL eklesene','Likidite bölgelerini tekrar çiz',
+  for(const q of ['EQH/EQL animasyonlu çiz','Likiditeyi animasyonlu çiz','Likiditeyi animasyonlu yeniden göster',
+    'Likidite bölgelerini grafikte çizer misin?','EQH/EQL eklesene','Likidite bölgelerini tekrar çiz',
     'Likiditeyi çiz','Likiditeyi gösterir misin?'])
     assert.deepEqual(await submitDraw(q),[true,true,1,0,true],q);
   assert.equal(await page.evaluate(()=>window.fixture.clicks()),initialClicks+1);
   assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
   await page.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual(await submitDraw('Griyi animasyonlu olarak çiz'),[true,true,1,1,true]);
   assert.deepEqual(await submitDraw('Griyi yeniden göster'),[true,true,1,1,true]);
   await ask('gri kapat');await apply.click();await ask('EQH/EQL kapat');await apply.click();
   await configuration({sample:'short',offset:0});
+  assert.deepEqual(await submitDraw('Griyi animasyonlu çiz'),[true,false,1,1,true]);
+  assert.match(await answer.textContent(),/mum/);
   assert.deepEqual(await submitDraw('Gri alanı çizer misin?'),[true,false,1,1,true]);
   assert.match(await answer.textContent(),/mum/);
   await ask('gri kapat');await apply.click();

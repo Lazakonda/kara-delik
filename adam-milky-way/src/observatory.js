@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100091";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100092";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9296,14 +9296,15 @@ function directAdamDraw(raw,known){
   const text=line.toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD').replace(/\p{M}/gu,'')
     .replace(/[.!?]$/,'').trim().replace(/\s+/g,' ').replace(/^(?:(?:adam|bana|lutfen|please) )+/,'');
   // A polite request is explicit; a question about a terse command isn't.
-  // Reparse only the verb ending. Keep the whole subject (including any
-  // negation or second action) and never infer a layer from the last turn.
+  // Only strip a motion modifier next to a draw verb or its chart destination.
+  // The remaining subject must still name exactly one supported zone layer.
   const spoken=/ (?:(tekrar|yeniden|bir daha) )?((?:cizer|gosterir|ekler|cizebilir|gosterebilir|ekleyebilir) ?misin|cizsene|gostersene|eklesene|ciz|goster|ekle)$/.exec(text);
   if(line.endsWith('?')&&!spoken?.[2].endsWith('misin'))return null;
-  if(spoken&&(spoken[1]||/(?:misin|sene)$/.test(spoken[2])||/\blikiditeyi\b/.test(text))){
+  const beforeVerb=spoken?text.slice(0,spoken.index):'';
+  const subject=beforeVerb.replace(/ (?:(?:tekrar|yeniden|bir daha) )?(?:animasyonlu(?: olarak)?|animasyonla)(?= (?:grafikte|grafige|ekrana)$|$)/,'');
+  if(spoken&&(subject!==beforeVerb||spoken[1]||/(?:misin|sene)$/.test(spoken[2])||/\blikiditeyi\b/.test(text))){
     if(!/^[a-z0-9 ]+$/.test(text.replace(/\b(eqh|eql) *\/ *(eql|eqh)\b/,'$1 $2')))return null;
-    const subject=text.slice(0,spoken.index).replace(/\blikiditeyi\b/,'likidite');
-    const layer=known??readAdamLayerCommand(subject+' çiz');
+    const layer=known??readAdamLayerCommand(subject.replace(/\blikiditeyi\b/,'likidite')+' çiz');
     return layer?.enabled&&(layer.id==='reaction'||layer.id==='liquidity')?layer:null;
   }
   const tr=/^(?:grafikte |grafige |ekrana )?(.+?) (?:grafikte |grafige |ekrana )?(ciz|goster|isaretle|yansit|ekle)$/.exec(text);
