@@ -33,7 +33,13 @@ export async function checkEntryLabels(browser){
    const tr=lang==='tr';
    assert.equal(await page.locator('html').getAttribute('lang'),lang);
    assert.equal(await preview.getAttribute('href'),tr?'preview.html#turkce':'preview.html');
+   const connection=async online=>{
+    await page.context().setOffline(!online);
+    await page.waitForFunction(expected=>navigator.onLine===expected,online);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   };
    if(scheme==='http'){
+    await connection(false);await connection(true);
     assert.equal(await status.getAttribute('data-state'),'unsupported');
     assert(await input.isDisabled()&&await reveal.isDisabled()&&await submit.isDisabled());
     await input.dispatchEvent('input');
@@ -46,6 +52,30 @@ export async function checkEntryLabels(browser){
     assert(await preview.isVisible());assert.equal(attempts.length,0);
    }else{
     assert(await input.isEnabled()&&await reveal.isEnabled()&&await submit.isEnabled());
+    await connection(false);
+    await input.fill('fixture-only');await input.press('Enter');
+    await page.locator('#access-status[data-state=offline]').waitFor();
+    const retryCopy=turkish=>turkish?/Tarayıcın tekrar çevrimiçi/:/Your browser is back online/;
+    for(let cycle=0;cycle<2;cycle++){
+     const focused=await page.evaluate(()=>document.activeElement.id);
+     await connection(true);
+     assert.equal(await status.getAttribute('data-state'),'reconnected');
+     assert.match(await status.innerText(),retryCopy(tr));
+     assert.equal(await page.evaluate(()=>document.activeElement.id),focused);
+     assert.equal(await input.inputValue(),'fixture-only');
+     assert.equal(await input.getAttribute('type'),'password');
+     assert(await submit.isEnabled());
+     if(!cycle){
+      await language.click();assert.match(await status.innerText(),retryCopy(!tr));
+      await language.click();assert.match(await status.innerText(),retryCopy(tr));
+      await connection(false);
+      assert.equal(await status.getAttribute('data-state'),'offline');
+     }
+    }
+    assert.equal(attempts.length,0,'network recovery never submits or refetches');
+    await input.clear();
+    assert.equal(await status.textContent(),'');
+    await input.focus();
     await page.evaluate(()=>{
      const edits=[0,0];
      const observer=new MutationObserver(rows=>rows.forEach(r=>edits[r.type==='childList'?0:1]++));
@@ -94,6 +124,8 @@ export async function checkEntryLabels(browser){
     assert.deepEqual(attempts,[['GET',null]],'focus changes must not retry or submit');
     await input.press('Enter');
     await page.locator('#access-status[data-state=unavailable]').waitFor();
+    await connection(false);await connection(true);
+    assert.equal(await status.getAttribute('data-state'),'unavailable');
     assert.deepEqual(attempts,[['GET',null],['GET',null]]);
     await language.click();
     assert.match(await status.innerText(),tr?/could not load/:/yüklenemedi/);
@@ -104,7 +136,7 @@ export async function checkEntryLabels(browser){
    assert.deepEqual(errors,[]);
   }finally{await page.close();}
  }
- console.log('Entry labels: 320/390/1440 TR/EN, stable typing, localized unsupported state, preview, form exit, window blur, mask and retry passed.');
+ console.log('Entry labels: 320/390/1440 TR/EN, manual retry after reconnect, stable typing, localized unsupported state, preview, form exit, window blur, mask and retry passed.');
 }
 
 // Hold the parent files. A second-round dependency cannot be discovered

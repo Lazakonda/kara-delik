@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100075';
+import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100076';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');
@@ -68,6 +68,7 @@ function updateStatus() {
     loading: phrase('Opening the terminal…', 'Terminal açılıyor…'),
     invalid: phrase('Incorrect password.', 'Parola yanlış.'),
     offline: phrase('You are offline. Reconnect and try again.', 'Çevrimdışısın. Bağlanıp tekrar dene.'),
+    reconnected: phrase('Your browser is back online. Try signing in again.', 'Tarayıcın tekrar çevrimiçi. Giriş yapmayı tekrar dene.'),
     unavailable: phrase('The terminal could not load. Check your connection and try again.', 'Terminal yüklenemedi. Bağlantını kontrol edip tekrar dene.'),
     unsupported: phrase('Open this page over HTTPS in a browser with Web Crypto.', 'Bu sayfayı Web Crypto destekli bir tarayıcıda HTTPS üzerinden aç.'),
   };
@@ -75,6 +76,18 @@ function updateStatus() {
   if(status.textContent!==message)status.textContent=message;
   status.setAttribute('data-state',code);
 }
+
+// A connection event only updates a previous offline notice. The server
+// may still be unavailable; retrying sign-in remains a user action.
+function refreshOfflineNotice() {
+  if (pending || (code !== 'offline' && code !== 'reconnected')) return;
+  const next = navigator.onLine === false ? 'offline' : 'reconnected';
+  if (next === code) return;
+  code = next;
+  updateStatus();
+}
+globalThis.addEventListener?.('online', refreshOfflineNotice);
+globalThis.addEventListener?.('offline', refreshOfflineNotice);
 
 languageButton.addEventListener('click', () => {
   turkish = !turkish;
