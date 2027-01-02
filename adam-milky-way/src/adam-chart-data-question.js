@@ -12,6 +12,15 @@ export function isAdamChartDataQuestion(value) {return questions.has(key(value))
 
 export function readAdamDataTimingQuestion(value){
   const text=key(value).replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+  // A countdown is about the open bar on this chart, not the time of
+  // the last verified close, a feed delay, or a request to set an alert.
+  if(typeof value==='string'&&value.length<=120&&/^[\p{L}\p{M} \t]+[.?]?$/u.test(value.trim())){
+    const q=text.replace(/^(?:bu|su anki|simdiki|mevcut|son) /,'');
+    if(/^mum(?:un)? (?:kapanisina|kapanmasina) (?:(?:daha )?(?:ne kadar(?: sure)?|kac (?:dakika|dk|saniye|sn|saat)) (?:kaldi|var)|kalan (?:sure|zaman|saat)(?: ne kadar| nedir)?)$/.test(q)||
+       /^mum (?:(?:kac (?:dakika|dk|saniye|sn|saat)|ne kadar) sonra|ne zaman|saat kacta) (?:kapanir|kapaniyor|kapanacak)$/.test(q)||
+       /^(?:(?:how long|how much time|how many seconds|time)(?: (?:is )?left)? until (?:(?:this|the|the current) candle closes|candle close)|when (?:will|does) (?:this|the|the current) candle close)$/.test(text))
+      return /\b(?:saniye|sn|seconds)\b/.test(text)?'candle-seconds':'candle-left';
+  }
   if(/^(?:(?:bu )?(?:grafik|grafik verisi|veri|veriler) gecikmeli mi|(?:grafik verisi|fiyat verisi|veri) kac (?:dakika|saniye) gecikiyor|gecikme var mi|veri gecikmesi (?:ne kadar|kac)|is (?:this |the )?(?:chart|data|feed) delayed|how delayed is (?:the )?(?:chart|data|feed))$/.test(text))
     return 'delay';
   if(/^(?:(?:grafikteki )?son veri ne zaman (?:geldi|alindi)|veri (?:en son )?ne zaman (?:geldi|alindi)|when was (?:the )?(?:last )?data received|(?:son |canli |son canli )?kotasyon (?:ne zaman geldi|ne zaman alindi)|when did (?:the )?(?:last |live )?quote arrive)$/.test(text))

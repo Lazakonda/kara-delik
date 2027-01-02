@@ -153,7 +153,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
 try{
- for(const width of [390,1440]){
+ for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -425,16 +425,48 @@ try{
   await set(4,5);await ask('Bu mum kapandı mı?');
   assert.match(await answer.textContent(),/henüz oluşuyordu.*Açılış: 600.*Planlanan kapanış: 900/s);
   assert.match(await answer.textContent(),/doğrulanmış bir mum kapanışı değildir/);
-  await config({now:660000});await ask('Son mum hâlâ açık mı?');
+  const remaining='Mumun kapanmasına ne kadar kaldı?';
+  for(const q of [remaining,'Mum kaç dakika sonra kapanacak?', 'Mum kapanışına kaç saniye kaldı?',
+    'How long until this candle closes?', 'Time until candle close']){
+    await ask(q);
+    assert.match(await answer.textContent(),/Kontrol anında kalan süre: 04:50.*Planlanan kapanış: 900.*Kontrol: 610/s,q);
+    if(q.includes('saniye'))assert.match(await answer.textContent(),/290 sn/);
+  }
+  // A past response is a snapshot, not a running clock for a different bar.
+  const snapshot=await answer.textContent();
+  await config({now:611100});await page.evaluate(()=>fixture.redraw());
+  assert.equal(await answer.textContent(),snapshot);
+  await ask(remaining);assert.match(await answer.textContent(),/04:49/);
+  await config({newRequest:true});await page.evaluate(()=>fixture.redraw());
+  assert.match(await answer.textContent(),/Grafik bağlamı değişti/);
+  for(const q of ['Mum kapanışına kaç saniye kaldı ve BTC aç', 'Mum ne zaman kapanacak ve emir ver',
+    'How long until this candle closes and buy']){
+    await ask(q);assert.doesNotMatch(await answer.textContent(),/Kontrol anında kalan süre:/,q);
+  }
+  const unavailable=async()=>{
+    await ask(remaining);
+    assert.match(await answer.textContent(),/Kalan süreyi doğrulayamıyorum/);
+    assert.doesNotMatch(await answer.textContent(),/Kontrol anında kalan süre:|Planlanan kapanış:/);
+  };
+  for(const timing of [{panned:true},{online:false},{paused:true},{refreshFailed:true}]){
+    await config({now:610000,timing});await unavailable();
+  }
+  await config({timing:{fetchedAt:606},lens:15});await unavailable();
+  await config({lens:5,source:'CSV'});await unavailable();
+  await config({source:'biquote',now:900000});await unavailable();
+  await config({now:660000});await unavailable();
+  await ask('Son mum hâlâ açık mı?');
   assert.match(await answer.textContent(),/açık mum örneği yok.*söyleyemiyorum.*son kapanış: 600/s);
   assert.doesNotMatch(await answer.textContent(),/Planlanan kapanış/);
   await config({now:610000,timing:{marketState:'closed'}});
+  await unavailable();
   await ask('Bu mum kapandı mı?');
   assert.match(await answer.textContent(),/Piyasa kapalı.*söyleyemiyorum/s);
   await config({replay:1,timing:{replay:true}});
+  await unavailable();
   await ask('Mum hâlâ oluşuyor mu?');
   assert.match(await answer.textContent(),/geçmiş görünüm.*son kapanış: 600/s);
-  await config({paired:true});await ask('Bu mum kapandı mı?');
+  await config({paired:true});await unavailable();await ask('Bu mum kapandı mı?');
   assert.match(await answer.textContent(),/mum durumunu doğrulayamıyorum/);
   assert.doesNotMatch(await answer.textContent(),/600|900/);
   await ask('Bu mum kapandı mı ve al');assert.equal(await answer.textContent(),'Başka soru');

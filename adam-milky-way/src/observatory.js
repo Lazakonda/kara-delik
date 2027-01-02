@@ -72,7 +72,7 @@ import {readAdamChannelAttempts,adamChannelAttempts} from './adam-channel-attemp
 import {isAdamChannelSummary,adamChannelSummary} from './adam-channel-summary.js?v=99485';
 import {isFvgRowWording,parseFvgRowSelection,pinFvgRow,currentPinnedFvgRow} from './adam-fvg-selection.js?v=99484';
 import {isMultiFvgRequest,readFvgInventory,verifiedFvgInventory} from './adam-fvg-inventory.js?v=99759';
-import {isAdamChartDataQuestion,adamChartDataRows,adamPreviousUtcRanges,isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from './adam-chart-data-question.js?v=99898';
+import {isAdamChartDataQuestion,adamChartDataRows,adamPreviousUtcRanges,isAdamLiveQuoteQuestion,adamLiveQuoteRows,isAdamChartIdentityQuestion,adamChartIdentityText,readAdamDataTimingQuestion,adamDataTimingRows} from './adam-chart-data-question.js?v=100090';
 import {isAdamResearchCompareSummary,compareSummaryRows} from './adam-research-compare-summary.js?v=99479';
 import {readResearchCompareIntent,prepareAdamResearchPair,sameResearchPreview} from './adam-research-compare-intent.js?v=99478';
 import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs,isAdamHistorySummary,adamReviewStats,formatAdamReviewSummary} from './adam-history-summary.js?v=100048';
@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100089";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100090";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -197,7 +197,7 @@ import { educationFor, nyWindow } from './education.js?v=99958';
 import { copperReference, energySymbols, forexSymbols, marketSnapshots, metalSymbols, symbolCode } from './instruments.js?v=64';
 import {ocrCancellation} from './ocr-cancellation.js?v=99174';
 import { detectImageAxis, detectChartHeading, imageAxisTimeoutMs } from './image-axis.js?v=99590';
-import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=99981';
+import {readMarketTask,historicEvidence,historicReport,historyIntent} from './adam-market-requests.js?v=100090';
 import {readFive} from './adam-five.js?v=99982';
 import {technicalReport,bandSeries,closedTail} from './adam-technical.js?v=100069';
 import {interpretDialogue,averageComparison,correctChartText} from './adam-dialogue.js?v=99981';
@@ -11044,15 +11044,33 @@ function readAdamDialogue(raw){
 function adamDataTimingScope(){
   return JSON.stringify([chartTabOwner(),source,chartBroker,chartOffset,Boolean(pairWorkspace?.isOpen()||byId('pair-compare')?.open),String(byId('lens')?.value)]);
 }
-function answerAdamCandleState(){
+function answerAdamCandleState(countdown=null){
   const interval=String(loadedInterval),scope=adamDataTimingScope(),now=Date.now()/1000;
   const readable=view==='bars'&&source&&!pairWorkspace?.isOpen()&&!byId('pair-compare')?.open&&interval&&interval===String(byId('lens')?.value);
   const readiness=readable?chartReadinessEvidence({last:bars[visibleCandleEnd()-1]?.[0],minutes:Number(interval),showSource:true}):null;
   const forming=readiness?.kind==='latest'?currentOpenCandle():null;
   const openAt=forming?.[0],expectedClose=Number.isFinite(openAt)?openAt+Number(interval)*60:null;
   const open=Number.isSafeInteger(openAt)&&openAt>0&&openAt<=now&&Number.isSafeInteger(expectedClose)&&expectedClose>now;
-  const rows=formatAdamCandleState({readiness,openAt:open?openAt:null,expectedClose},phrase,timeLabel);
-  chartQuestion={candleStateAnswer:{scope,available:Boolean(readiness?.visible),
+  // Freeze the answer at the time of the question. Only the chart badge
+  // ticks; a chat redraw must not rebase a previous answer onto another bar.
+  const timed=open&&readiness?.visible===true&&state==='ready'&&['Kraken','biquote'].includes(source)&&
+    Number.isSafeInteger(Number(interval))&&Number(interval)>0&&Number(interval)<=1440;
+  let rows;
+  if(!countdown)rows=formatAdamCandleState({readiness,openAt:open?openAt:null,expectedClose},phrase,timeLabel);
+  else if(!timed){
+    rows=[phrase('I can’t verify the remaining time.','Kalan süreyi doğrulayamıyorum.'),
+      readiness?.visible&&readiness.kind!=='latest'?readiness.headline:
+        phrase('This view has no verified open candle.','Bu görünümde doğrulanmış açık mum yok.')];
+  }else{
+    const n=Math.ceil(expectedClose-now);
+    const value=[Math.floor(n/3600),Math.floor(n/60)%60,n%60].slice(n>=3600?0:1)
+      .map(v=>String(v).padStart(2,'0')).join(':');
+    const units=countdown==='candle-seconds'?n+phrase(' s',' sn'):
+      n>=3600?phrase('hh:mm:ss','sa:dk:sn'):phrase('mm:ss','dk:sn');
+    rows=[phrase('Time left at check: ','Kontrol anında kalan süre: ')+value+' ('+units+')',
+      phrase('Scheduled close: ','Planlanan kapanış: ')+timeLabel(expectedClose)];
+  }
+  chartQuestion={candleStateAnswer:{scope,available:countdown?timed:Boolean(readiness?.visible),
     rows:[readable?[currentSymbol()[0],interval+phrase('m',' dk'),source].join(' · '):null,
       ...rows,phrase('Checked: ','Kontrol: ')+timeLabel(now)].filter(Boolean)}};
   renderChartAnswer();
@@ -13533,8 +13551,11 @@ byId('question-form').addEventListener('submit', (event) => {
   }
   const closeCorrection=chartReadingDock?.isOpen()?readAdamCloseCorrection(submitted):null;
   if(closeCorrection){answerAdamClosedCandle('',closeCorrection);return;}
-  if(chartReadingDock?.isOpen()&&readAdamDataTimingQuestion(submitted)){
-    answerAdamDataTiming();return;
+  const timingQuestion=chartReadingDock?.isOpen()?readAdamDataTimingQuestion(submitted):null;
+  if(timingQuestion){
+    if(timingQuestion==='candle-left'||timingQuestion==='candle-seconds')answerAdamCandleState(timingQuestion);
+    else answerAdamDataTiming();
+    return;
   }
   if(chartReadingDock?.isOpen()&&isAdamChartIdentityQuestion(submitted)){
     chartQuestion={chartIdentityAnswer:currentAdamChartIdentity()};
