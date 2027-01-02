@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100081";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100082";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -932,9 +932,14 @@ function createCloseClock(host,latest,now=Date.now){
   }
   return layout=>{
     if(!layout||layout.width<56||![layout.y,layout.bottom,layout.width,layout.x].every(Number.isFinite))return hide();
-    const {x,y,bottom,width,color,label}=layout;
-    const top=y+25<=bottom?Math.ceil(y+9):Math.floor(y-25);
-    if(top<13||top+15>bottom||x<0)return hide();
+    const {x,y,bottom,width,color,label,marker}=layout;
+    // The live tag and the crosshair tag are both 18px tall. Prefer the
+    // usual side, then try the other side without restarting the clock.
+    const below=Math.ceil(y+9),above=Math.floor(y-25);
+    const fits=top=>top>=13&&top+15<=bottom&&
+      (marker==null||marker+9<top||marker-9>top+15);
+    const top=(y+25<=bottom?[below,above]:[above,below]).find(fits);
+    if(top===undefined||x<0)return hide();
     if(!badge){
       badge=document.createElement('span');badge.className='candle-close-clock';
       badge.hidden=true;badge.setAttribute('role','timer');badge.setAttribute('aria-live','off');
@@ -7563,10 +7568,7 @@ function draw() {
       const price=chartPriceAt(chartFrame,cursor.y);
       const marker=distinctTagY(cursor.y,chartAppearance.priceLabel&&lastY>=23&&lastY<=bottom-10?lastY:-100,{top:10,bottom:bottom-10});
       if(marker!==null){
-        if(clockLayout){
-          const top=lastY+25<=bottom?Math.ceil(lastY+9):Math.floor(lastY-25);
-          if(marker+9>=top&&marker-9<=top+15)clockLayout=null;
-        }
+        if(clockLayout)clockLayout.marker=marker;
         context.fillStyle='#334863';
         context.fillRect(right+2,marker-9,width-right-2,18);
         context.fillStyle='#fff';

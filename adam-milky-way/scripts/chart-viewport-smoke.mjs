@@ -97,6 +97,39 @@ const server=createServer(async(req,res)=>{
     show(null);labels.push(host.firstElementChild.hidden);host.remove();
     return labels;
  };
+ // Use the same price tag placement and cursor handoff as the chart. Moving
+ // the pointer must not start a second timer or fetch fresh market data.
+ window.clockCursorTest=()=>{
+   const {distinctTagY}=chartTools,chartAppearance={priceLabel:true},bottom=270;
+   const host=document.createElement('div'),at=1800000000,owner='clock-test';
+   host.style.cssText='position:relative;width:100%;height:300px';
+   document.body.append(host);
+   let minutes=5,reads=0;
+   const show=createCloseClock(host,()=>{reads++;return {at,owner,minutes};},()=>at*1000+1000);
+   function move(lastY,dy){
+     const cursor={y:lastY+dy};
+     let clockLayout={at,owner,minutes,x:host.clientWidth-61,width:60,y:lastY,bottom,color:'#077a69',label:'Time left'};
+     ${excerpt('      const marker=distinctTagY(cursor.y,',"        context.fillStyle='#334863';")}
+     }
+     show(clockLayout);
+     const badge=host.firstElementChild;
+     if(!badge||badge.hidden)return 'hidden';
+     const top=badge.offsetTop,end=top+badge.offsetHeight;
+     if(top<13||end>bottom||badge.offsetLeft+badge.offsetWidth>host.clientWidth||
+        top<lastY+9&&end>lastY-9||marker!==null&&top<=marker+9&&end>=marker-9)
+       throw Error('Clock overlaps a price label or crosses an edge');
+     if(badge.textContent!==(minutes===5?'04:59':'03:59:59'))throw Error('Stale clock');
+     return top<lastY?'above':'below';
+   }
+   try{
+     const positions=[];
+     for(minutes of [5,240])for(const y of [75.25,140,210.75])
+       for(const dy of [-19,0,5,19,28,45])positions.push(move(y,dy));
+     const readCount=reads;
+     const edges=[move(23,45),move(23,5),move(260,-45),move(260,-5),move(140,5),move(140,-5)];
+     return {positions,readCount,edges};
+   }finally{show(null);host.remove();}
+ };
  window.greyWindow=({width,chartOffset,mirror=false,sweep=false,size=30,hidden=false,center=110})=>{
    const data=[...Array(40).fill(91),95,96,100,96,95,94,96,100.1,96,95,93,91,90,91,93,94,95,94,94,94,94,94,94,102,98,98]
      .map((h,i)=>[(i+1)*300,h-1,h,h-3,h-1]);
@@ -228,6 +261,14 @@ try{
   await page.waitForFunction(()=>document.querySelector('output').value.length>0);
   assert.deepEqual(await page.evaluate(w=>window.clockTest(w),width),
     ['04:59','03:59:59','01:00:00','59:59','00:01','hidden','hidden','hidden','hidden','04:59','04:58',true]);
+  for(const size of width===390?[320,390]:[width]){
+   await page.setViewportSize({width:size,height:760});
+   const clock=await page.evaluate(()=>window.clockCursorTest());
+   assert.deepEqual(clock.positions,Array(6).fill(['below','below','above','above','above','below']).flat());
+   assert.equal(clock.readCount,2,'One initial read per interval, not one per pointer move');
+   assert.deepEqual(clock.edges,['below','hidden','above','hidden','above','below']);
+   console.log(size+'px: 36 clock moves and six edge/collision checks passed.');
+  }
   assert.equal(await page.title(),'BTC/USD 105 · ADAM — Milky Way');
   assert.equal(await page.evaluate(()=>window.tabFixture({warning:true})),'BTC/USD · ADAM — Milky Way');
   assert.equal(await page.evaluate(()=>window.tabFixture({warning:false,symbol:'XAU/USD',state:'loading'})),'XAU/USD · ADAM — Milky Way');
