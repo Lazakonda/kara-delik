@@ -16,7 +16,7 @@ const html=`<!doctype html><html lang=tr class="mission-shell mw-focus"><meta ch
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
 <header class=site-header><div class=top>Samanyolu</div><details id=mission-workspace hidden><summary>Çalışma alanı</summary><div class=mission-workspace-content></div></details></header>
 <section id=terminal><div class=chart-reading-layout><article id=chart-panel><header class=terminal-header><div class=workbench-chart-strip></div></header>
-<div id=stage><canvas id=chart width=440 height=350 tabindex=0></canvas></div>
+<div id=stage style="position:relative;overflow:hidden"><canvas id=chart width=440 height=350 tabindex=0></canvas></div>
 <div id=indicator-host hidden><div id=fixture-presets></div><div id=fixture-layers><button data-layer=fvg>FVG</button></div></div>
 <dl id=chart-ohlc><div><dt>Açılış</dt><dd id=candle-open>110</dd></div><div><dt>Değişim</dt><dd id=candle-change>10</dd></div></dl>
 <p class=chart-sma-legend>Test SMA</p><div id=chart-types></div></article></div></section>
@@ -32,6 +32,10 @@ const chart=byId('chart');
 const indicatorToolbar=mountChartIndicatorToolbar({chart:chartPanel,header:chartPanel.querySelector('.terminal-header'),layerButtons:byId('fixture-layers'),presets:byId('fixture-presets'),phrase,primaryLaunch:false});
 const bars=[[Date.UTC(2026,11,18,12)/1000,110,126,109,120],[Date.UTC(2026,11,18,12,5)/1000,120,129,116,121]];
 const source='Kraken',revealed=()=>bars,loadedInterval='5',language=1;
+const lens=document.createElement('input');lens.type='hidden';lens.id='lens';lens.value='5';document.body.append(lens);
+const paired=false,feedWarning=false,openBar=bars.at(-1),liveScopeKey=()=>'BTC|Kraken|5';
+${exact('function createCloseClock(', 'const closeClock=createCloseClock(')}
+const closeClock=createCloseClock(byId('stage'),()=>({at:openBar[0],minutes:5,owner:liveScopeKey()}),()=>openBar[0]*1000+1000);
 let chartType='candles',view='bars',manualPriceRange={min:90,max:132},workbench,record={};
 ${prefBridge}
 ${logic}
@@ -45,7 +49,9 @@ function draw(){
  const old=context.fillText,labels=[];
  context.fillText=(text,...rest)=>{labels.push(String(text));old.call(context,text,...rest)};
  ${grid}
+ let clockLayout=null;
  ${latest}
+ closeClock(clockLayout);
  context.fillText=old;
  const pix=(x,y)=>[...context.getImageData(x,y,1,1).data];
  record={labels,vertical:pix(20,125),horizontal:pix(100,245),lastLine:pix(19,140),lastLabel:pix(405,148),range:manualPriceRange,chartType};
@@ -163,6 +169,8 @@ try{
   await pick('Sembol');await row('type').selectOption('heikin');
   assert.equal((await read()).chartType,'heikin');
   await row('zone').selectOption('Europe/Istanbul');assert((await read()).labels.some(l=>l.includes('15:05')));
+  const clockBadge=page.locator('.candle-close-clock');
+  assert.equal(await clockBadge.textContent(),'04:59');assert(await clockBadge.isVisible());
   const before=await read();assert(before.vertical[3]&&before.horizontal[3]&&before.lastLabel[3]);
   await pick('Tuval');await row('verticalGrid').uncheck();assert.equal((await read()).vertical[3],0);
   await row('horizontalGrid').uncheck();assert.equal((await read()).horizontal[3],0);
@@ -171,7 +179,7 @@ try{
   assert.deepEqual((await read()).vertical,[136,119,85,255]);
   await pick('Ölçekler ve çizgiler');await row('priceLine').uncheck();
   assert.equal((await read()).lastLine[3],0);assert((await read()).lastLabel[3]);
-  await row('priceLabel').uncheck();assert.equal((await read()).lastLabel[3],0);
+  await row('priceLabel').uncheck();assert(await clockBadge.isHidden());assert.equal((await read()).lastLabel[3],0);
   await row('resetScale').click();assert.equal((await read()).range,null);
   await pick('Gelişmiş');assert.match(await dialog.innerText(),/2 yüklü mum · Kraken/);
   await page.reload();await page.waitForFunction(()=>window.fixture);

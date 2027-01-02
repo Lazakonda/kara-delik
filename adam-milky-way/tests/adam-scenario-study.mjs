@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
 import {createScenarioScan,rankCandidates,netRatio,draftBoundary} from '../src/adam-scenario-study.js';
-import {scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '../src/adam-scenario-view.js';
+import {planGreyContext,scenarioSelection,scenarioFrame,paintScenario,studyAnswer} from '../src/adam-scenario-view.js';
 import {readFileSync} from 'node:fs';
 const resolve=q=>({'xauusd':'XAU/USD','xau/usd':'XAU/USD',altin:'XAU/USD',btc:'BTC/USD','btc/usd':'BTC/USD',eurusd:'EUR/USD'}[q]);
 const parse=(s,context=false)=>readScenarioRequest(s,resolve,context);
@@ -440,7 +440,7 @@ console.log('Guided EQH: verified closure, immutable geometry, sweep timing, no 
  assert(begin>0&&finish>begin);
  const nativePaint=new Function('visibleMarks','savedAnalysis','projection','overlapsGuidedLiquidity',
    'position','priceY','closedBars','firstVisible','marketClip','context','tracePoints',
-   'const showSpiderRange=false,chartOffset=0,replayEnd=null,colors={},chartLabel=x=>x,progress=1,right=marketClip[2],fixed=null,tracked=null;'+app.slice(begin,finish));
+   app.slice(app.indexOf('let layerReveal=null;'),app.indexOf('let reactionCache=null;'))+'const showSpiderRange=false,chartOffset=0,replayEnd=null,colors={},chartLabel=x=>x,progress=1,right=marketClip[2],fixed=null,tracked=null;'+app.slice(begin,finish));
  const marks=liquidityZoneMarks(eqRows,300),before=structuredClone(marks);
  const high=marks.find(m=>m[2]==='EQH · Sweep');
  assert(high&&marks.some(m=>m[5]===undefined));
@@ -695,4 +695,55 @@ for(const mirror of [false,true]){
      assert(single.bands);
    }else assert(!seen);
  }
+}
+
+// Single-swing grey zones are evidence, independent of ranking and EQH/EQL.
+// Replay each case with the real scanner and both price directions.
+{
+ const deep=[103,105.9,102.8,104],shallow=[103,105.2,102.8,104],away=[104,104.9,103,104.5];
+ const past=[...Array(35).fill([103,104,102,103]),[105,106,104,105],[104,104.5,102,103],
+    [102,103,100,101],[101,102,100,101],[102,104,101,103]];
+ for(const minutes of [1,5,15,30,60,120,240,1440])for(const lower of [false,true]){
+  const step=minutes*60,first=1750000000;
+  const read=tail=>{
+    const rows=[...past,...tail].map(([o,h,l,c],i)=>[first+i*step,...lower?[206-o,206-l,206-h,206-c]:[o,h,l,c]]);
+    const now=rows.at(-1)[0]+step,scan=run(rows,{cadence:step,now});
+    const selection=scenarioSelection(scan,{...gate,now});
+    const before=structuredClone(selection),greyContext=planGreyContext(rows,scan,step,now);
+    assert.deepEqual(selection,before);
+    const config={symbol:'Test',interval:minutes,source:'fixture',gate:{...gate,now},price:String,time:String,t,greyContext};
+    const reply=studyAnswer(scan,selection,config);
+    assert.match(reply.text,/Gri bölge ·/);
+    assert.doesNotMatch(studyAnswer(scan,selection,{...config,focus:'read'}).text,/Gri bölge ·/);
+    assert.doesNotMatch(studyAnswer(scan,selection,{...config,gate:{...gate,ready:false}}).text,/Gri bölge ·/);
+    assert.equal(planGreyContext(rows,scan,step,now-1),null);
+    assert.equal(planGreyContext(rows,scan,step,now+step+121),null);
+    assert.equal(planGreyContext(rows,scan,step*2,now),null);
+    const correction=structuredClone(rows);correction.at(-2)[2]+=.01;
+    assert.equal(planGreyContext(correction,scan,step,now),null);
+    return {reply,area:greyContext.areas.find(a=>a.lower===lower),scan,config};
+  };
+  const unseen=read([]);assert.equal(unseen.area.tests,0);
+  const touch=read([shallow]);assert.equal(touch.area.marker,null);
+  assert.match(touch.reply.details,/Son temas orta çizgiye ulaşmadı/);
+  const hit=read([deep]);
+  assert.equal(hit.area.marker,hit.scan.at);
+  const dir=lower?1:-1;
+  for(const d of [dir,-dir]){
+    const sample={...proposal,kind:'confirmed',levels:{direction:d,entry:103,stop:103-d*3,target:103+d*5}};
+    const reply=studyAnswer(hit.scan,sample,hit.config);
+    assert.match(reply.text,d===dir?/Planla aynı yönde/:/Planla ters yönde.*Giriş ile hedef arasında/);
+    assert.match(reply.details,/Giriş teyidi değildir/);
+    assert.match(studyAnswer(hit.scan,sample,{...hit.config,t:en=>en}).text,
+      d===dir?/Same direction as the plan/:/Opposes the plan/);
+  }
+  const next=read([deep,away,shallow]);
+  assert.equal(next.area.tests,2);assert.equal(next.area.marker,hit.area.marker);
+  assert.match(next.reply.text,/Tekrar test. Yeni işaret yok/);
+  assert.doesNotMatch(next.reply.text,/Planla (aynı|ters) yönde/);
+  assert.equal(read([deep,deep]).area.tests,1);
+  assert.equal(read([shallow,away,deep]).area.marker,next.scan.at);
+  assert.equal(read([shallow,away,away,deep]).area.marker,null);
+ }
+ console.log('Plan grey context: 8 intervals, both sides, first/late tests, timing and conflict checks passed.');
 }

@@ -13,7 +13,8 @@ const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="widt
 <script type=module>
 import {candlePriceLabels} from '/src/candle-data-view.js?v=99990';
 import {readAdamVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
-import {readLiquidityLayerCommand,readGreyZoneQuestion} from '/src/adam-layer-command.js';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion} from '/src/adam-layer-command.js';
+${source('function directAdamDraw(', 'function runAdamDirectDraw(')}
 import {liquidityZoneMarks} from '/src/liquidity-zones.js';
 const volumeProfiles=new Map(); // VP renderer has its own browser fixture.
 
@@ -35,7 +36,7 @@ import {auditCopy,auditEvidenceCopy,auditWindowCopy,auditTriggerCopy,auditExitCo
 import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from '/src/adam-scenario-context.js';
 import {isAdamHistoricalAnalogs,formatAdamHistoricalAnalogs} from '/src/adam-history-summary.js';
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from '/src/adam-scenario-study.js';
-import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
+import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,planGreyContext,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from '/src/adam-scenario-view.js';
 import {readAdamSymbolSwitch} from '/src/adam-symbol-intent.js';
 import {validBar as validMarketBar} from '/src/market.js';
 import {depthCopy} from '/src/adam-chart-depth.js';
@@ -138,6 +139,14 @@ let adamAverage=null;
 const adamAverageKey=()=>'current';
 window.manualBands=enabled=>{adamAverage=enabled?{type:'BB',key:'current'}:null;draw();};
 let testOpen=null;
+window.loadGreyTest=(retest=false)=>{
+ const first=[103,105.9,102.8,104],next=[103,105.2,102.8,104];
+ const candles=[...Array(35).fill([103,104,102,103]),[105,106,104,105],[104,104.5,102,103],
+   [102,103,100,101],[101,102,100,101],[102,104,101,103],first];
+ if(retest)candles.push([104,104.9,103,104.5],next);
+ bars=candles.map((b,i)=>[Date.now()/1000-(candles.length-i)*300,...b]);
+ marketRevision++;draw();
+};
 window.loadLiquidityFixture=(following=null,intervening=null)=>{
  const ps=intervening===null?[95,96,100,96,95,94,96,100.1,96,95,100,102,105]:
    [95,96,100,95,94,98,106,105,96,95,100.1,95,94,100,102,99];
@@ -513,6 +522,23 @@ async function runViewport(width){
   const send=async text=>{await page.getByLabel('ADAM').fill(text);await page.getByLabel('ADAM').press('Enter');};
   const canvas=page.locator('canvas'),answer=page.locator('output');
   const wait=async pattern=>answer.filter({hasText:pattern}).waitFor({state:'visible',timeout:14000});
+  for(const lang of ['tr','en']){
+    await page.goto('http://127.0.0.1:'+server.address().port+'/?lang='+lang);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const tr=lang==='tr',ask=tr?'işlem sun':'BTC/USD trade plan';
+    await page.waitForFunction(()=>typeof window.loadGreyTest==='function');
+    await page.evaluate(()=>window.loadGreyTest());
+    await send(ask);
+    await wait(tr?/Gri bölge · Üst · Kapanışta aşağı dönüş/:/Grey zone · Upper · Downward rejection at close/);
+    await page.evaluate(()=>window.loadGreyTest(true));
+    await send(ask);
+    await wait(tr?/Tekrar test. Yeni işaret yok/:/Retest. No new marker/);
+    assert.match(await page.evaluate(()=>window.returnDetails()),tr?/Test: 2.*Son temas:.*Dönüş kapanışı:.*Son temas orta çizgiye ulaşmadı/:/Tests: 2.*Last touch:.*Rejection close:.*Last touch missed the midpoint/);
+    await page.locator('#other').evaluate(b=>{b.dataset.symbol='XAU/USD';b.click();});
+    assert.doesNotMatch(await answer.innerText(),/Gri bölge ·|Grey zone ·/);
+  }
+  console.log('Grey plan evidence: fresh close, retest and chart change in TR/EN at',width);
+  await page.goto('http://127.0.0.1:'+server.address().port);
   await page.emulateMedia({reducedMotion:'no-preference'});
   await send('Analiz et');
   await wait(/Grafikteki işaretler/i);

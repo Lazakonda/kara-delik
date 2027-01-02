@@ -1,3 +1,4 @@
+import {reactionZones} from './reaction-zones.js?v=100063';
 import {liquidityZones} from './liquidity-zones.js?v=99974';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {contextCopy,auditCopy} from './adam-context-copy.js?v=99988';
@@ -581,7 +582,81 @@ function layeredRead(base,depth,reading,heading,lens,env){
   return {text:lines?lines.filter(Boolean).join('\n'):base.text,details};
 }
 
-export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,lens}){
+// Observe the same closed prefix as the scenario. This is not a ninth
+// ranking rule: its marker can neither activate a draft nor move its levels.
+export function planGreyContext(rows,scan,step,now){
+  if(!Array.isArray(rows)||!Array.isArray(scan?.window)||scan.window.length!==24||
+     !Number.isSafeInteger(step)||step<1||!Number.isFinite(now)||!Number.isSafeInteger(scan.at)||
+     scan.at>now||now-scan.at>step+120||Math.min(720,rows.length)!==scan.inputBars||
+     rows.at(-1)?.[0]+step!==scan.at||rows.at(-1)?.[4]!==scan.last||
+     !scan.window.every((b,i)=>validBar(b)&&b.every((v,j)=>rows.at(i-24)?.[j]===v)))return null;
+  const {zones,count}=reactionZones(rows,rows.length,step,now);
+  const last=rows.length-1;
+  const areas=zones.map(z=>{
+    let hit=null;
+    if(z.touch!==null)for(let i=last;i>=z.touch;i--){
+      const [,o,h,l,c]=rows[i];
+      if(l>z.top||h<z.bottom)continue;
+      const reached=z.lower?l<=z.mid:h>=z.mid;
+      const back=z.lower?c>z.mid:c<z.mid;
+      const wick=z.lower?Math.min(o,c)-l:h-Math.max(o,c);
+      hit={at:rows[i][0]+step,age:last-i,mid:reached,back,wick:wick>=(h-l)*.2};
+      break;
+    }
+    return {low:z.bottom,high:z.top,mid:z.mid,lower:z.lower,tests:z.tests,hit,
+      ambiguous:!!z.ambiguous,expired:z.touch!==null&&last-z.touch>2,
+      marker:z.arrow===null?null:rows[z.arrow][0]+step};
+  });
+  return {at:scan.at,step,count,areas};
+}
+
+function planGreyCopy(context,scan,plan,{interval,gate,price,time,t}){
+  if(!context||context.at!==scan.at||context.step!==Number(interval)*60||!gate?.ready||
+     ['source-mismatch','ambiguous','gap','candle-gap'].includes(gate.status))return null;
+  const {areas,count,at}=context;
+  const title=t('Grey zone · ','Gri bölge · ');
+  if(count<12)return {text:title+t('Not enough consecutive closes: ','Ardışık kapanış yetersiz: ')+count+'/12.'};
+  if(!areas.length)return {text:title+t('No active area at this close.','Bu kapanışta aktif alan yok.')};
+  const levels=plan.levels;
+  const lines=areas.map(z=>{
+    const test=z.hit, fresh=z.marker===at, current=test?.at===at;
+    const side=z.lower?t('Lower','Alt'):t('Upper','Üst');
+    const direction=z.lower?1:-1;
+    const barrier=levels&&direction!==levels.direction&&
+      (z.lower?z.high>=levels.target&&z.low<=levels.entry:z.low<=levels.target&&z.high>=levels.entry);
+    const note=barrier?t('The entry-to-target range intersects this area.','Giriş ile hedef arasında bu alan var.'):'';
+    let state;
+    if(z.ambiguous)state=t('Both areas touched in one candle. Order unknown.','Bir mum iki alanı da test etti. Sıra belirsiz.');
+    else if(!test)state=t('Untested.','Henüz test edilmedi.');
+    else if(fresh){
+      const turn=z.lower?t('Upward rejection at close.','Kapanışta yukarı dönüş.'):t('Downward rejection at close.','Kapanışta aşağı dönüş.');
+      state=turn+(levels?(direction===levels.direction?t(' Same direction as the plan.',' Planla aynı yönde.'):
+        t(' Opposes the plan.',' Planla ters yönde.')):'');
+    }else if(z.marker){
+      state=current?(z.tests>1?t('Retest. No new marker.','Tekrar test. Yeni işaret yok.'):
+        t('Same test. No new marker.','Aynı test sürüyor. Yeni işaret yok.')):
+        t('Earlier rejection, no new marker.','Önceki dönüş. Yeni işaret yok.');
+    }else state=z.expired?t('Test window closed without confirmation.','Test süresi doldu, dönüş teyit edilmedi.'):
+      t('Touched, no rejection close yet.','Temas var, dönüş kapanışı yok.');
+    const why=!test||z.ambiguous||z.marker===test.at?'':!test.mid?
+      t('Last touch missed the midpoint.','Son temas orta çizgiye ulaşmadı.'):!test.back?
+      t('No close back across the midpoint on the last touch.','Son temasta mum orta çizginin öteki tarafına dönerek kapanmadı.'):!test.wick?
+      t('The rejection wick was below 20% of the range.','Dönüş fitili mum aralığının %20’sinden kısa.'):'';
+    const span=[price(z.low),price(z.mid),price(z.high)];
+    const bounds=new Set(span).size===3?span[0]+' – '+span[2]+t(' · Mid ',' · Orta ')+span[1]:'';
+    const tests=z.tests?t('Tests: ','Test: ')+z.tests:'';
+    const detail=[side,bounds,tests,test?t('Last touch: ','Son temas: ')+time(test.at):'',
+      z.marker?t('Rejection close: ','Dönüş kapanışı: ')+time(z.marker):'',state,why,note].filter(Boolean).join(' · ');
+    return {priority:(current?10:0)+(barrier?4:0)+(test?2:0),when:test?.at??0,
+      summary:[side,state,note].filter(Boolean).join(' · '),detail};
+  }).sort((a,b)=>b.priority-a.priority||b.when-a.when);
+  const text=title+lines[0].summary;
+  const details=[...lines.map(l=>l.detail),t('Grey areas: closed bars only. Consecutive touches count once. Not an entry confirmation.',
+    'Gri alanlar: yalnız kapanmış mumlar. Art arda temaslar tek test sayılır. Giriş teyidi değildir.')].join('\n');
+  return {text,details};
+}
+
+export function studyAnswer(s,p,{greyContext,symbol,interval,source,gate,price,time,t,focus,lens}){
   const evidence=contextCopy(s,focus==='read'?null:p,{price,time,t});
   if(!readingCopy){
     const note=copyPending&&Date.now()-copyStarted<10000?
@@ -645,6 +720,8 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     if(kind!=='managed')text.push(t('No entry, stop or target issued.','Giriş, stop veya hedef vermedim.'));
   }
   const planLines=text.length;
+  const grey=focus!=='read'&&planGreyCopy(greyContext,s,p,{interval,gate,price,time,t});
+  if(grey)text.push(grey.text);
   if(evidence.risks.length)text.push(t('Risk · ','Risk · ')+evidence.risks[0]);
   if(reading&&l&&focus!=='fx'){
     if(s.reading.bias==='mixed'&&!evidence.risks.length)
@@ -680,6 +757,7 @@ export function studyAnswer(s,p,{symbol,interval,source,gate,price,time,t,focus,
     t('Last close ','Son kapanış ')+price(s.last)+' · ATR 14 '+price(s.atr),
     t('Cost ','Maliyet ')+s.cost+t(' bps',' baz puan')+' · '+s.horizon+t(' bars forward',' mum izleme')+
       (s.skipped?t(' · skipped gaps ',' · kesintili pencere ')+s.skipped:'')];
+  if(grey?.details)details.push(grey.details);
   details.push(...evidence.details);
   if(!l&&s.low&&s.high)details.push(t('20-bar range ','20 mumluk bant ')+price(s.low[3])+' – '+price(s.high[2]));
   if(reading)details.push(...reading.details.filter(line=>!details.includes(line)));

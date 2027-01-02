@@ -24,7 +24,8 @@ const revealed=()=>bars,currentSymbol=()=>[tab];
 let spotlight='',paired=false,custom=null,adamAverage=null,edits=0;
 const pairWorkspace={isOpen:()=>paired};
 let chartQuestion=null,tab='XAU/USD';
-const chartReadingDock={isOpen:()=>true,showResearchAction(action){if(action)throw Error('Unexpected chart action');}};
+window.reveals=[];
+const chartReadingDock={isOpen:()=>true,animateLayers:ids=>window.reveals.push(...ids),showResearchAction(action){if(action)throw Error('Unexpected chart action');}};
 const currentAdamFvgReference=()=>null;
 const adamFxActiveTab=()=>tab,chartTabOwner=()=>tab, adamLayerScope=()=>tab,layerSnapshot=()=>({key:tab,custom});
 const objectTreeScope=()=>tab,objectTreeLayers={has:(_,id)=>id==='fvg'&&treeHidden};
@@ -124,6 +125,7 @@ try{
   assert.equal(await page.evaluate(()=>window.emaFixture.edits()),0);
   console.log(width+'px: 16 inventory questions and two follow-ups in both interface languages, no layer edits or stale list.');
   await send('ne var');assert.match(await answer(),/Şu an açık: SMA20/);assert.equal(await fvg(),'false');
+  await send('indikatörü çiz');assert.match(await answer(),/hangisini ekleyeyim/);assert.equal(await fvg(),'false');
   await send('indikaötürleri ekrana ver');assert.match(await answer(),/hangisini ekleyeyim/);assert.equal(await fvg(),'false');
   await send('FVG');assert.match(await answer(),/FVG açıldı/);assert.equal(await fvg(),'true');
   await page.getByRole('button',{name:'Grafiği değiştir'}).click();
@@ -207,6 +209,7 @@ try{
   assert.equal(await sma.getAttribute('aria-pressed'),'true');assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2);
   await send('“SMA 20’yi grafikte göster”');assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2);
   await send('SMA 20’yi grafikte göster ve emir ver');assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2);
+  assert.deepEqual(await page.evaluate(()=>window.reveals),['fvg','sma20']);
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');

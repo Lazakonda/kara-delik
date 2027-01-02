@@ -71,7 +71,32 @@ const server=createServer(async(req,res)=>{
  </style><div class="chart-context"></div><canvas id="chart" class="market-chart" aria-label="Chart" tabindex="0"></canvas><output></output><script type="module">
  import * as chartTools from '/viewport.js';
  import {liquidityZoneMarks} from '/liquidity-zones.js';
+ ${excerpt('let layerReveal=null;', 'let reactionCache=null;')}
  ${greyCore}
+ ${excerpt('function createCloseClock(', 'const closeClock=createCloseClock(')}
+ window.clockTest=async width=>{
+    const at=1800000000,host=document.createElement('div');
+    host.style.cssText='position:relative;width:'+width+'px;height:270px';
+    document.body.append(host);
+    let moment=at*1000+1000,bar={at,owner:'one',minutes:5};
+    const show=createCloseClock(host,()=>bar,()=>moment);
+    const labels=[];
+    function check(y=80){
+      show(null);
+      show({at,owner:'one',minutes:bar?.minutes??5,x:width-61,width:60,y,bottom:250,color:'#077a69',label:'Time left'});
+      const b=host.firstElementChild;
+      if(!b.hidden&&(b.scrollWidth>b.clientWidth||b.offsetLeft+b.offsetWidth>width||b.offsetTop<13||b.offsetTop+15>250))throw Error('clock bounds');
+      labels.push(b.hidden?'hidden':b.textContent);
+    }
+    check();bar.minutes=240;check(240);moment=at*1000+10800000;check();moment+=1000;check();
+    moment=(at+14400)*1000-1;check();moment++;check();moment=at*1000-1;check();
+    moment+=2;bar.owner='other';check();bar=null;check();bar={at,owner:'one',minutes:5};
+    moment=at*1000+1980;check();moment+=1000;
+    await new Promise(resolve=>setTimeout(resolve,110));
+    labels.push(host.firstElementChild.textContent);
+    show(null);labels.push(host.firstElementChild.hidden);host.remove();
+    return labels;
+ };
  window.greyWindow=({width,chartOffset,mirror=false,sweep=false,size=30,hidden=false,center=110})=>{
    const data=[...Array(40).fill(91),95,96,100,96,95,94,96,100.1,96,95,93,91,90,91,93,94,95,94,94,94,94,94,94,102,98,98]
      .map((h,i)=>[(i+1)*300,h-1,h,h-3,h-1]);
@@ -201,6 +226,8 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>document.querySelector('output').value.length>0);
+  assert.deepEqual(await page.evaluate(w=>window.clockTest(w),width),
+    ['04:59','03:59:59','01:00:00','59:59','00:01','hidden','hidden','hidden','hidden','04:59','04:58',true]);
   assert.equal(await page.title(),'BTC/USD 105 · ADAM — Milky Way');
   assert.equal(await page.evaluate(()=>window.tabFixture({warning:true})),'BTC/USD · ADAM — Milky Way');
   assert.equal(await page.evaluate(()=>window.tabFixture({warning:false,symbol:'XAU/USD',state:'loading'})),'XAU/USD · ADAM — Milky Way');

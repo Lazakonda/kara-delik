@@ -30,7 +30,7 @@ function draw(shift=0){
   const reactionAreas=reactionLayers.has(reactionKey())?reactionReading(currentRows,currentRows.length-chartOffset).zones:[];
   const position=i=>12+14*i,priceY=v=>220+shift-(v-100)*28,step=14,firstVisible=0,plotRight=295,bottom=255;
   ${take('    const reactionAxes={first:firstVisible,','    const alternatePriceView=priceViewGeometry(')}
-  ${take('    if(reactionAreas.length)paintReactionZones(context,reactionAreas,reactionAxes,true);','    context.restore();')}
+  ${take('    if(reactionAreas.length)paintReactions(true);','    context.restore();')}
 }
 window.reactionPixels=(lower,shift)=>{draw(shift);const c=document.querySelector('canvas').getContext('2d');
   const pixel=(x,y)=>Array.from(c.getImageData(x,y,1,1).data);
@@ -52,7 +52,9 @@ window.duplicateTab=()=>chartTabs.add(currentSymbol()[0],{focus:false});
 const layerNames=Object.fromEntries(Object.keys(adamCatalogIndicatorAliases).map(id=>[id,[id,id]]));
 layerNames.liquidity=['Liquidity (EQH/EQL)','Likidite (EQH/EQL)'];
 function present(text){byId('answer').textContent=[chartQuestion?.actionReceipt,text].filter(Boolean).join('\\n');}
-const chartReadingDock={isOpen:()=>true,showResearchAction(fn){
+const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
+window.revealState=id=>layerFraction(id);window.replayGrey=()=>ask("gri çiz");
+const chartReadingDock={isOpen:()=>true,animateLayers:animateAdamLayers,showResearchAction(fn){
  const b=byId('apply');b.hidden=!fn;b.onclick=fn;
 }};
 function suggestLayerUndo(){}
@@ -152,8 +154,7 @@ try{
   await ask('FVG aç');await apply.click();
   for(const [on,off] of [['EQH/EQL çiz','Likidite bölgelerini gizle'],['Eşit dip ve tepeleri göster','Hide liquidity zones'],['Draw liquidity zones','EQH/EQL kapat']]){
    await ask(on);assert.match(await answer.textContent(),/Likidite \(EQH\/EQL\)/);
-   assert.equal(await eq.getAttribute('aria-pressed'),'false');
-   await apply.click();assert.equal(await eq.getAttribute('aria-pressed'),'true');
+   assert(await apply.isHidden());assert.equal(await eq.getAttribute('aria-pressed'),'true');
    const before=await page.evaluate(()=>window.fixture.clicks());
    await ask('EQH/EQL açık mı?');assert.match(await answer.textContent(),/açık.*sinyal/);
    assert.equal(await apply.isHidden(),true);
@@ -229,7 +230,12 @@ try{
   await ask('EQH/EQL kısayolu ne?');assert.match(await answer.textContent(),/EQH\/EQL çiz/);
   assert.equal(await apply.isHidden(),true);
   for(const q of ['gri alanları ve okları çiz','gri alanları oklarla göster','gri dönüş alanlarını çiz',
-     'show grey areas and arrows','videodaki gri alanlar ve oklar']){
+     'show grey areas and arrows','Draw gray zones','Snipe çiz']){
+    await ask(q);assert(await apply.isHidden(),q);await ask('Gri açık mı?');
+    assert.match(await answer.textContent(),/alanları: açık/,q);
+    await ask('gri kapat');await apply.click();
+  }
+  for(const q of ['gri','videodaki gri alanlar ve oklar']){
     await ask(q);
     assert.match(await answer.textContent(),/Gri dönüş alanları/);
     assert(await apply.isVisible());
@@ -242,8 +248,23 @@ try{
     await ask(q);assert(await apply.isHidden());
   }
   await configuration({swing:'lower',offset:2});
-  await ask('Gri alanları ve okları çiz');
-  await apply.click();
+  await ask('Gri alanları ve okları çiz');assert(await apply.isHidden());
+  const replay=await page.evaluate(async()=>{
+    window.replayGrey();
+    const capture=()=>{const ctx=document.querySelector('canvas').getContext('2d');
+      return [window.revealState('reaction'),ctx.getImageData(184,204,1,1).data[3],ctx.getImageData(275,204,1,1).data[3]];};
+    const samples=[capture()];
+    while(window.revealState('reaction')<1&&samples.length<160){
+      await new Promise(resolve=>requestAnimationFrame(resolve));samples.push(capture());
+    }
+    return samples;
+  });
+  assert.equal(replay[0][0],0);assert.equal(replay.at(-1)[0],1);
+  assert(replay.some(([f,a,b])=>f>0&&f<1&&a>0&&b===0),'grey band grows left to right');
+  assert(replay.at(-1)[2]>0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await ask('Gri çiz');assert.equal(await page.evaluate(()=>window.revealState('reaction')),1);
+  await page.emulateMedia({reducedMotion:'no-preference'});
   for(const q of ['Griye değdi neden ok yok?', 'gri neden ok vermedi?', 'gri alan test edildi mi?',
     'snipe neden ok yok?', 'why is there no grey arrow?', 'gri ok neden çıkmadı?', 'Ok niye yok?',
     'Griye temas var mı?', 'Ok çıktı mı?', 'Fiyat gri alana girdi mi?', 'Did an arrow appear?']){
@@ -313,12 +334,12 @@ try{
   }
   await configuration({sample:'short',offset:0});await ask('gri neden yok?');
   assert.match(await answer.textContent(),/9\/12/);
-  await ask('EQH/EQL çiz');await apply.click();
+  await ask('EQH/EQL çiz');assert(await apply.isHidden());
   await ask('gri kapat');await apply.click();
   assert.equal(await eq.getAttribute('aria-pressed'),'true');
   await ask('gri açık mı?');assert.match(await answer.textContent(),/Gri dönüş alanları: kapalı/);
   for(const [on,off] of [['gri çiz','griyi gizle'],['gri bölgeleri göster','Hide gray zones'],['snipe','snipe kapat']]){
-    await ask(on);await apply.click();await ask('gri açık mı?');assert.match(await answer.textContent(),/alanları: açık/);
+    await ask(on);if(on==='snipe')await apply.click();else assert(await apply.isHidden());await ask('gri açık mı?');assert.match(await answer.textContent(),/alanları: açık/);
     await ask(off);await apply.click();assert.equal(await eq.getAttribute('aria-pressed'),'true');
     assert.equal(await unrelated.getAttribute('aria-pressed'),'true');
   }
@@ -388,8 +409,21 @@ try{
   await ask('kısayolu yokmu bunu yazmanın');assert.doesNotMatch(await answer.textContent(),help);
   assert.equal(await apply.isHidden(),true);
   await ask('EQH/EQL kapat');await apply.click();
+  for(const q of ['“SMA20 indikatörünü çiz”','SMA20 indikatörünü çizme','SMA20 çiz ve emir ver','SMA20 indikatörünü çiz?']){
+    await ask(q);assert(await apply.isHidden());assert.equal(await page.locator('[data-layer=sma20]').getAttribute('aria-pressed'),'false');
+  }
+  for(const cfg of [{paired:true},{spotlight:'ob'},{lens:'15'}]){
+    await configuration(cfg);await ask('Gri çiz');assert(await apply.isHidden());
+    await configuration({paired:false,spotlight:false,lens:'5'});await ask('Gri açık mı?');
+    assert.match(await answer.textContent(),/kapalı/);
+  }
+  await ask('SMA20 indikatörünü çiz');assert(await apply.isHidden());
+  assert.equal(await page.locator('[data-layer=sma20]').getAttribute('aria-pressed'),'true');
+  assert((await page.evaluate(()=>window.revealState('sma20')))<1);
+  await configuration({broker:'other'});assert.equal(await page.evaluate(()=>window.revealState('sma20')),1);
+  await configuration({broker:''});await ask('SMA20 kapat');await apply.click();
   const priorClicks=await page.evaluate(()=>window.fixture.clicks());
-  for(const command of ['gri','EQH/EQL çiz','FVG kapat','FVG kapat, sonra FVG kapalı mı?']){
+  for(const command of ['gri','EQH/EQL aç','FVG kapat','FVG kapat, sonra FVG kapalı mı?']){
    await ask(command);assert.equal(await apply.isVisible(),true);
    const tab=await page.evaluate(()=>window.duplicateTab());
    assert.equal(tab.kind,'ready');
@@ -403,7 +437,7 @@ try{
   await ask('SMA aç');await page.evaluate(()=>window.duplicateTab());await ask('20');
   assert.match(await answer.textContent(),/Değişiklik uygulanmadı/);
   for(const [bad,good] of [[{paired:true},{paired:false}],[{lens:'15'},{lens:'5'}],[{broker:'other'},{broker:''}]]){
-   await ask('Likidite bölgelerini çiz');await configuration(bad);await apply.click();
+   await ask('Likidite bölgelerini aç');await configuration(bad);await apply.click();
    assert.match(await answer.textContent(),/Değişiklik uygulanmadı/);
    assert.equal(await page.evaluate(()=>window.fixture.clicks()),priorClicks);
    await configuration(good);

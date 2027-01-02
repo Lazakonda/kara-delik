@@ -11,7 +11,8 @@ const html=`<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport
 <p><button id=short>Kısa geçmiş</button> <button id=next>Eksik veri senaryosu</button></p><p id=reply role=status>Komutu bekliyorum.</p><p id=proof></p><canvas id=chart width=710 height=360></canvas>
 <script type=module>
 import {readAdamVolumeProfile} from '/src/adam-volume-profile.js?v=99904';
-import {readLiquidityLayerCommand,readGreyZoneQuestion} from '/src/adam-layer-command.js';
+import {readAdamLayerCommand,readLiquidityLayerCommand,readGreyZoneQuestion} from '/src/adam-layer-command.js';
+${exact('function directAdamDraw(', 'function runAdamDirectDraw(')}
 const volumeProfiles=new Map(); // VP renderer has its own browser fixture.
 
 import {readAdamH4Command} from '/src/h4-breakout-gann.js';
