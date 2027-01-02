@@ -15,7 +15,7 @@ export function mountChartSelectPopover(select,{label=()=>select.getAttribute('a
  button.setAttribute('popovertarget',panel.id);
  mark.textContent='⌄';mark.setAttribute('aria-hidden','true');button.append(caption,mark);
  select.after(button,panel);select.hidden=true;
- let options=[],active=-1,before=false,restore=false;
+ let options=[],active=-1,restore=false;
  function labelOf(option){return option.label||option.textContent||option.value;}
  function search(from,step){
   for(let j=from;j>=0&&j<options.length;j+=step)if(!options[j].disabled&&!options[j].hidden)return j;
@@ -45,12 +45,21 @@ export function mountChartSelectPopover(select,{label=()=>select.getAttribute('a
   if(changed){select.dispatchEvent(new w.Event('input',{bubbles:true}));select.dispatchEvent(new w.Event('change',{bubbles:true}));}
  }
  function place(){
-  const b=button.getBoundingClientRect(),width=Math.min(184,w.innerWidth-16);
-  const roomBelow=w.innerHeight-b.bottom-8,roomAbove=b.top-8,max=Math.min(286,Math.max(roomBelow,roomAbove));
-  panel.style.inlineSize=width+'px';panel.style.maxBlockSize=Math.max(44,max)+'px';
-  panel.style.left=Math.max(8,Math.min(w.innerWidth-width-8,b.left))+'px';
-  if(roomBelow<138&&roomAbove>roomBelow){panel.style.top='auto';panel.style.bottom=(w.innerHeight-b.top+4)+'px';}
-  else{panel.style.bottom='auto';panel.style.top=(b.bottom+4)+'px';}
+  const b=button.getBoundingClientRect(),edge=8,gap=4,limit=286;
+  const width=Math.min(184,Math.max(0,w.innerWidth-2*edge));
+  // The height budget must belong to the side we actually open on.
+  // Clamp both anchors: rotation can move the opener outside the viewport.
+  const below=Math.max(edge,b.bottom+gap),above=Math.max(edge,w.innerHeight-b.top+gap);
+  const upwards=w.innerHeight-below-edge<limit&&above<below;
+  const offset=upwards?above:below;
+  // If neither side fits even a touch target and its padding, let the list
+  // overlap the opener rather than pushing the focused option off screen.
+  const inset=Math.max(edge,Math.min(offset,w.innerHeight-edge-54));
+  panel.style.inlineSize=width+'px';
+  panel.style.maxBlockSize=Math.max(0,Math.min(limit,w.innerHeight-inset-edge))+'px';
+  panel.style.left=Math.max(edge,Math.min(w.innerWidth-width-edge,b.left))+'px';
+  panel.style.top=upwards?'auto':inset+'px';
+  panel.style.bottom=upwards?inset+'px':'auto';
  }
  function open(){
   if(select.disabled)return;
@@ -68,10 +77,14 @@ export function mountChartSelectPopover(select,{label=()=>select.getAttribute('a
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();restore=true;panel.hidePopover();}
   if(e.key==='Tab'){restore=false;panel.hidePopover();}
  });
- panel.addEventListener('toggle',()=>{before=panel.matches(':popover-open');button.setAttribute('aria-expanded',String(before));if(!before&&restore){restore=false;button.focus({preventScroll:true});}});
+ panel.addEventListener('toggle',()=>{const shown=panel.matches(':popover-open');button.setAttribute('aria-expanded',String(shown));if(!shown&&restore){restore=false;button.focus({preventScroll:true});}});
  select.addEventListener('change',sync);
  new w.MutationObserver(()=>panel.matches(':popover-open')?refresh():sync()).observe(select,{attributes:true,childList:true,subtree:true});
- w.addEventListener('resize',()=>{if(before)place()},{passive:true});
+ w.addEventListener('resize',()=>{
+  if(!panel.matches(':popover-open'))return;
+  place();
+  if(panel.contains(doc.activeElement))doc.activeElement.scrollIntoView({block:'nearest'});
+ },{passive:true});
  sync();
  return {refresh:sync,close:()=>{if(panel.matches(':popover-open'))panel.hidePopover();},button,panel};
 }

@@ -76,7 +76,51 @@ try{
   assert.equal(await open.getAttribute('id'),await type.getAttribute('aria-controls'));
   await page.keyboard.press('Escape');await closed(type);
   assert.deepEqual(await page.evaluate(()=>window.fixture()),before,'dismissal must never change chart selection');
+  // A three-item fixture fits almost anywhere. Use the complete timeframe list
+  // and the real presentation list with the header at varied scroll positions.
+  await page.evaluate(async()=>{
+   const {mountChartPeriods}=await import('/src/chart-periods.js');
+   mountChartPeriods(document.getElementById('lens'));
+  });
+  const position=(button,room)=>button.evaluate((b,remaining)=>{
+   b.style.transform='none';
+   b.style.transform='translateY('+(innerHeight-remaining-b.getBoundingClientRect().bottom)+'px)';
+  },room);
+  const visibleChoice=async()=>{
+   const rect=await open.evaluate(panel=>{
+    const row=document.activeElement;
+    if(!panel.contains(row)||row.getAttribute('role')!=='option')return null;
+    const box=panel.getBoundingClientRect(),item=row.getBoundingClientRect();
+    return {inset:Math.min(box.top,innerHeight-box.bottom,box.left,innerWidth-box.right),
+      visible:item.top>=box.top-.5&&item.bottom<=box.bottom+.5,label:row.textContent};
+   });
+   assert(rect&&rect.inset>=7.5&&rect.visible,'focused option and menu must fit: '+JSON.stringify(rect));
+   return rect.label;
+  };
+  for(const button of [period,type]){
+   for(const room of [110,160,220,285,400]){
+    await position(button,room);await button.press('ArrowDown');await open.waitFor();
+    await page.keyboard.press('End');await visibleChoice();
+    const menu=await open.boundingBox(),anchor=await button.boundingBox();
+    assert(menu.y+menu.height<=anchor.y-3.5||menu.y>=anchor.y+anchor.height+3.5,'preserve opener gap');
+    await page.keyboard.press('Escape');await closed(button);
+   }
+   // Shrink while the last option has focus. Reposition without committing
+   // the selection or requiring another arrow key to reveal the active row.
+   await position(button,600);await button.press('ArrowDown');await open.waitFor();
+   await page.keyboard.press('End');const endLabel=await visibleChoice();
+   for(const height of [320,240,740]){
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await visibleChoice(),endLabel);
+   }
+   await page.keyboard.press('Home');await visibleChoice();
+   await page.keyboard.press('Escape');await closed(button);
+   await button.evaluate(b=>b.style.removeProperty('transform'));
+  }
+  assert.deepEqual(await page.evaluate(()=>window.fixture()),before,'no native change on reposition or resize');
   assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Chart selectors: 30 placements and 18 resizes retain option visibility and native state.');
  console.log('Chart toolbar: repeat tap/click, outside dismissal, switching, keyboard, one native change and focus at 320/390/1440.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
