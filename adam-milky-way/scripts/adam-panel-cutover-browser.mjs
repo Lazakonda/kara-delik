@@ -63,9 +63,37 @@ try{
      window.submissions.push(document.querySelector('#question-input').value);
     },true);
    });
+   // Modified, composing and already handled keys must leave the draft and slash menu alone.
+   const strayKeys=await page.evaluate(()=>{
+    const input=document.getElementById('question-input'),menu=document.getElementById('adam-slash-commands');
+    const dock=document.getElementById('chart-reading-dock'),changes=[];
+    const selection=()=>input.getAttribute('aria-activedescendant');
+    const cases=[['Enter','gri çiz'],['Enter','/gri'],['Escape','/gri'],['Escape','gri çiz'],
+      ['ArrowDown','/'],['ArrowUp','/']];
+    for(const flag of ['ctrlKey','altKey','metaKey','cancel','keyCode','isComposing','shiftKey']){
+     for(const [key,value] of cases){
+      if(dock.hidden)document.querySelector('.chart-reading-launch').click();
+      input.focus();input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));
+      if(menu.hidden===value.startsWith('/'))throw Error('missing editor state: '+value);
+      const n=window.submissions.length,active=selection(),hidden=menu.hidden;
+      const event=new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,[flag]:flag==='keyCode'?229:true});
+      if(flag==='cancel')event.preventDefault();
+      input.dispatchEvent(event);
+      const effect=n!==window.submissions.length?'sent':dock.hidden?'closed':input.value!==value?'picked':
+       menu.hidden!==hidden?'menu':active!==selection()?'selection':event.defaultPrevented!==(flag==='cancel')?'consumed':'';
+      if(effect)changes.push([flag,key,value,effect]);
+     }
+    }
+    return changes;
+   });
+   assert.deepEqual(strayKeys,[],width+'px '+locale+' composer key isolation');
    const sent=[];
-   // A held Enter must only accept the draft, not send it on autorepeat.
+   await draft.fill('gri çiz');await draft.press('Escape');
+   assert(await page.locator('#chart-reading-dock').isHidden());
+   await page.locator('.chart-reading-launch').click();
+   assert.equal(await draft.inputValue(),'gri çiz');
    await draft.fill('/gri');
+   // A held Enter must only accept the draft, not send it on autorepeat.
    const grey=locale==='tr'?'gri':'Grey zones';
    await page.keyboard.down('Enter');
    assert.equal(await draft.inputValue(),grey);

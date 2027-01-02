@@ -56,7 +56,7 @@ export function mountAdamSlashMenu({input,phrase,isPending=()=>false}){
  input.addEventListener('focus',refresh);
  input.addEventListener('input',()=>{ignored=null;refresh();});
  input.addEventListener('keydown',event=>{
-   if(box.hidden||event.isComposing||event.keyCode===229||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey)return;
+   if(box.hidden||event.defaultPrevented||event.isComposing||event.keyCode===229||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey)return;
    if(!['Escape','ArrowDown','ArrowUp','Enter'].includes(event.key))return;
    event.preventDefault();event.stopImmediatePropagation();
    if(event.key==='Escape'){ignored=input.value;dismiss();}

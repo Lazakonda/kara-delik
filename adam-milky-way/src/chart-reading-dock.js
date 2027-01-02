@@ -10,10 +10,14 @@ import {createAdamChartPreview} from './adam-chart-preview.js?v=99471';
 import {createAdamSessionHistory} from './adam-session-history.js?v=99461';
 import {createAdamDraftScope} from './adam-draft-scope.js?v=99466';
 import {adamSlashMatches} from './adam-slash-commands.js?v=100075';
-import {mountAdamSlashMenu} from './adam-slash-menu.js?v=100075';
+import {mountAdamSlashMenu} from './adam-slash-menu.js?v=100080';
 import {createAdamChartAttachment} from './adam-chart-attachment.js?v=99462';
 import {mountAdamPlusMenu} from './adam-plus-menu.js?v=99947';
 import {mountAdamHistoryView} from './adam-history-view.js?v=99680';
+
+// Leave composition, OS shortcuts and keys consumed by nested controls alone.
+const plainDockKey=event=>!event.defaultPrevented&&!event.isComposing&&event.keyCode!==229&&
+  !event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey;
 
 // Reuses the canonical local question form and answer. No model or network.
 export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,getContext,getScreenshotScope,getDraftIntent,getPlanScope,getPlanEvidence,onIndicatorFavorites,onArchiveCsv,onResearchPanel,imageUpload,getImageReviewDraft,onStop,memory,reportStore,reportTime}){
@@ -413,7 +417,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
       sync();
     });sync();
     input.addEventListener('keydown',event=>{
-      if(pane.hidden||event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
+      if(pane.hidden||event.key!=='Enter'||!plainDockKey(event))return;
       event.preventDefault();
       // Holding Enter after accepting a shortcut must not send the new draft.
       if(event.repeat)return;
@@ -620,7 +624,7 @@ export function mountChartReadingDock({chart,launcherAnchor,form,answer,phrase,g
   launch.addEventListener('click',()=>pane.hidden?open():dismiss());
   close.addEventListener('click',dismiss);
   pane.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&!event.isComposing){
+    if(event.key==='Escape'&&plainDockKey(event)){
       event.preventDefault();event.stopPropagation();
       if(activeUtility)closeUtility(true);else dismiss();
     }
