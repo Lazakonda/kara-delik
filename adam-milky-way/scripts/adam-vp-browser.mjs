@@ -35,6 +35,25 @@ const currentSymbol=()=>[symbol,'XBTUSD'];
 const adamFxActiveTab=()=>tab;
 
 ${app.slice(start,end)}
+// Drive the actual layer animator deterministically; only sample below
+// the header so a static VP badge cannot count as histogram movement.
+let pendingFrame=null,allowMotion=true;
+const marketRevision=1,adamLayerOwner=()=>tab,spotlight=false,motionAllowed=()=>allowMotion;
+const performance={now:()=>10000};
+const requestAnimationFrame=fn=>{pendingFrame=fn;return 1;};
+const cancelAnimationFrame=()=>{pendingFrame=null;};
+window.vpMotion=enabled=>{
+ if(enabled===null)delete chartReadingDock.animateLayers;
+ else {allowMotion=enabled;chartReadingDock.animateLayers=animateAdamLayers;}
+};
+window.vpSamples=()=>[0,160,320,480,640].map(ms=>{
+ if(!pendingFrame)throw Error('Missing volume frame at '+ms);
+ const fn=pendingFrame;pendingFrame=null;fn(10000+ms);
+ const pixels=context.getImageData(0,32,canvas.width,canvas.height-32).data;
+ let count=0;for(let i=3;i<pixels.length;i+=4)if(pixels[i])count++;
+ return count;
+});
+window.vpIdle=()=>!pendingFrame;
 function draw(){
  draws++;canvas.width=innerWidth-20;canvas.height=300;
  const right=canvas.width-50,bottom=270,priceY=p=>(window.panY||0)+220-(p-100)*45;
@@ -154,6 +173,26 @@ try{
   await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
   assert.match(await page.locator('#answer').textContent(),/80 doğrulanmış 1 dakikalık/);
   assert.equal(calls,1);
+  const bitmap=()=>page.evaluate(()=>window.vpSnapshot().bitmap);
+  const finalVP=await bitmap();
+  await page.evaluate(()=>window.vpMotion(true));
+  for(const form of ['VP animasyonlu çiz','VP’yi animasyonlu olarak çiz','Hacim profilini animasyonla çiz',
+    'VP çizer misin?', 'VP’yi grafiğe çizer misin?', 'Hacim profilini animasyonlu çizer misin?',
+    'Draw VP with animation','Animate the volume profile']){
+    await ask(form,/80 doğrulanmış 1 dakikalık/,true);
+    const samples=await page.evaluate(()=>window.vpSamples());
+    assert.equal(samples[0],0);
+    assert(samples.slice(1).every((value,i)=>value>samples[i]),form+': '+samples);
+    assert.equal(await bitmap(),finalVP,'last frame must equal the unanimated VP');
+    assert(await page.evaluate(()=>window.vpIdle()));
+  }
+  await page.evaluate(()=>window.vpMotion(false));
+  await ask('VP animasyonlu çiz',/80 doğrulanmış 1 dakikalık/,true);
+  assert(await page.evaluate(()=>window.vpIdle()),'reduced motion has no queued frame');
+  assert.equal(await bitmap(),finalVP);
+  await page.evaluate(()=>window.vpMotion(null));
+  assert.equal(calls,1,'replaying the cached VP should not refetch');
+  console.log(width+'px: eight VP animation requests, quarter frames, final pixels, cache and reduced motion passed.');
   for(const q of statusForms)await status(q,/VP görünür.*16 kapanmış mum/);
   await page.evaluate(()=>window.setVpEnglish(true));
   await status('Is VP visible?',/VP is visible.*16 closed candles/);
@@ -201,6 +240,7 @@ try{
     if(source==='biquote')for(const q of statusForms)await status(q,/biquote.*Kraken/);
     else await status('VP neden yok?',pattern);
     await ask('VP çiz',pattern,false);
+    await ask('VP animasyonlu çiz',pattern,false);
   }
   // A newly selected market retains the old provider label until fetch resolves.
   await page.evaluate(()=>{window.feed('biquote','valid');window.setReadiness('loading');});

@@ -46,6 +46,19 @@ for(const tr of [true,false]){
    '“VP resolution?”', 'BTC VP kaç dakikalık?', 'VP hangi veriden hesaplandı?\nFX çiz',
    'VP hesaplama', 'What resolution is VP using? Hide it', 'VP resolution 30m'])assert.equal(parse(q),null,q);
  for(const q of ['Draw VP','show VP','Please draw the VP'])assert.equal(parse(q),'show');
+ for(const q of ['VP animasyonlu çiz','VP’yi animasyonlu olarak çiz','Hacim profilini animasyonla çiz',
+   'VP çizer misin?', 'VP’yi grafiğe çizer misin?', 'Hacim profilini animasyonlu çizer misin?',
+   'Draw VP with animation','Animate the volume profile','ADAM, bu grafikte VP’yi animasyonlu göster!',
+   'VP animasyonlu olarak grafiğe ekle','VP tekrar animasyonlu çiz','Hacim profilini çizsene',
+   'Grafiğe VP çizebilir misin?', 'VP animasyonlu tekrar çiz','Can you animate VP?']){
+   assert.equal(parse(q),'show',q);
+   assert(!isAdamEditQuestion(q)&&!isAdamQuotedMessage(q),q);
+ }
+ for(const q of ['VP animasyonlu çiz?','VP animasyonlu çizme','“VP animasyonlu çiz”','VP çizer misin? Sil',
+   'BTC VP animasyonlu çiz','VP animasyonlu çiz ve sat','VP animasyonlu çiz\nFX çiz','VP çizsen ne olur?',
+   'VP açma animasyonlu çiz','VP neden animasyonlu çizilmiyor?', 'VP animasyonlu kapat',
+   'Draw VP with animation?', 'Do not animate VP','Animate VP and RSI','Animate BTC volume profile',
+   'Can you animate VP and sell?', 'Hide VP with animation', 'VP animasyonlu çiz; gönder'])assert.equal(parse(q),null,q);
  for(const q of ['Hide VP','remove the VP'])assert.equal(parse(q),'hide');
  for(const q of ['“Draw VP”','Draw VP?','Hide VP?','Draw VP and sell','do not show VP','Draw BTC VP'])assert.equal(parse(q),null);
  await ctx.runAdamVolumeProfile(null);assert.equal(answer,null);

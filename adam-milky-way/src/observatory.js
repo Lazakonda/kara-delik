@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100094";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100095";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2966,6 +2966,24 @@ function readAdamChartVolumeProfile(value){
      /^(?:vp['’]?yi|hacim profilini) (?:neden|niye) (?:cizmedin|goremiyorum)$/.test(question)||
      /^(?:is (?:the )?(?:vp|volume profile) (?:on|off|visible|enabled|active)|(?:vp|volume profile) status|where is (?:the )?(?:vp|volume profile)|why is (?:the )?(?:vp|volume profile) (?:missing|hidden|not visible|not showing)|why isn['’]t (?:the )?(?:vp|volume profile) (?:visible|showing))$/.test(question))
     return 'status';
+  // Only a complete polite request may end in "?". A quoted command,
+  // negation, symbol change or a second action must not start a reveal.
+  const request=local.trim().replace(/^adam *, */,'').replace(/ +/g,' ')
+    .replace(/^(?:(?:adam|lutfen|bana|please) )+/,'').replace(/\bvp['’]?yi\b/g,'vp');
+  if(/^[a-z ]+[.!?]?$/.test(request)){
+    const line=request.replace(/[.!?]$/,'').trim();
+    const verbal=/ (?:ciz|goster|ekle|cizsene|gostersene|eklesene|(?:cizer|gosterir|ekler|cizebilir|gosterebilir|ekleyebilir) ?misin)$/.exec(line);
+    if(verbal&&(!request.endsWith('?')||verbal[0].endsWith('misin'))){
+      const subject=line.slice(0,verbal.index)
+        .replace(/ (?:animasyonlu(?: olarak)?|animasyonla)(?= |$)/,'')
+        .replace(/ (?:tekrar|yeniden|bir daha)$/,'');
+      if(/^(?:(?:bu )?grafi(?:kte|ge) )?(?:vp|hacim profili(?:ni)?|volume profile)(?: (?:bu )?grafi(?:kte|ge))?$/.test(subject))
+        return 'show';
+    }
+    if((!request.endsWith('?')||/^(?:can|could) you /.test(line))&&
+       /^(?:(?:can|could) you )?(?:animate (?:the )?(?:vp|volume profile)|(?:draw|show|plot) (?:the )?(?:vp|volume profile) with animation)$/.test(line))
+      return 'show';
+  }
   if(/^[a-z .!’,']+$/.test(local)){
     const command=local.replace(/^ +|[.! ]+$/g,'').replace(/^adam *, */,'')
       .replace(/ +/g,' ').replace(/^(?:(?:adam|lutfen|bana) )+/,'')
@@ -7587,7 +7605,9 @@ function draw() {
     if(!paired&&volumeProfiles.size){
       const key=volumeProfileKey();
       const profile=key&&volumeProfiles.has(key)?currentVolumeProfile(chartFrame):null;
-      if(profile&&revealLayer(context,'volume',10,right,()=>paintCandleVolumeProfile(context,profile,{left:10,right,top:14,bottom,priceY}))){
+      // Reveal only the right-hand histogram, not the empty plot before it.
+      const profileLeft=right-Math.min(150,(right-10)*.22);
+      if(profile&&revealLayer(context,'volume',profileLeft,right,()=>paintCandleVolumeProfile(context,profile,{left:10,right,top:14,bottom,priceY}))){
         volumeProfilePainted=key;
         context.save();
         context.font='10px ui-monospace, monospace';context.textAlign='right';
