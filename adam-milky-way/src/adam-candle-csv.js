@@ -2,11 +2,26 @@
 // workspace records are involved; scope and visible replay limits belong to caller.
 const periods=new Set([1,5,15,30,60,120,240,480,720,1440]);
 const sourceNames=new Set(['Kraken','biquote','CSV']);
+// These two catalog display names are not ticker codes. Preserve the full
+// labels in the CSV without allowing punctuation in arbitrary symbols.
+const indexNames=new Set(['S&P 500 CFD','NASDAQ 100 CFD']);
+const exportableSymbol=(symbol,source)=>typeof symbol==='string'&&(
+ /^[A-Za-z0-9][A-Za-z0-9/._-]{0,31}$/.test(symbol)||
+ (source==='biquote'||source==='CSV')&&indexNames.has(symbol));
 export function readAdamCandleCsvIntent(text,normalize){
- const t=normalize(text).replace(/^(?:(?:adam|bana|lutfen|simdi) )+/,'').replace(/ lutfen$/,'');
- const m=/^(?:(?:bu|acik|aktif) grafigin )?(?:son (\d{1,7}) )?(?:kapanmis |kapanan )?mum(?:lari|larini|unu|u) csv(?: ye| olarak)? (?:indir|disa aktar|kaydet|ver|cikar)$/.exec(t);
- if(!m)return /^(?:csv(?: dosyasini)? (?:indir|disa aktar)|csv olarak kaydet)$/.test(t)?{kind:'choose'}:null;
- if(/[-−+][ \t]*\d/u.test(String(text)))return {kind:"limit"};
+ // Check the original request before punctuation folding. A quoted command,
+ // a question or a second line must never initiate a local download.
+ if(typeof text!=='string'||text.length>150||/[\r\n]/.test(text))return null;
+ const line=text.normalize('NFC').trim().replace(/\bcsv['’]ye\b/iu,'csv ye');
+ if(!/^[a-zA-ZçÇğĞıİöÖşŞüÜ0-9 \t+−-]+[.!]?$/u.test(line))return null;
+ const t=normalize(line).replace(/^(?:(?:adam|bana|lutfen|simdi|please) )+/,'').replace(/ (?:lutfen|please)$/,'')
+   .replace(/\bson ((?:kapanmis |kapanan )?mum(?:u|unu)) csv /,'son 1 $1 csv ')
+   .replace(/\blast (?:1 )?(closed )?candle (as|to) csv$/,'last 1 $1candles $2 csv');
+ const tr=/^(?:(?:bu|acik|aktif) grafigin )?(?:son (\d{1,7}) )?(?:kapanmis |kapanan )?mum(?:lari|larini|unu|u) csv(?: ye| olarak)? (?:indir|disa aktar|kaydet|ver|cikar)$/.exec(t);
+ const en=/^(?:download|export|save) (?:the )?(?:last (\d{1,7}) )?(?:closed )?candles (?:as|to) csv$/.exec(t);
+ const m=tr??en;
+ if(!m)return /^(?:csv(?: dosyasini)? (?:indir|disa aktar)|csv olarak kaydet|(?:download|export) (?:the )?csv)$/.test(t)?{kind:'choose'}:null;
+ if(/[-−+]/u.test(line))return /[-−+][ \t]*\d/u.test(line)?{kind:'limit'}:null;
  const limit=m[1]?Number(m[1]):null;
  return limit!==null&&(!Number.isInteger(limit)||limit<1||limit>5000)?{kind:'limit'}:{kind:'candles',limit};
 }
@@ -16,7 +31,7 @@ const valid=row=>Array.isArray(row)&&row.slice(0,5).length===5&&row.slice(0,5).e
 export function buildAdamCandleCsv(bars,{limit=null,interval,source,symbol,now}={}){
  const period=Number(interval),step=period*60;
  if(!Array.isArray(bars)||!bars.length||!periods.has(period)||!sourceNames.has(source)||!Number.isFinite(now)||
-    typeof symbol!=='string'||!/^[A-Za-z0-9][A-Za-z0-9/._-]{0,31}$/.test(symbol)||
+    !exportableSymbol(symbol,source)||
     limit!==null&&(!Number.isInteger(limit)||limit<1||limit>5000))return null;
  // Reject a malformed or out-of-order candidate slice rather than silently reordering or trusting its last row.
  const sample=bars.slice(-Math.min(5001,(limit??5000)+1));

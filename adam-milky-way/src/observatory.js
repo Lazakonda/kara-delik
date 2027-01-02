@@ -16,7 +16,7 @@ import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialog
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
-import {readAdamCandleCsvIntent,buildAdamCandleCsv} from './adam-candle-csv.js?v=99644';
+import {readAdamCandleCsvIntent,buildAdamCandleCsv} from './adam-candle-csv.js?v=100098';
 import {downloadAdamCsv} from './adam-report-csv.js?v=100059';
 import {readAdamAnchorDrawing,isAdamAnchorFailureQuestion,isAdamAnchorVisibilityQuestion,isAdamAnchorDetailQuestion,isAdamDrawingKeepAmbiguous,readAdamOwnAnchorVisibilityEdit,proveAdamAnchorDrawing,anchorDrawingItem} from './adam-anchor-drawing.js?v=99663';
 import {readAdamSavedDrawingIntent,readAdamDrawingOwnership,adamDrawingOwnershipRows} from './adam-saved-drawing-intent.js?v=99663';
@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100097";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100098";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -3330,7 +3330,7 @@ function runAdamCandleCsv(action){
     replyAdam(phrase('Choose between 1 and 5,000 candles.','1 ile 5.000 arasında mum sayısı seç.'));return;
   }
   const symbol=currentSymbol()[0],period=String(loadedInterval);
-  if(view!=='bars'||state!=='ready'||replayEnd!==null||chartOffset||pairWorkspace?.isOpen()||
+  if(view!=='bars'||state!=='ready'||replayEnd!==null||chartOffset||tracked||pairWorkspace?.isOpen()||byId('pair-compare')?.open||
     String(byId('lens')?.value)!==period){
     replyAdam(phrase('Return to the latest candles on a single chart. No file was created.',
       'Tek grafikte son mumlara dön. Dosya oluşturmadım.'));return;
@@ -13632,7 +13632,7 @@ byId('question-form').addEventListener('submit', (event) => {
   if(tabCommand){void runAdamChartTab(tabCommand);return;}
   const archiveCommand=chartReadingDock?.isOpen()?readAdamArchiveCsv(rawMessage,normalizeAdam):null;
   if(archiveCommand){void runAdamArchiveCsv(archiveCommand);return;}
-  const csv=chartReadingDock?.isOpen()?readAdamCandleCsvIntent(submitted,normalizeAdam):null;
+  const csv=chartReadingDock?.isOpen()?readAdamCandleCsvIntent(rawMessage,normalizeAdam):null;
   if(csv){runAdamCandleCsv(csv);return;}
   if(chartReadingDock?.isOpen()&&isAdamAnchorFailureQuestion(submitted)){explainAdamAnchorFailure();return;}
   if(chartReadingDock?.isOpen()&&isAdamAnchorVisibilityQuestion(submitted)){explainAdamAnchorVisibility();return;}
