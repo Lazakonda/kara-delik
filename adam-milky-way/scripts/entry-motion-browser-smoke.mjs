@@ -94,7 +94,41 @@ try{
       assert.deepEqual(before.band,after.band);
       assert(before.aligned&&after.aligned&&!before.tip&&!before.wick&&after.marked);
     };
+    const checkLayers=async tr=>{
+      const group=page.getByRole('group',{name:tr?'Örnek grafikte göster':'Show on the example chart'});
+      const [both,band,volume]=[tr?'İkisi':'Both',tr?'Direnç':'Resistance',tr?'Hacim':'Volume']
+        .map(name=>group.getByRole('radio',{name,exact:true}));
+      const bars=page.locator('svg g[stroke] rect'), geometry=await bars.evaluateAll(nodes=>nodes.map(el=>el.outerHTML));
+      assert.equal(geometry.length,13);
+      const ink=page.locator('svg g.vp-ink'),area=page.locator('svg g.band-ink');
+      const select=async option=>{if(width<=390)await option.tap();else await option.click();};
+      const verify=async(selected,hasBand,hasVolume)=>{
+        assert(await selected.isChecked());
+        assert.equal(await area.isVisible(),hasBand);
+        assert.equal(await ink.isVisible(),hasVolume);
+        assert.equal(await page.locator('.note dl').isVisible(),hasVolume);
+        assert.equal(await page.locator('#chart-description > span:visible').count(),1);
+        assert.equal(await page.locator('#reading').innerText(),!hasBand?
+          tr?'Hacim 102,10 civarında yoğunlaştı':'Most volume near 102.10':
+          tr?'Kırılım teyit edilmedi':'Breakout not confirmed');
+        assert.deepEqual(await bars.evaluateAll(nodes=>nodes.map(el=>el.outerHTML)),geometry);
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        assert.equal(page.url(),gate+'preview.html'+(tr?'#turkce':''));
+      };
+      for(const option of [both,band,volume])assert((await option.boundingBox()).height>=44);
+      await verify(both,true,true);
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await select(band);await verify(band,true,false);
+      assert.equal(await area.evaluate(el=>getComputedStyle(el).animationName),'reveal');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await select(volume);await verify(volume,false,true);
+      assert.equal(await ink.evaluate(el=>getComputedStyle(el).animationName),'none');
+      await volume.focus();await page.keyboard.press('ArrowLeft');await verify(band,true,false);
+      await page.keyboard.press('ArrowLeft');await verify(both,true,true);
+      console.log(width+' px '+(tr?'TR':'EN')+': password-free reading switches layers, preserves candles and honors reduced motion.');
+    };
     const checkHelp=async tr=>{
+      await checkLayers(tr);
       await checkReaction(tr);
       const help=page.locator('.guide section:visible details');
       const summary=help.locator('summary');

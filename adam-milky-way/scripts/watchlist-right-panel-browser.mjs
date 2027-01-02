@@ -46,7 +46,8 @@ Object.defineProperty(navigator,'onLine',{get:()=>online});
 const syncPriceAlarm=()=>{},updateNavigation=()=>{},renderPairView=()=>{},refreshFrozenTradePanel=()=>{};
 const renderScenarioComparison=()=>{},draw=()=>{},canRetryMarket=()=>false,followCandles=()=>{},syncRecentChartPlan=()=>{};
 const snapshotMarkets=()=>['XAU/USD'],withinRequestBudget=(_,__,fn)=>fn();
-const quoteBasis=()=>'',timeLabel=String;
+const quoteBasis=()=>'';
+${take(code,'const timeLabel = (seconds)','const axisTime =')}
 byId('market-catalog').open=true;
 const requestBiquoteJson=()=>new Promise(resolve=>{reads++;pendingQuote=value=>resolve({XAUUSD:quote('XAUUSD',value)});});
 ${take(code,'function updateConnectionDisplay()', 'const startupHash=')}
@@ -105,7 +106,8 @@ const browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PA
 try{
  for(const width of [320,390,1440])for(const lang of ['tr','en']){
   const tr=lang==='tr';
-  const page=await browser.newPage({viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
+  const timezoneId=tr?'Europe/Istanbul':'America/New_York';
+  const page=await browser.newPage({timezoneId,viewport:{width,height:720},isMobile:width<500,hasTouch:width<500});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(5000);
   await page.goto('http://127.0.0.1:'+server.address().port+'/?'+lang);await page.waitForFunction(()=>window.fixture);
   const host=page.locator('#watchlist'),gold=host.locator('[data-watch-symbol="XAU/USD"]'),eur=host.locator('[data-watch-symbol="EUR/USD"]'),btc=host.locator('[data-watch-symbol="BTC/USD"]');
@@ -120,6 +122,18 @@ try{
   assert.equal(await btc.locator('.mw-watch-spark path').count(),0);
   // The catalog and favorites must agree for the same verified quote.
   const quoteMeta=page.locator('#snapshot-list small');
+  const expectTime=async (row,seconds,provider,compareCatalog=false)=>{
+   const stamp=new Date(seconds*1000).toLocaleString(tr?'tr-TR':'en-GB',{timeZone:'UTC'})+' UTC';
+   const source=provider+' · '+stamp;
+   if(compareCatalog)assert.equal((await quoteMeta.textContent()).split(' · ').at(-1),stamp);
+   assert.equal(await row.locator('.mw-watch-numbers strong').getAttribute('title'),source,timezoneId);
+   const caption=host.locator('.mw-watch-overview small');
+   assert((await caption.textContent()).includes(source),source);
+   assert(await caption.evaluate(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1&&
+    el.getBoundingClientRect().right<=window.innerWidth+1),'timestamp fits the watchlist');
+  };
+  await page.evaluate(()=>window.fixture.daily(0));
+  await expectTime(gold,now,'biquote',true);
   const bound=tr?'%0,01':'0.01%';
   await gold.focus();
   for(const n of [.001,-.001,.0049,-.0049,.007,-.007,.01,-.01,1.23,-1.23,null,0]){
@@ -136,6 +150,8 @@ try{
   }
   for(const mode of ['closed','old','unknown']){
    await page.evaluate(mode=>window.fixture.daily(.001,mode),mode);
+   // An older quote is replaced by the most recent verified close, with its own timestamp.
+   await expectTime(gold,mode==='old'?now-30:now,'biquote',mode!=='old');
    assert.doesNotMatch(await quoteMeta.textContent(),/%/);
    assert.equal(await gold.locator('[data-change=missing]').count(),1);
   }
@@ -232,10 +248,13 @@ try{
   await change('wrongPeriod');assert.equal(await gold.locator('.mw-watch-spark path').count(),0);
   await change('samePeriod');
   await change('closed');assert.equal(await gold.locator('[data-change=missing]').innerText(),'—');assert.match(await gold.innerText(),tr?/Kapalı/:/Closed/);
+  await expectTime(gold,now-10,'biquote');
   await change('old');assert.equal(await gold.locator('.mw-watch-numbers strong').innerText(),'28','newer actually closed bar beats old quote');
   await change('replay');assert.equal(await gold.locator('.mw-watch-numbers strong').innerText(),'—');assert.equal(await gold.locator('.mw-watch-spark path').count(),0);
   await change('resume');await btc[width<500?'tap':'click']();
   assert.equal(await btc.getAttribute('aria-pressed'),'true');
+  await expectTime(btc,now-300,'Kraken');
+  console.log(width+'px '+lang+' '+timezoneId+': UTC quote and candle times match the displayed source.');
   assert.match(await host.getByRole('region',{name:tr?'Seçili sembol özeti':'Selected symbol summary'}).innerText(),/BTC\/USD[\s\S]*Kraken/);
   const box=await btc.boundingBox();assert(box.x>=0&&box.x+box.width<=width);assert.deepEqual(errors,[]);
   const net=value=>page.evaluate(value=>window.fixture.network(value),value);

@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Example analysis | ADAM Milky Way</title>
-<link rel="icon" href="media/adam-tab.svg?v=100095" type="image/svg+xml">
+<link rel="icon" href="media/adam-tab.svg?v=100096" type="image/svg+xml">
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#141517;color:#edf0f2;--line:#353a40;--muted:#bec6cd;--accent:#a0dfd3}
 *{box-sizing:border-box}
@@ -33,6 +33,26 @@ svg{width:100%;height:auto;display:block}
 svg text{font-size:17px}
 @container (max-width:430px){svg text{font-size:24px}}
 .chart-foot{margin:0;padding:.85rem 1rem;color:var(--muted);font-size:.84rem}
+.layers,.read-band,.read-volume{display:none}
+@supports selector(:has(input:checked)){
+ .layers{display:flex;gap:.25rem;padding:0;margin:.75rem 1rem .35rem;min-width:0;border:0}
+ .layers label{display:flex;position:relative;flex:1 1 auto;justify-content:center;align-items:center;min-height:46px;
+   text-align:center;padding:.35rem .2rem;font-size:.875rem;font-weight:600;line-height:1.2;color:var(--muted);
+   border:1px solid var(--line);border-radius:.55rem;background:#141517;overflow-wrap:anywhere}
+ .layers input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+ .layers label:has(:checked){color:#132420;background:var(--accent);border-color:var(--accent);font-weight:760}
+ .layers label:has(:focus-visible){outline:2px solid #e5b977;outline-offset:2px}
+ @media(forced-colors:active){.layers label:has(:checked){outline:2px solid Highlight;outline-offset:-4px}}
+ .grid:has(#focus-band:checked) :is(.vp-ink,.read-both,.note dl,.volume-key),
+ .grid:has(#focus-volume:checked) :is(.band-ink,.read-both){display:none}
+ .grid:has(#focus-band:checked) .read-band,.grid:has(#focus-volume:checked) .read-volume{display:block}
+ @media(prefers-reduced-motion:no-preference){
+  @keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+  .grid:has(#focus-band:checked) svg .band-ink,.grid:has(#focus-volume:checked) svg .vp-ink{
+   transform-box:fill-box;animation:reveal .42s ease-out}
+ }
+}
+@container (max-width:310px){.layers{margin-inline:.45rem}.layers label{font-size:.8rem}}
 .note{padding:1rem 1.15rem;border:1px solid var(--line);border-radius:.95rem;background:#191c20}
 .note p{margin:.55rem 0;color:var(--muted)}
 .note dl{margin:.8rem 0}
@@ -93,7 +113,7 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 </head>
 <body>
 <header>
-<span><img src="media/adam-tab.svg?v=100095" alt="">ADAM / Milky Way</span>
+<span><img src="media/adam-tab.svg?v=100096" alt="">ADAM / Milky Way</span>
 <nav class="en-only" aria-label="Preview navigation"><a href="./">Back to sign-in</a></nav>
 <nav class="tr-only" lang="tr" aria-label="Önizleme bağlantıları"><a href="./">Girişe dön</a></nav>
 </header>
@@ -115,13 +135,25 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <figcaption>
 <strong class="en-only">Example chart · 5 min</strong><span class="en-only">Illustrative data · Not live market data</span>
 <strong class="tr-only" lang="tr">Örnek grafik · 5 dk</strong><span class="tr-only" lang="tr">Temsili veriler · Canlı fiyat değil</span>
-<span class="sr-only" id="chart-title"><span class="en-only">Illustrative candlesticks and Volume Profile</span><span class="tr-only" lang="tr">Örnek mum grafiği ve hacim profili</span></span>
+<span class="sr-only" id="chart-title">
+<span class="read-both"><span class="en-only">Illustrative candlesticks and Volume Profile</span><span class="tr-only" lang="tr">Örnek mum grafiği ve hacim profili</span></span>
+<span class="read-band"><span class="en-only">Candles and resistance</span><span class="tr-only" lang="tr">Mumlar ve direnç</span></span>
+<span class="read-volume"><span class="en-only">Candles and estimated volume</span><span class="tr-only" lang="tr">Mumlar ve tahmini hacim</span></span>
+</span>
 </figcaption>
+<fieldset class="layers">
+<legend class="sr-only"><span class="en-only">Show on the example chart</span><span class="tr-only" lang="tr">Örnek grafikte göster</span></legend>
+<label><input type="radio" name="focus" id="focus-both" checked><span class="en-only">Both</span><span class="tr-only" lang="tr">İkisi</span></label>
+<label><input type="radio" name="focus" id="focus-band"><span class="en-only">Resistance</span><span class="tr-only" lang="tr">Direnç</span></label>
+<label><input type="radio" name="focus" id="focus-volume"><span class="en-only">Volume</span><span class="tr-only" lang="tr">Hacim</span></label>
+</fieldset>
 <svg viewBox="0 0 560 294" role="img" aria-labelledby="chart-title" aria-describedby="chart-description">
 <rect width="560" height="294" fill="#191c20"/>
 <path d="M24 44H535M24 76H535M24 108H535M24 140H535M24 172H535M24 204H535M24 236H535M65 30V254M148 30V254M231 30V254M314 30V254M397 30V254M480 30V254" fill="none" stroke="#353b43"/>
+<g class="band-ink">
 <rect x="24" y="53" width="365" height="22" fill="#704754" opacity=".62"/>
 <text x="32" y="68" fill="#fce1e4" font-family="system-ui" font-size="14"><tspan class="en-only">Resistance</tspan><tspan class="tr-only" lang="tr">Direnç</tspan></text>
+</g>
 <g stroke="#86d4c2" stroke-width="2" fill="#86d4c2">
 <path d="M49 182v48M101 151v46M127 128v44M179 110v45M205 91v45M257 88v39M309 78v44M361 78v38"/>
 <rect x="43" y="196" width="12" height="20"/><rect x="95" y="156" width="12" height="29"/>
@@ -133,31 +165,43 @@ footer{padding-bottom:1.5rem;color:var(--muted);font-size:.85rem}
 <rect x="69" y="195" width="12" height="10"/><rect x="147" y="138" width="12" height="12"/>
 <rect x="225" y="103" width="12" height="11"/><rect x="277" y="96" width="12" height="12"/>
 <rect x="329" y="85" width="12" height="19"/></g>
+<g class="vp-ink">
 <g fill="#68827e"><path d="M512 82h17v10h-17zM499 95h30v10h-30zM482 200h47v10h-47zM510 213h19v10h-19z"/></g>
 <g fill="#609a91"><path d="M482 108h47v10h-47zM460 121h69v10h-69zM452 134h77v10h-77zM468 160h61v10h-61zM480 173h49v10h-49z"/></g>
 <path fill="#e5b977" d="M421 147h108v10H421z"/>
 <g fill="#ecf0f3" font-family="system-ui" font-size="13"><text x="421" y="118">VAH</text><text x="418" y="157" text-anchor="end">POC</text><text x="421" y="193">VAL</text></g>
+</g>
 <path d="M24 253h511" stroke="#465158"/>
 <text x="24" y="276" fill="#c1c9cf" font-family="system-ui" font-size="14"><tspan class="en-only">Closed candles only</tspan><tspan class="tr-only" lang="tr">Kapanmış mumlar</tspan></text>
-<text x="535" y="276" fill="#c1c9cf" text-anchor="end" font-family="system-ui" font-size="14"><tspan class="en-only">Volume by price</tspan><tspan class="tr-only" lang="tr">Fiyata göre hacim</tspan></text>
+<text class="vp-ink" x="535" y="276" fill="#c1c9cf" text-anchor="end" font-family="system-ui" font-size="14"><tspan class="en-only">Volume by price</tspan><tspan class="tr-only" lang="tr">Fiyata göre hacim</tspan></text>
 </svg>
-<p class="chart-foot" id="chart-description">
+<p class="chart-foot" id="chart-description" aria-live="polite" aria-atomic="true">
+<span class="read-both">
 <span class="en-only">The 13 candles closed below resistance. The bars on the right show estimated volume by price. The gold bar marks the busiest band (POC).</span>
 <span class="tr-only" lang="tr">13 mum da direncin altında kapandı. Sağdaki çubuklar her fiyat aralığındaki tahmini hacmi gösteriyor. Altın renkli çubuk en yoğun aralık (POC).</span>
+</span>
+<span class="read-band"><span class="en-only">Look at the last green candle. The top of its body marks the close, still below the red band.</span><span class="tr-only" lang="tr">Son yeşil mumun gövdesinin üst kenarına bak. Kapanış hâlâ kırmızı direnç bölgesinin altında.</span></span>
+<span class="read-volume"><span class="en-only">The longest bar marks the price band with the most estimated volume, not the latest price.</span><span class="tr-only" lang="tr">En uzun çubuk son fiyatı değil, tahmini hacmin en yoğun olduğu fiyat aralığını gösterir.</span></span>
 </p>
 </figure>
 <section class="note" aria-labelledby="reading">
 <p class="kicker"><span class="en-only">SAMPLE READING</span><span class="tr-only" lang="tr">ÖRNEK YORUM</span></p>
-<h2 id="reading"><span class="en-only">Breakout not confirmed</span><span class="tr-only" lang="tr">Kırılım teyit edilmedi</span></h2>
+<h2 id="reading"><span class="band-ink"><span class="en-only">Breakout not confirmed</span><span class="tr-only" lang="tr">Kırılım teyit edilmedi</span></span><span class="read-volume"><span class="en-only">Most volume near 102.10</span><span class="tr-only" lang="tr">Hacim 102,10 civarında yoğunlaştı</span></span></h2>
+<div class="band-ink">
 <p class="en-only">No candle closed above the shaded resistance zone. A wick alone would not confirm a breakout.</p>
 <p class="tr-only" lang="tr">Renkli direnç bölgesinin üzerinde kapanış yok. Tek başına fitil, kırılımı teyit etmez.</p>
+</div>
+<p class="read-band"><span class="en-only">What would change the reading? A candle closing above the top of the band, not just inside it.</span><span class="tr-only" lang="tr">Yorumu ne değiştirir? Mumun bölgenin içinde değil, üst sınırın üzerinde kapanması.</span></p>
+<p class="read-volume"><span class="en-only">The gold bar is the POC. The shorter bars above and below it show less activity at those prices.</span><span class="tr-only" lang="tr">Altın renkli çubuk POC’yi gösterir. Komşu çubuklar daha kısa çünkü o fiyatlarda tahmini hacim daha düşük.</span></p>
 <dl>
 <div><dt>VAH</dt><dd><span class="en-only">103.40</span><span class="tr-only" lang="tr">103,40</span></dd></div>
 <div><dt>POC</dt><dd><span class="en-only">102.10</span><span class="tr-only" lang="tr">102,10</span></dd></div>
 <div><dt>VAL</dt><dd><span class="en-only">101.35</span><span class="tr-only" lang="tr">101,35</span></dd></div>
 </dl>
+<div class="volume-key">
 <p class="en-only">VAH and VAL mark the upper and lower boundaries of the value area. These levels are not buy or sell signals.</p>
 <p class="tr-only" lang="tr">VAH ve VAL, değer alanının üst ve alt sınırları. Bu seviyeler alım satım sinyali değil.</p>
+</div>
 </section>
 </div>
 <section class="reaction-example" aria-labelledby="reaction-title">
