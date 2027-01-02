@@ -345,7 +345,9 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   if(picker){
     picker.append(shortcuts);
     picker.addEventListener('keydown',event=>{
-      if(event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+      // IME input and shortcuts belong to their original handler, even on Escape.
+      if(event.defaultPrevented||event.isComposing||event.keyCode===229||
+         event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
       if(event.key==='Escape'){
         event.preventDefault();
         event.stopPropagation();

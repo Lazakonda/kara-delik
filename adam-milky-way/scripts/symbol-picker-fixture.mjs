@@ -86,6 +86,35 @@ window.previewReplay=value=>{
 </script></html>`;
 }
 
+// Exercise both captured and bubbled shortcuts on the actual dialog. Return
+// violations instead of throwing inside the page so each case is identifiable.
+function protectedPickerKeys(){
+ const doc=document,dialog=doc.getElementById('workspace-symbol-search'),launch=doc.getElementById('workspace-symbol-launch');
+ const input=doc.getElementById('market-search'),group=dialog.querySelector('.workspace-symbol-categories button');
+ const invalid={},seen={};
+ for(const [where,keys] of [['input',['Enter','ArrowDown','Escape']],['result',['End','ArrowDown','Escape']],['group',['ArrowRight','ArrowLeft','Escape']]]){
+  for(const key of keys)for(const flags of [{altKey:true},{ctrlKey:true},{metaKey:true},{shiftKey:true},{isComposing:true},{keyCode:229},{cancel:true}]){
+    if(!dialog.open)launch.click();
+    if(dialog.dataset.category)group.click();
+    const query=key==='Enter'?'XAU/USD':'usd';
+    input.value=query;input.dispatchEvent(new Event('input',{bubbles:true}));
+    const target=where==='group'?group:where==='result'?doc.querySelector('#market-results button'):input;
+    target.focus();
+    const count=window.picks.length,before=dialog.dataset.category;
+    const stroke=new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...flags});
+    if(flags.cancel)stroke.preventDefault();
+    target.dispatchEvent(stroke);
+    const id=where+':'+key;
+    seen[id]=(seen[id]??0)+1;
+    if(!dialog.open||input.value!==query||doc.activeElement!==target||window.picks.length!==count||
+      before!==dialog.dataset.category||stroke.defaultPrevented!==!!flags.cancel){
+      (invalid[id]??=[]).push(Object.keys(flags)[0]);
+    }
+  }
+ }
+ return {invalid,seen};
+}
+
 export async function checkPicker(browser,origin){
  const sizes=[[320,650],[390,844],[568,320],[667,375],[760,650],[844,390],[1024,768],[1440,900]];
  const cases=process.env.ADAM_SEARCH_MATRIX?
@@ -106,6 +135,19 @@ export async function checkPicker(browser,origin){
    await launch.focus();await launch.press('Enter');
    assert(await search.evaluate(n=>document.activeElement===n));
    assert(await rows.count()>140);
+   const protectedKeys=await page.evaluate(protectedPickerKeys);
+   assert.deepEqual(protectedKeys.invalid,{},width+' '+lang+': modified, composing or cancelled shortcut');
+   assert.equal(Object.values(protectedKeys.seen).reduce((a,b)=>a+b,0),63);
+   assert.deepEqual(await page.evaluate(()=>window.picks),[]);
+   await search.fill('');
+   await groups.first().focus();
+   await page.keyboard.press('ArrowRight');
+   assert.equal(await groups.nth(1).getAttribute('aria-pressed'),'true');
+   await page.keyboard.press('ArrowLeft');
+   assert.equal(await groups.first().getAttribute('aria-pressed'),'true');
+   await search.press('ArrowDown');await page.keyboard.press('ArrowUp');
+   assert(await search.evaluate(n=>document.activeElement===n),'first result returns focus to the input');
+   console.log(width+'px '+lang+': 63 protected keys unchanged, ordinary keyboard navigation passed.');
    await search.press('ArrowDown');await page.keyboard.press('End');
    assert(await rows.last().evaluate(hit),'last symbol reachable');
    const position=await list.evaluate(n=>[n.scrollTop,n.scrollLeft,document.activeElement.dataset.marketSearchSymbol]);
