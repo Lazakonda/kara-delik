@@ -96,7 +96,17 @@ try{
    await draft.press('Shift+Enter');
    assert.equal(await draft.inputValue(),grey+'\n');
    assert.deepEqual(await page.evaluate(()=>window.submissions),sent);
+   await draft.fill('/backtest');
+   assert.equal(await option.count(),2);
+   await draft.press('Escape');
+   assert.equal(await draft.inputValue(),'/backtest');
+   assert.deepEqual(await page.evaluate(()=>window.submissions),sent);
    for(const [key,tr,en] of [['gri','gri','Grey zones'],['vp','VP çiz','Show the volume profile'],
+     ...['help','komutlar','ne-var'].map(key=>[key,'Komutları göster','Show commands']),
+     ...['hacim-profili','volume-profile','volumeprofile'].map(key=>[key,'VP çiz','Show the volume profile']),
+     ...['veri-kaynagi','data-source'].map(key=>[key,'Grafik verisi nereden geliyor?','Where does this chart data come from?']),
+     ['backtest-preview','Geçmiş test ön izlemesi','Preview the backtest'],
+     ['backtest-summary','Geçmiş test özeti','Backtest summary'],
      ['fx','FX çiz','Draw FX'],['ıct','ICT çiz','Draw ICT'],['analiz','Analiz et','Analyze'],
      ['snipe','gri','Grey zones'],['gray','gri','Grey zones'],['analyze','Analiz et','Analyze']]){
     const expected=locale==='tr'?tr:en;

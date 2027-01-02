@@ -1,6 +1,6 @@
 // Numeric cache revision is separate from the user-facing semantic version.
-export const releaseVersion = '100074';
-export const releaseLabel = '5.1.339';
+export const releaseVersion = '100075';
+export const releaseLabel = '5.1.340';
 
 // Fetch only after a successful unlock. The optional pack must be ready
 // before resolving the entry graph. On failure use normal local imports.
@@ -9,7 +9,7 @@ export async function warmChartImports(){
      navigator.connection?.saveData||!document.head)return null;
   let timer;
   try{
-    const pack=import('./chart-core-pack.js?v=100073');
+    const pack=import('./chart-core-pack.js?v=100075');
     // Start only the two standalone sheets after unlock. Preloading the
     // @import sheet across document.open can repeat it on uncached responses.
     // The written document still owns style order, errors and recovery.
@@ -37,7 +37,7 @@ function chartImportTags(bundle){
   const {chartAliases,chartHints}=bundle;
   const safe=xs=>Array.isArray(xs)&&xs.length<=150&&xs.every(x=>typeof x==='string'&&/^[a-z0-9-]+[.]js[?]v=[0-9]{1,8}$/.test(x));
   if(!safe(chartAliases)||!safe(chartHints))return empty;
-  const target='./src/chart-core-pack.js?v=100073';
+  const target='./src/chart-core-pack.js?v=100075';
   const imports=Object.fromEntries(chartAliases.map(name=>['./src/'+name,target]));
   return {aliases:'<script type="importmap">'+JSON.stringify({imports})+'</script>',
     hints:chartHints.map(name=>'<link rel="modulepreload" href="src/'+name+'" data-adam-chart-hint>').join('')};

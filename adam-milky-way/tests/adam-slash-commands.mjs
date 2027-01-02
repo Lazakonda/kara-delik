@@ -4,6 +4,7 @@ import {readAdamVolumeProfile} from '../src/adam-volume-profile.js';
 import {readAdamWatchLevelIntent} from '../src/adam-watch-level-intent.js';
 import {isAdamStructureRequest} from '../src/adam-guided-plot.js';
 import {readScenarioRequest} from '../src/adam-scenario-request.js';
+import {isAdamHelp} from '../src/adam-help.js';
 import {adamSlashMatches} from '../src/adam-slash-commands.js';
 import {isAdamChannelSummary} from '../src/adam-channel-summary.js';
 import {readFvgInventory} from '../src/adam-fvg-inventory.js';
@@ -26,7 +27,11 @@ for(const [id,matches] of Object.entries({'fvg-liste':readFvgInventory,kanal:isA
 }
 for(const [id,aliases,verify] of [
   ['gri',['GRİ','gr','grey','gray','snipe','sn'],q=>assert.deepEqual(readAdamLayerCommand(q),{id:'reaction',enabled:true})],
-  ['vp',['VP'],q=>assert.equal(readAdamVolumeProfile(q),'show')],
+  ['yardim',['help','komutlar','ne-var'],q=>assert(isAdamHelp(q),q)],
+  ['kaynak',['veri-kaynagi','VERİ-KAYNAĞI','data-source'],q=>assert(isAdamChartDataQuestion(q),q)],
+  ['test-onizle',['backtest-preview'],q=>assert(isAdamResearchPreflight(q),q)],
+  ['test-ozeti',['backtest-summary'],q=>assert(isAdamHistorySummary(q),q)],
+  ['vp',['VP','hacim-profili','HACİM-PROFİLİ','volume-profile','volumeprofile'],q=>assert.equal(readAdamVolumeProfile(q),'show')],
   ['fx',['FX'],q=>assert.equal(readAdamWatchLevelIntent(q)?.fx,true)],
   ['ict',['ICT','ıct'],q=>assert.equal(isAdamStructureRequest(q),true)],
   ['analiz',['an','analiz-et','analyze','analyse'],q=>assert.deepEqual(readScenarioRequest(q,()=>null,false),
@@ -39,6 +44,12 @@ for(const [id,aliases,verify] of [
   for(const text of ['“/'+id+'”','text /'+id,'/'+id+' çizme','/'+id+'?','/'+id+'/fx'])
     assert.equal(adamSlashMatches(text),null,text);
 }
+assert.deepEqual(adamSlashMatches('/backtest').map(x=>x.id),['test-onizle','test-ozeti']);
+assert.deepEqual(adamSlashMatches('/volume').map(x=>x.id),['vp']);
+for(const q of ['“/ne-var”','/help istemiyorum','/hacim-profili çizme','skip /backtest-summary','/data-source?'])
+  assert.equal(adamSlashMatches(q),null,q);
+for(const q of ['/helpful','/ne-varsa','/volume-profile-off','/backtest-run'])
+  assert.deepEqual(adamSlashMatches(q),[],q);
 assert.deepEqual(adamSlashMatches('/grilik'),[]);
 assert.equal(adamSlashMatches('/f')[0].id,'fvg');
 assert.equal(adamSlashMatches('/a')[0].id,'alarm-durumu');
