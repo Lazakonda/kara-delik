@@ -295,7 +295,9 @@ button:disabled{opacity:.58;cursor:default}
 }
 @media(max-width:859px) and (min-height:535px) and (forced-colors:none){
  .access-main{row-gap:clamp(4px,2.7svh,22px)}
- .access-art{display:block;width:min(100%,420px);height:clamp(162px,44vw,216px)}
+ /* Reserve room for the header, sign-in controls and sample link before sizing the eye. */
+ .access-art{display:block;width:min(100%,420px);height:clamp(162px,44vw,216px);
+   max-height:max(120px,calc(100svh - 28rem))}
 }
 
 

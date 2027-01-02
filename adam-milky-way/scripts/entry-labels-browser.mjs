@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
+// Check the initial view before an action can scroll a clipped control into view.
+async function checkFirstView(page,width,lang){
+ const widths=width===320?[320,360]:width===390?[390,480]:[768,844,859,860,1440];
+ for(const w of widths)for(const height of [534,535,568,570,600,636,640,720,760]){
+  await page.setViewportSize({width:w,height});
+  const result=await page.evaluate(()=>{
+   const box=id=>document.getElementById('access-'+id).getBoundingClientRect();
+   const visible=['password','submit','preview'].every(id=>{
+    const r=box(id);
+    return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom+5<=innerHeight&&r.height>=44;
+   });
+   return {visible,eye:box('eye').height,scroll:scrollY};
+  });
+  const label=lang+' '+w+'x'+height;
+  assert.equal(result.scroll,0,label+' initial scroll');
+  assert(result.visible,label+' entry controls and focus outlines must fit');
+  if(w>=860||height>=535)assert(result.eye>=120,label+' preserve artwork');
+ }
+ await page.setViewportSize({width,height:760});
+}
+
 // Local launcher only. Route every request, including the badge; never
 // read a terminal payload, use a real credential, or send data off-page.
 export async function checkEntryLabels(browser){
@@ -33,6 +54,10 @@ export async function checkEntryLabels(browser){
    const tr=lang==='tr';
    assert.equal(await page.locator('html').getAttribute('lang'),lang);
    assert.equal(await preview.getAttribute('href'),tr?'preview.html#turkce':'preview.html');
+   if(scheme==='https'){
+    await checkFirstView(page,width,lang);
+    assert.deepEqual(attempts,[],'layout changes must not fetch the workspace');
+   }
    const connection=async online=>{
     await page.context().setOffline(!online);
     await page.waitForFunction(expected=>navigator.onLine===expected,online);
