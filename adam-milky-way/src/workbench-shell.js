@@ -233,7 +233,14 @@ export function mountWorkbench({chart,drawer,replay,reader,watch,phrase,openDraw
   close.addEventListener('click',()=>closeInstrument());
   utility.addEventListener('cancel',e=>{e.preventDefault();closeInstrument();});
   utility.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();closeInstrument();}
+    if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||e.keyCode===229)return;
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey){
+      // Returning alone lets the browser clear the search box or cancel a
+      // modal dialog. Keep the shortcut bubbling, but skip those defaults.
+      if(e.target===filter||utility.matches(':modal'))e.preventDefault();
+      return;
+    }
+    e.preventDefault();e.stopPropagation();closeInstrument();
   });
   // Follow visual order even if controls are hidden at a breakpoint.
   for(const nav of [rail,mobile]){

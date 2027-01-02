@@ -185,10 +185,46 @@ try{
   assert.equal(await host.locator('[data-watch-group]:visible').count(),1);
   await expectResults('',['XAU/USD','EUR/USD','BTC/USD','NASDAQ 100 CFD','S&P 500 CFD'],true);
   assert.equal(await host.locator('[data-watch-group]:visible').count(),4);
+  // A child can handle Escape itself. Protected keys must not dismiss the
+  // panel, clear the native search field, or change the filtered results.
+  await expectResults('Bitcoin',['BTC/USD'],false);
+  const panel=page.locator('#workbench-instrument-panel');
+  const retained=async key=>{
+   assert(await panel.isVisible(),key);
+   assert(await filter.evaluate(el=>document.activeElement===el),key);
+   assert.equal(await filter.inputValue(),'Bitcoin',key);
+   assert.deepEqual(await host.locator('[data-watch-symbol]:visible').evaluateAll(rows=>rows.map(row=>row.dataset.watchSymbol)),['BTC/USD'],key);
+  };
+  await filter.evaluate(input=>input.addEventListener('keydown',e=>e.preventDefault(),{once:true}));
+  await filter.press('Escape');await retained('already handled');
+  for(const key of ['Shift+Escape','Control+Escape','Alt+Escape','Meta+Escape']){
+   await filter.press(key);await retained(key);
+  }
+  for(const init of [{isComposing:true},{keyCode:229}]){
+   await filter.dispatchEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true,...init});
+   await retained(JSON.stringify(init));
+  }
+  // With focus outside the search input a native modal can dismiss itself.
+  const heading=panel.locator('#workbench-instrument-title');
+  await heading.focus();
+  for(const key of ['Shift+Escape','Control+Escape','Alt+Escape','Meta+Escape']){
+   await page.keyboard.press(key);
+   assert(await panel.isVisible(),key);
+   assert(await heading.evaluate(el=>document.activeElement===el),key);
+   assert.equal(await filter.inputValue(),'Bitcoin',key);
+  }
   await filter.fill('Bitcoin');await filter.press('Escape');
   assert.equal(await host.evaluate(el=>el.parentElement.id),'watch-side');
   assert(await summary.isVisible());assert(await gold.isVisible());
   await page.evaluate(()=>window.fixture.open());assert.equal(await filter.inputValue(),'');
+  assert(await gold.isVisible());assert(await summary.isVisible());
+  // A native close request (no keydown) must still perform full cleanup.
+  await filter.fill('Bitcoin');
+  await panel.evaluate(el=>el.requestClose());
+  assert(await panel.isHidden());
+  assert.equal(await host.evaluate(el=>el.parentElement.id),'watch-side');
+  await page.evaluate(()=>window.fixture.open());
+  assert.equal(await filter.inputValue(),'');
   assert(await gold.isVisible());assert(await summary.isVisible());
   await gold.focus();assert.equal(await gold.evaluate(e=>e===document.activeElement),true);
   const node=await gold.elementHandle();await page.evaluate(()=>window.fixture.refresh());
