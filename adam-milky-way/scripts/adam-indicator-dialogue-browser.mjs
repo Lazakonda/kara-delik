@@ -91,7 +91,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.ADAM_CHROMIUM_PATH,args:['--no-sandbox']});
- for(const width of [390,1440]){
+ for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:800},isMobile:width===390,hasTouch:width===390});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -210,9 +210,33 @@ try{
   await send('“SMA 20’yi grafikte göster”');assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2);
   await send('SMA 20’yi grafikte göster ve emir ver');assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2);
   assert.deepEqual(await page.evaluate(()=>window.reveals),['fvg','sma20']);
+  const reveals=()=>page.evaluate(()=>window.reveals.slice(2));
+  await fvgContext({enabled:false});
+  await send('İndikatörü animasyonlu çiz');
+  assert.match(await answer(),/hangisini ekleyeyim/);
+  assert.deepEqual(await reveals(),[]);
+  await send('FVG');
+  for(const q of ['İndikatörü animasyonlu çiz','İndikatörü animasyonlu olarak çiz','Göstergeyi animasyonla çiz']){
+   await send(q);assert.match(await answer(),/FVG açıldı/,q);
+  }
+  await send('SMA 20 animasyonlu çiz');
+  await page.evaluate(()=>window.emaFixture.language(true));
+  await send('Animate the selected indicator');
+  const expected=['fvg','fvg','fvg','fvg','sma20','sma20'];
+  assert.deepEqual(await reveals(),expected);
+  await page.evaluate(()=>window.emaFixture.scope({tab:'BTC/USD'}));
+  await send('Animate the selected indicator');assert.match(await answer(),/chart changed/i);
+  await fvgContext({hidden:true});
+  await send('Animate FVG');assert.match(await answer(),/hidden in the object tree/);
+  await configure({pair:true});
+  await send('SMA 20 animasyonlu çiz');assert.match(await answer(),/single candle chart/);
+  await configure({type:'EMA',periods:[9],painted:[true]});
+  await send('EMA 20 animasyonla çiz');assert.match(await answer(),/different custom indicator/);
+  assert.deepEqual(await reveals(),expected);
+  assert.equal(await page.evaluate(()=>window.emaFixture.edits()),2+expected.length);
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('ADAM indicator conversation checked at 390 and 1440 px: inventory, typo, selection and stale-chart refusal.');
+ console.log('ADAM indicator conversation at 320/390/1440: inventory, typo, selection, animation and stale-chart refusal.');
  console.log('Active indicator inventory and EMA visibility passed.');
  console.log('Read-only EMA visibility diagnosis passed.');
  console.log('Read-only FVG visibility diagnosis passed.');

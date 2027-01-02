@@ -12,7 +12,7 @@ import {auditPrior,inspectPriorWindow,inspectRecheckReadiness} from './adam-scen
 import {scenarioHistoricalAnalogs,createScenarioScan,measureVisibleHistoricalReading,measureShortVisibleReading,measureGappedVisibleReading,validVisibleReadingSample,scenarioReadDataBlock} from './adam-scenario-study.js?v=99958';
 import {depthCopy} from './adam-chart-depth.js?v=99958';
 import {buildAnalysisMarkup,analysisMarkupCopy,paintAnalysisMarkup,overlapsGuidedLiquidity,planGreyContext,scenarioSelection,scenarioFrame,paintScenario,studyAnswer,studyReviewAnswer,studyWaitingReason,studyDecisionReason,studyEvidenceAnswer,studyInvalidation,studyFilteredOptions,studyScoredAlternatives,studySourceAnswer,studyClosedAgeAnswer,studyFreshnessAnswer,studyRiskDistanceAnswer,studyLevelBasisAnswer,studyTriggerDistanceAnswer,studyTriggerQualityAnswer,studyRecapAnswer} from './adam-scenario-view.js?v=100078';
-import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=100072';
+import {readIndicatorDialogue,indicatorChoiceText} from './adam-indicator-dialogue.js?v=100093';
 import {readAdamJournalAccess,adamJournalRows} from './adam-journal-access.js?v=99898';
 import {readAdamWorkshopRun,adamWorkshopRunGate} from './adam-workshop-run.js?v=99648';
 import {readAdamChartTab} from './adam-chart-tabs.js?v=99647';
@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100092";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100093";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -13476,9 +13476,7 @@ byId('question-form').addEventListener('submit', (event) => {
   const tradeStudyRequest=chartReadingDock?.isOpen()?studyRequest(rawMessage):null;
   if(tradeStudyRequest){runScenarioRequest(isAdamH4Auto(rawMessage)&&tradeStudyRequest.focus==='read'?
     {...tradeStudyRequest,h4Context:true}:tradeStudyRequest);return;}
-  const indicatorTalk=chartReadingDock?.isOpen()?readIndicatorDialogue(
-    /^(?:indikatörü|indikatoru|göstergeyi|gostergeyi) (?:çiz|ciz)[.!]?$/u.test(rawMessage.trim().toLocaleLowerCase('tr'))?
-      'indikatör çiz':rawMessage,Boolean(chartQuestion?.indicatorDialogue)):null;
+  const indicatorTalk=chartReadingDock?.isOpen()?readIndicatorDialogue(rawMessage,Boolean(chartQuestion?.indicatorDialogue)):null;
   if(indicatorTalk){answerIndicatorDialogue(indicatorTalk);return;}
   if(chartReadingDock?.isOpen()&&(submitted==='FX hesap yöntemi'||submitted==='FX mesafe')){
     answerAdamFx(submitted==='FX hesap yöntemi'?'method':'distance');return;

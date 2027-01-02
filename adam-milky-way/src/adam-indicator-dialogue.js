@@ -9,19 +9,32 @@ const normalize = input => {
     .replace(/\b(?:goseter|gostr)\b/g,'goster').replace(/\b(?:yansiit|yansitr)\b/g,'yansit')
     .replace(/\bgrfaik(tek[i]?|te|e)?\b/g,(_,suffix)=>suffix?('grafik'+suffix).replace(/ke$/,'ge'):'grafik').trim();
 };
-// An explicit average and period is a complete overlay request even outside
-// the indicator-choice conversation. Only consume grammatical suffixes on
-// digits; a quoted command or another clause still fails the exact grammar.
-function namedAverageDisplay(input){
-  const raw=String(input??'').trim();
-  const text=normalize(raw.replace(/(\d)['’](yi|i|ni|u|yu|nu)(?=\s)/giu,'$1 $2'));
+// Both regular and animated requests use the same period and overlay checks.
+function namedAverageDisplay(text,question){
   const match=/^(?:grafikte |grafige |ekrana )?(ema|sma|bb|bollinger) ?(\d{1,3})(?: ve (\d{1,3}))?(?: (?:yi|i|ni|u|yu|nu))? (?:grafikte |grafige |ekrana )?(goster|ciz|yansit|ekle|ver|gosterir misin|cizer misin|yansitir misin|ekler misin|verir misin)$/.exec(text);
-  if(!match||raw.endsWith('?')&&!match[4].endsWith(' misin'))return null;
+  if(!match||question&&!match[4].endsWith(' misin'))return null;
   const periods=[Number(match[2]),...(match[3]?[Number(match[3])]:[])].sort((a,b)=>a-b);
   const type=match[1]==='bollinger'?'BB':match[1].toUpperCase();
   if(!periods.every(n=>n>=2&&n<=200)||new Set(periods).size!==periods.length||type==='BB'&&periods.length!==1)return null;
   if(type==='SMA'&&periods.length===1&&[20,50].includes(periods[0]))return {kind:'select',id:'sma'+periods[0]};
   return {kind:'select',spec:{type,periods}};
+}
+// Require a complete, positive request. Never strip animation words from
+// arbitrary messages: a question, negation or second action must not replay
+// the last choice. Only the dialogue owner can resolve a generic choice.
+function animatedIndicator(text,question){
+  if(text.length>160||!/^[a-z0-9 ]+$/.test(text))return null;
+  const tr=/^(?:grafikte |grafige |ekrana )?(.+?) (?:grafikte |grafige |ekrana )?(?:tekrar |yeniden )?(?:animasyonlu(?: olarak)?|animasyonla) (?:grafikte |grafige |ekrana )?(ciz|goster|yansit|cizsene|(?:cizer|cizebilir|gosterir|gosterebilir|yansitir) ?misin)$/.exec(text);
+  const en=/^(?:please )?(?:animate (?:the )?(.+)|(?:draw|show|plot) (?:the )?(.+) with animation)$/.exec(text);
+  if((!tr&&!en)||(question&&!tr?.[2].endsWith('misin')))return null;
+  const name=tr?.[1]??en[1]??en[2];
+  if(/^(?:indikatoru?|gosterge(?:yi)?|(?:selected )?indicator)$/.test(name))return {kind:'choose'};
+  const average=namedAverageDisplay(name+' ciz',false);
+  if(average)return average;
+  // Reuse native names, but leave zones and execution levels to their own routes.
+  const layer=readAdamLayerCommand(name+' aç');
+  if(layer?.enabled&&!['levels','reaction','liquidity'].includes(layer.id))return {kind:'select',id:layer.id};
+  return null;
 }
 // An inventory request must consume the whole sentence. In particular,
 // "show active indicators" is a question, not permission to enable layers.
@@ -69,13 +82,20 @@ export function readIndicatorDialogue(input,context=false){
   const inventory=readInventory(text,context);
   if(inventory)return inventory;
   if(/^(?:ne var|neler var|su\s?an (?:ne var|neler var|olanlar)|su\s?an acik olanlar|acik olanlari goster|neler acik|hangileri acik|aktif olanlar|su an hangileri var)$/.test(text))return {kind:'current'};
-  const averageDisplay=namedAverageDisplay(input);
+  const raw=String(input??'').trim(),question=raw.endsWith('?');
+  // Accept apostrophes only in suffixes immediately following a period.
+  const display=/['’]/.test(raw)?normalize(raw.replace(/(\d)['’](yi|i|ni|u|yu|nu)(?=\s)/giu,'$1 $2')):text;
+  const averageDisplay=namedAverageDisplay(display,question);
   if(averageDisplay)return averageDisplay;
+  const animated=animatedIndicator(display,question);
+  if(animated)return animated;
+  if(context&&/^(?:neler|ne var ki|olanlar|mevcut olanlar|listele)$/.test(text))return {kind:'current'};
+  if(question&&!text.endsWith(' misin'))return null;
+  if(/^(?:indikatoru|gostergeyi) ciz$/.test(text))return {kind:'choose'};
   const action='(?:goster|ekle|ac|ver|yansit|ciz|cizsin|bakalim|gosterir misin|gosterebilir misin|ekler misin|ekleyebilir misin|cizer misin|yansitir misin)';
   if(new RegExp('^(?:grafikte |grafige |ekrana )?'+indicatorNoun+' (?:grafikte |grafige |ekrana )?'+action+'$').test(text)||
      context&&new RegExp('^(?:(?:grafikte|grafige|ekrana) )?'+action+'$').test(text))return {kind:'choose'};
-  if(context&&/^(?:neler|ne var ki|olanlar|mevcut olanlar|listele)$/.test(text))return {kind:'current'};
-  if(!String(input).trim().endsWith('?')&&(context||/ (?:ekle|yansit|ekrana ver)$/.test(text))){
+  if(!question&&(context||/ (?:ekle|yansit|ekrana ver)$/.test(text))){
     const name=text.replace(/^(?:grafikte|grafige|ekrana) /,'')
       .replace(/ (?:grafikte |grafige |ekrana )?(?:goster|ekle|yansit|ciz|cizsin|ver|ac|bakalim)$/,'');
     if(context&&/^(?:rsi|atr)(?: ?\d{1,3})?$/.test(name))return {kind:'read-only',name:name.toUpperCase()};

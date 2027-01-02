@@ -3,6 +3,27 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {readIndicatorDialogue as read,indicatorChoiceText} from '../src/adam-indicator-dialogue.js';
 const phrase=(_en,tr)=>tr;
+for(const context of [false,true]){
+ for(const q of ['İndikatörü çiz','göstergeyi çiz','İndikatörü animasyonlu çiz','Göstergeyi animasyonla çiz',
+  'İndikatörü animasyonlu olarak çiz','ADAM grafikte indikatörü tekrar animasyonlu çizer misin?',
+  'Animate the selected indicator','Draw the indicator with animation'])
+  assert.deepEqual(read(q,context),{kind:'choose'},q);
+ for(const q of ['SMA 20 animasyonlu çiz','SMA20 animasyonla grafiğe çiz','SMA 20’yi grafikte animasyonlu göster',
+  'Animate SMA 20','Plot SMA20 with animation'])
+  assert.deepEqual(read(q,context),{kind:'select',id:'sma20'},q);
+ for(const q of ['FVG animasyonlu çiz','FVG animasyonla çizer misin?','Animate FVG'])
+  assert.deepEqual(read(q,context),{kind:'select',id:'fvg'},q);
+ assert.deepEqual(read('EMA 50 ve 20 animasyonlu çiz',context),{kind:'select',spec:{type:'EMA',periods:[20,50]}});
+ assert.deepEqual(read('Show Bollinger 20 with animation',context),{kind:'select',spec:{type:'BB',periods:[20]}});
+ for(const q of ['“İndikatörü animasyonlu çiz”','SMA 20 animasyonlu çiz?','Göstergeyi animasyonla çizme',
+  'İndikatörü animasyonlu çiz ve sat','indikatörü animasyonlu çiz?','indikatör çiz?','animasyonlu çiz',
+  'FVG animasyonlu çiz ve alarm kur','EMA 1 animasyonlu çiz','BB 20 ve 30 animasyonlu çiz',
+  'SMA 20 ve 20 animasyonlu çiz','BTC SMA 20 animasyonla çiz','gri animasyonlu çiz','likidite animasyonlu çiz',
+  'Giriş SL TP katmanı animasyonlu çiz','Show EMA 201 with animation','Animate FVG and sell',
+  'Animate the indicator?','Do not animate the indicator','FVG animasyonla çiz\nEMA 20 çiz','"Animate SMA20"'])
+  assert.equal(read(q,context),null,q);
+}
+assert.deepEqual(read('Neler?',true),{kind:'current'});
 for(const text of ['indikaötürleri ekrana ver','İndikatörleri grafiğe yansıt','Lütfen göstergeleri göster','indkatorleri goseter','indikatürleri ekrana ver'])
   assert.deepEqual(read(text),{kind:'choose'},text);
 for(const text of ['ne var','neler var','bana şu an olanlar','hangi göstergeler var?','şu an açık olanlar','aktif olanlar','hangileri açık'])
