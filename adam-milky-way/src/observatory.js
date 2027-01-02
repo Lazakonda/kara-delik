@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100080";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100081";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -6344,6 +6344,8 @@ function changeIndicators(action){
   const changed=ids.filter(id=>isReady(id)&&before.ids.includes(id)!==enable);
   const removeCustom=kind==='none'&&!!before.custom;
   if(!changed.length&&!removeCustom){
+    if(kind==='all'&&ids.length&&ids.every(id=>isReady(id)&&before.ids.includes(id)))
+      return {satisfied:true,text:unchanged};
     if(!named)return {text:unchanged};
     const labels=ids.map(id=>phrase(...layerNames[id])).join(' · ');
     return {satisfied:true,text:labels+(enable?phrase(' already on.',' zaten açık.'):phrase(' already off.',' zaten kapalı.'))};
@@ -6522,30 +6524,51 @@ function applyAdamRequest(action,actionReceipt=''){
     replyAdam(active?phrase('Custom indicator removed.','Özel gösterge kaldırıldı.'):phrase('No custom indicator here.','Bu grafikte özel gösterge yok.'));if(active)suggestLayerUndo();return;
   }
   if(spotlight){replyAdam(phrase('Close the focused layer first.','Önce tek katman görünümünü kapat.'));return;}
+  // At phone widths the open conversation hides the canvas. Finish the
+  // receipt and undo action first; replay only verified, visible layers.
+  const initial=chartReadingDock?.animateLayers&&revealKey();
+  const requested=kind==='group'&&action.enabled?(action.ids??[]):
+    kind==='toggle'&&action.enabled?[action.id]:
+    kind==='mix'?action.layers.filter(l=>l.enabled).map(l=>l.id):[];
+  if(requested.some(id=>objectTreeLayers.has(objectTreeScope(),id))){
+    replyAdam(phrase('A requested layer is hidden in the object tree. Unhide it there first.',
+      'İstediğin göstergelerden biri nesne ağacında gizli. Önce oradan görünür yap.'));return;
+  }
+  const reveal=result=>{
+    if(!initial||!chartReadingDock.isOpen()||document.hidden||spotlight||pairWorkspace?.isOpen()||
+       byId('pair-compare')?.open||initial!==revealKey())return;
+    const ids=kind==='all'?Object.keys(layerNames).filter(id=>id!=='levels'):[...requested];
+    if(kind==='custom'||action.spec?.enabled)ids.push('custom');
+    if(!ids.length||(!result.changed&&!result.satisfied))return;
+    const visible=id=>id==='custom'?adamCustomIsVisible(action.spec??action):currentAdamNamedLayerStatus(id).kind==='on';
+    const targets=ids.filter(visible);
+    if(!targets.length||(kind!=='all'&&targets.length!==ids.length))return;
+    const reply=chartQuestion;
+    if(chartReadingDock.showChart({protectDraft:true})&&initial===revealKey()&&chartQuestion===reply&&
+       !spotlight&&targets.every(visible))chartReadingDock.animateLayers(targets);
+  };
   if(kind==='mix'||kind==='custom'&&action.type==='BB'){
     const result=changeIndicators(action);
-    if(result.changed)chartReadingDock?.animateLayers?.([...(action.layers??[]).filter(l=>l.enabled).map(l=>l.id),
-      ...(action.spec?.enabled||action.type==='BB'?['custom']:[])]);
     chartQuestion={actionReceipt,workspaceReply:result.text,workspaceDetails:result.details,rangeVerified:!!result.changed,
       batchSignature:result.changed?JSON.stringify(layerSnapshot()):null};
     renderChartAnswer();
     if(result.changed)suggestLayerUndo();
+    reveal(result);
     return;
   }
   if(['all','none','toggle','group','undo','redo'].includes(kind)){
     const result=changeIndicators(action);
-    if(result.changed&&(kind==='all'||action.enabled))chartReadingDock?.animateLayers?.(
-      kind==='all'?[...enabled].filter(id=>id!=='levels'):kind==='toggle'?[action.id]:action.ids??[]);
     replyAdam([actionReceipt,result.text].filter(Boolean).join('\n'),result.details);
     if(result.changed)suggestLayerUndo(kind==='undo'?'redo':'undo');
+    reveal(result);
     return;
   }
   if(kind==='custom'){
     const result=changeIndicators(action);
-    if(result.changed)chartReadingDock?.animateLayers?.(['custom']);
     replyAdam([actionReceipt,result.text].filter(Boolean).join('\n'),result.changed?result.details+'\n'+phrase('Ask “backtest this indicator” for a historical test.',
       'Geçmiş test için “bunu test et” yaz.'):result.details);
     if(result.changed)suggestLayerUndo();
+    reveal(result);
   }
 }
 
