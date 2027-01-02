@@ -21,6 +21,15 @@ const request=async()=>{
  if(mode==='oversized')return oversized();
  if(mode==='retry')return Response.json([{...rows[0],actual:0,forecast:null,previous:3.5,unit:'K'}]);
  if(mode==='small')return Response.json([{...rows[0],actual:1.2e-20,forecast:-9e-15,previous:null,unit:''}]);
+ if(mode==='precision')return Response.json([
+  {actual:1.4e-6,forecast:1.2e-6,previous:1.1e-6,unit:'%'},
+  {actual:-1.2345671,forecast:-1.2345672,previous:3.14159265,unit:'%'},
+  {actual:1.23451e-7,forecast:1.23452e-7,previous:1.23451e-7,unit:'K'},
+  {actual:null,forecast:-1.23451e-12,previous:-1.23452e-12,unit:''},
+  {actual:1,forecast:1+Number.EPSILON,previous:0,unit:''},
+  {actual:3.14159265,forecast:3.14159265,previous:null,unit:''},
+  {actual:9.99999e-7,forecast:1e-6,previous:1.000001e-6,unit:''}
+ ].map((row,i)=>({...rows[0],...row,id:'precision'+i,name:'Precision '+i})));
  return Response.json(rows);
 };
 const mounted=mountEconomicCalendar(document,{phrase,now,load:(key,{signal})=>fetchCalendarDay(key,{request,signal,now})});
@@ -75,11 +84,29 @@ try{
   await status.filter({hasText:'22:00'}).waitFor();
   await checked('22');
   assert.deepEqual(await values(),[tr?'1,2E-20':'1.2E-20','-9E-15','—']);
+  await page.evaluate(()=>window.fixture.mode('precision',20));await refresh.click();
+  await page.getByText('Precision 6',{exact:true}).waitFor();await checked('23');
+  const expected=[
+   ['0.0000014%','0.0000012%','0.0000011%'],
+   ['-1.2345671%','-1.2345672%','3.141593%'],
+   ['0.000000123451 K','0.000000123452 K','0.000000123451 K'],
+   [tr?'Bekleniyor':'Awaiting','-1.23451E-12','-1.23452E-12'],
+   ['1','1.0000000000000002','0'],
+   ['3.141593','3.141593','—'],
+   ['0.000000999999','0.000001','0.000001000001']
+  ];
+  assert.equal(await events.count(),expected.length);
+  for(const [i,row] of expected.entries()){
+   const cells=events.filter({hasText:'Precision '+i}).locator('dd');
+   const localized=tr?row.map(s=>s.replace('.',',').replace(/^(-?)([0-9,]+)%$/,'$1%$2')):row;
+   assert.deepEqual(await cells.allTextContents(),localized,lang+' '+width+' row '+i);
+   assert(await cells.evaluateAll(nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth+1)));
+  }
   await page.evaluate(()=>window.fixture.mode('oversized',20));
   await page.getByRole('button',{name:tr?'Sonraki gün':'Next day'}).click();
   await status.filter({hasText:tr?'Takvime ulaşılamadı':'Calendar unavailable'}).waitFor();
   assert.doesNotMatch(await status.textContent(),/kontrol|checked|\d\d:\d\d/);
   assert.equal(await events.count(),0);assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Calendar 320/390/1440 EN/TR: tiny values, true zero, null, units, impossible dates, last successful Istanbul check, pending/oversize/retry and day isolation.');
+ console.log('Calendar 320/390/1440 EN/TR: distinct readings, tiny values, true zero, null, units, impossible dates, last successful Istanbul check, pending/oversize/retry and day isolation.');
 }finally{await browser.close();server.closeAllConnections?.();await new Promise(r=>server.close(r));}

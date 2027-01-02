@@ -48,12 +48,27 @@ export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date
   const standard=new Intl.NumberFormat(locale,{maximumFractionDigits:6});
   const tiny=new Intl.NumberFormat(locale,{maximumSignificantDigits:4});
   const scientific=new Intl.NumberFormat(locale,{notation:'scientific',maximumSignificantDigits:4});
-  const fmt=(value,unit)=>{
-   if(!Number.isFinite(value))return '—';
-   // Keep small nonzero readings distinct from zero, even in narrow columns.
-   const magnitude=Math.abs(value);
-   const format=magnitude>=1e-6?standard:magnitude>=1e-8?tiny:scientific;
-   const n=value===0?'0':format.format(value);
+  const precise=new Intl.NumberFormat(locale,{maximumSignificantDigits:17});
+  const preciseScientific=new Intl.NumberFormat(locale,{notation:'scientific',maximumSignificantDigits:17});
+  function rowReadings({actual,forecast,previous}){
+   // Compare only distinct numbers in this event. An equal forecast and actual
+   // should not expand, and unrelated cells should keep their compact format.
+   const labels=new Map(),seen=new Set(),ties=new Set();
+   for(const value of [actual,forecast,previous]){
+    if(!Number.isFinite(value)||labels.has(value))continue;
+    const magnitude=Math.abs(value);
+    const format=magnitude>=1e-6?standard:magnitude>=1e-8?tiny:scientific;
+    const label=value===0?'0':format.format(value);
+    if(seen.has(label))ties.add(label);
+    seen.add(label);labels.set(value,label);
+   }
+   for(const [value,label] of labels){
+    if(ties.has(label))labels.set(value,(Math.abs(value)<1e-8?preciseScientific:precise).format(value));
+   }
+   return labels;
+  }
+  const fmt=(n,unit)=>{
+   if(n===undefined)return '—';
    if(unit==='%')return text(n+'%',n.startsWith('-')?'-%'+n.slice(1):'%'+n);
    return [n,unit].filter(Boolean).join(' ');
   };
@@ -66,10 +81,11 @@ export function mountEconomicCalendar(doc,{phrase,load=fetchCalendarDay,now=Date
    if(row.importance==='high'){
     const high=make('span','mw-calendar-high');high.textContent=text('High','Yüksek');header.append(high);
    }
+   const readings=rowReadings(row);
    for(const [key,en,tr] of [['actual','Actual','Gerçekleşen'],['forecast','Forecast','Beklenti'],['previous','Previous','Önceki']]){
     const box=make('div'),term=make('dt'),value=make('dd');
     term.textContent=text(en,tr);value.textContent=key==='actual'&&row.actual===null&&row.phase==='awaiting'?
-      text('Awaiting','Bekleniyor'):fmt(row[key],row.unit);box.append(term,value);data.append(box);
+      text('Awaiting','Bekleniyor'):fmt(readings.get(row[key]),row.unit);box.append(term,value);data.append(box);
    }
    article.append(header,data);return article;
   }));
