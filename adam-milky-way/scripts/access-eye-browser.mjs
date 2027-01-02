@@ -49,6 +49,40 @@ const pupil=()=>window.pupilPaint??null;
 
 try{
  for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:760},reducedMotion:'reduce',hasTouch:width<500,isMobile:width<500});
+  await page.route('https://**',route=>route.abort());
+  await page.addInitScript(()=>{
+   window.eyePaints=0;
+   const proto=CanvasRenderingContext2D.prototype,clear=proto.clearRect;
+   proto.clearRect=function(...args){
+    if(this.canvas.id==='access-eye')window.eyePaints++;
+    return clear.apply(this,args);
+   };
+  });
+  await page.goto(base);
+  await page.waitForFunction(()=>window.eyePaints>0);
+  const result=await page.evaluate(async()=>{
+   const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+   const canvas=document.querySelector('#access-eye');
+   await document.fonts.ready;await frame();await frame();await frame();
+   const before=window.eyePaints,bitmap=canvas.toDataURL();
+   const distance=Math.min(64,document.documentElement.scrollHeight-innerHeight);
+   let moves=0;
+   for(let i=0;i<10;i++){
+    const y=canvas.getBoundingClientRect().top;
+    window.scrollTo(0,i%2?0:distance);await frame();await frame();await frame();
+    if(y!==canvas.getBoundingClientRect().top)moves++;
+   }
+   return {moves,extra:window.eyePaints-before,unchanged:canvas.toDataURL()===bitmap};
+  });
+  assert.deepEqual(result,{moves:10,extra:0,unchanged:true},width+'px: scrolling a static eye');
+  const count=await page.evaluate(()=>window.eyePaints);
+  await page.setViewportSize({width:width+32,height:760});
+  await page.waitForFunction(n=>window.eyePaints>n,count,{timeout:3500});
+  await page.close();
+ }
+ console.log('Reduced motion: 30 scrolls without repainting; resizing refreshes the eye at all three widths.');
+ for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<500,isMobile:width<500,deviceScaleFactor:1});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(tracePupil);
@@ -115,6 +149,13 @@ try{
   await move(.20,.51);await page.waitForFunction(()=>window.eyeMotion.x<-.45&&Math.abs(window.eyeMotion.y)<.035);
   await move(.50,.15);await page.waitForFunction(()=>window.eyeMotion.y<-.28&&Math.abs(window.eyeMotion.x)<.035);
   await move(.50,.87);await page.waitForFunction(()=>window.eyeMotion.y>.28&&Math.abs(window.eyeMotion.x)<.035);
+  // An active gaze must still follow the pointer as the canvas scrolls,
+  // and the next pointer movement must use its updated screen position.
+  await page.addStyleTag({content:'body{min-height:150vh}'});
+  await move(.50,.51);await page.waitForFunction(()=>Math.abs(window.eyeMotion.y)<.005);
+  await page.evaluate(()=>window.scrollTo(0,60));
+  await page.waitForFunction(()=>window.eyeMotion.y>.24,undefined,{timeout:4000});
+  await move(.50,.51);await page.waitForFunction(()=>Math.abs(window.eyeMotion.y)<.005,undefined,{timeout:4000});
   assert.deepEqual(errors,[]);await page.close();
  }
  const accessible=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce',hasTouch:true,isMobile:true});

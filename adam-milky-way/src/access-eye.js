@@ -20,7 +20,7 @@ export function mountAccessEye(canvas,paint,{touchDrag=false}={}){
  const unavailable=win.matchMedia('(forced-colors: active)');
  const lifetime=new win.AbortController();
  const opts={signal:lifetime.signal,passive:true};
- let frame=0,rect=null,pointer=null,goal=neutral,current=neutral,last=0,openedAt=null;
+ let frame=0,rect=null,pointer=null,goal=neutral,current=neutral,last=0,openedAt=null,paintedRatio=0;
  const stop=()=>{if(frame)win.cancelAnimationFrame(frame);frame=0;last=0;};
  const destroy=()=>{stop();observer?.disconnect();documentObserver?.disconnect();lifetime.abort();};
  function active(){return canvas.isConnected&&!doc.hidden&&!unavailable.matches&&!!rect?.width&&!!rect?.height;}
@@ -34,7 +34,8 @@ export function mountAccessEye(canvas,paint,{touchDrag=false}={}){
    const nx=current.x+(goal.x-current.x)*ease,ny=current.y+(goal.y-current.y)*ease;
    const done=Math.abs(nx-goal.x)<.007&&Math.abs(ny-goal.y)<.007;
    current=done?goal:{x:nx,y:ny};
-   paint(current,rect,win.devicePixelRatio||1,elapsed);
+   paintedRatio=win.devicePixelRatio||1;
+   paint(current,rect,paintedRatio,elapsed);
    const settled=done&&elapsed>=INTRO_MS;
    last=settled?0:time;
    if(!settled)frame=win.requestAnimationFrame(draw);
@@ -52,10 +53,15 @@ export function mountAccessEye(canvas,paint,{touchDrag=false}={}){
    goal=neutral;
    queue();
  }
- function resize(){
+ function resize(event){
    if(!canvas.isConnected){destroy();return;}
+   const previous=rect;
    rect=canvas.getBoundingClientRect();
    goal=pointer&&!reduce.matches?accessEyeGaze(pointer.x,pointer.y,rect):neutral;
+   // Scrolling moves the canvas, not its pixels. Keep the new pointer bounds
+   // but leave a settled eye alone. Never cancel an in-flight animation.
+   if(event?.type==='scroll'&&previous?.width===rect.width&&previous.height===rect.height&&
+      paintedRatio===(win.devicePixelRatio||1)&&goal.x===current.x&&goal.y===current.y)return;
    queue();
  }
  function preference(){
