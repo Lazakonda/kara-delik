@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100087";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100088";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9292,9 +9292,20 @@ function currentAdamNamedLayerStatus(id){
 // single, positive chart request can apply a reversible display change.
 function directAdamDraw(raw,known){
   const line=String(raw??'').trim();
-  if(line.length>120||!/^[\p{L}\p{M}0-9 /\t]+[.!]?$/u.test(line))return null;
+  if(line.length>120||!/^[\p{L}\p{M}0-9 /\t]+[.!?]?$/u.test(line))return null;
   const text=line.toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD').replace(/\p{M}/gu,'')
-    .replace(/[.!]$/,'').replace(/\s+/g,' ').replace(/^(?:(?:adam|bana|lutfen|please) )+/,'');
+    .replace(/[.!?]$/,'').trim().replace(/\s+/g,' ').replace(/^(?:(?:adam|bana|lutfen|please) )+/,'');
+  // A polite request is explicit; a question about a terse command isn't.
+  // Reparse only the verb ending. Keep the whole subject (including any
+  // negation or second action) and never infer a layer from the last turn.
+  const spoken=/ (?:(tekrar|yeniden|bir daha) )?((?:cizer|gosterir|ekler|cizebilir|gosterebilir|ekleyebilir) ?misin|cizsene|gostersene|eklesene|ciz|goster|ekle)$/.exec(text);
+  if(line.endsWith('?')&&!spoken?.[2].endsWith('misin'))return null;
+  if(spoken&&(spoken[1]||/(?:misin|sene)$/.test(spoken[2])||/\blikiditeyi\b/.test(text))){
+    if(!/^[a-z0-9 ]+$/.test(text.replace(/\b(eqh|eql) *\/ *(eql|eqh)\b/,'$1 $2')))return null;
+    const subject=text.slice(0,spoken.index).replace(/\blikiditeyi\b/,'likidite');
+    const layer=known??readAdamLayerCommand(subject+' çiz');
+    return layer?.enabled&&(layer.id==='reaction'||layer.id==='liquidity')?layer:null;
+  }
   const tr=/^(?:grafikte |grafige |ekrana )?(.+?) (?:grafikte |grafige |ekrana )?(ciz|goster|isaretle|yansit|ekle)$/.exec(text);
   const en=/^(draw|show|plot|add) (?:the )?(.+?)(?: on the chart)?$/.exec(text);
   if(!tr&&!en)return null;
