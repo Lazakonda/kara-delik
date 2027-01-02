@@ -16,7 +16,9 @@ export function mountChartAppearancePanel(doc,{phrase,read,change}){
   button.setAttribute('aria-controls',panel.id);button.addEventListener('click',()=>select(id));nav.append(button);buttons.set(id,button);
  }
  nav.addEventListener('keydown',event=>{
-  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  if(event.defaultPrevented||event.isComposing||event.keyCode===229||
+    event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
+    !['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
   const idx=tabs.findIndex(([key])=>key===active);
   const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(idx+tabs.length+(event.key==='ArrowRight'?1:-1))%tabs.length;
   event.preventDefault();select(tabs[next][0]);buttons.get(tabs[next][0]).focus();

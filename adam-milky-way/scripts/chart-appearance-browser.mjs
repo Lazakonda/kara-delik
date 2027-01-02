@@ -135,6 +135,37 @@ try{
    const gesture=width<500?'tap':'click';
    await page.locator('button[aria-controls="mw-contextual-chart"]')[gesture]();
    await page.locator('#mw-contextual-chart').getByRole('button',{name:locale==='tr'?'Grafik ayarları':'Chart settings',exact:true})[gesture]();
+   // Only unmodified tab navigation may replace the mounted fields. Leave
+   // shortcut handlers and an in-progress composition in charge of their keys.
+   const symbolTab=page.locator('#mw-appearance-tab-symbol');
+   await symbolTab[gesture]();await symbolTab.focus();
+   const unexpected=await symbolTab.evaluate(first=>{
+    const panel=document.getElementById(first.getAttribute('aria-controls'));
+    const field=panel.querySelector('[data-preference]');
+    if(!field)throw Error('Missing symbol settings');
+    const modifiers=[{ctrlKey:true},{altKey:true},{metaKey:true},{shiftKey:true},
+     {isComposing:true},{keyCode:229},{prevented:true}];
+    const failures=[];
+    for(const key of ['ArrowRight','ArrowLeft','End','Home'])for(const props of modifiers){
+     const e=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key,...props});
+     if(props.prevented)e.preventDefault();
+     first.dispatchEvent(e);
+     if(e.defaultPrevented!==!!props.prevented||document.activeElement!==first||
+        first.getAttribute('aria-selected')!=='true'||panel.getAttribute('aria-labelledby')!==first.id||
+        !panel.contains(field))failures.push([key,Object.keys(props)[0]]);
+    }
+    return failures;
+   });
+   assert.deepEqual(unexpected,[],width+' '+locale+' intercepted shortcut or replaced the active panel');
+   for(const [key,name] of [['ArrowLeft','advanced'],['ArrowRight','symbol'],['ArrowRight','status'],
+      ['ArrowLeft','symbol'],['End','advanced'],['Home','symbol']]){
+    await page.keyboard.press(key);
+    const id='mw-appearance-tab-'+name;
+    assert.equal(await page.evaluate(()=>document.activeElement.id),id);
+    assert.equal(await page.locator('.mw-chart-appearance-tabs [aria-selected=true]').getAttribute('id'),id);
+    assert.equal(await page.locator('#mw-chart-appearance-tabpanel').getAttribute('aria-labelledby'),id);
+   }
+   console.log(width+'px '+locale+': 28 protected settings keys and six ordinary tab moves passed.');
    await page.getByRole('tab',{name:locale==='tr'?'Tuval':'Canvas',exact:true})[gesture]();
    const size=page.locator('[data-preference=axisLabelSize]'),grid=page.locator('[data-preference=horizontalGrid]');
    for(const [typed,accepted] of [['15','15'],['9','9'],['12','12'],['0','9'],['17','15'],['','15']]){
