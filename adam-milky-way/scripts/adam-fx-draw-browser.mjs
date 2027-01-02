@@ -108,10 +108,27 @@ window.removeFxInCurrentTab=()=>clearAdamGuided('fx');
 ${exact('function askStructure(','let adamAverage=null;')}
 ${exact('function guidedIdentity(){','function runAdamCandleCsv(action){')}
 ${exact('function readAdamActiveWatch(','function showSpiderChannel(')}
-const guided=createGuidedPlayback({paint:draw,allowed:()=>false,schedule:requestAnimationFrame,cancel:cancelAnimationFrame});
+// Sample the real renderer at deterministic animation times, without
+// depending on a CI machine reaching a particular frame rate.
+const sampleMotion=new URLSearchParams(location.search).has('motion');
+if(sampleMotion)allowMotion=true;
+let sampleTime=0;
+window.fxFrames=[];
+const guided=createGuidedPlayback({paint:draw,
+ allowed:()=>sampleMotion&&motionAllowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches,
+ schedule:sampleMotion?cb=>requestAnimationFrame(()=>cb(sampleTime+=900)):requestAnimationFrame,
+ cancel:cancelAnimationFrame});
 function paintGuidedPlot(ctx,option){
  const painted=paintRawGuidedPlot(ctx,option);
- if(painted&&option.items.some(item=>['main','sub'].includes(item.channelScope)))window.fixtureFxPainted=true;
+ if(painted&&option.items.some(item=>['main','sub'].includes(item.channelScope))){
+   window.fixtureFxPainted=true;
+   if(sampleMotion){
+     const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+     let ink=0;
+     for(let i=3;i<pixels.length;i+=4)if(pixels[i]>100)ink++;
+     window.fxFrames.push({ink,done:option.frame.done,parts:[...new Set(option.items.map(x=>x.channelScope))].sort()});
+   }
+ }
  return painted;
 }
 let fxDrawCount=0;
@@ -845,6 +862,63 @@ try{
    assert.deepEqual(errors,[]);
    await page.close();
  }
+ for(const width of [320,390,1440]){
+   const page=await browser.newPage({viewport:{width,height:800},isMobile:width<500,hasTouch:width<500,reducedMotion:'no-preference'});
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(6000);
+   const send=async text=>{
+     await page.evaluate(()=>{window.fxFrames.length=0;});
+     await page.getByRole('textbox',{name:'ADAM'}).fill(text);
+     await page.getByRole('button',{name:'Gönder'}).click();
+   };
+   const check=async (text,parts=['main','sub'],reduced=false)=>{
+     await send(text);
+     await page.waitForFunction(()=>document.querySelector('#proof').textContent.length>0);
+     const frames=await page.evaluate(()=>window.fxFrames);
+     const last=frames.at(-1);
+     assert.deepEqual(last.parts,parts,text);
+     assert(last.done&&last.ink>50,text);
+     if(reduced)assert.equal(frames.length,1,text);
+     else{
+       assert(!frames[0].done&&frames[0].ink===0,text);
+       assert(frames.some(f=>!f.done&&f.ink>0&&f.ink<last.ink),text);
+     }
+   };
+   for(const lang of ['tr','en']){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/fx-preview?motion&lang='+lang);
+     await page.waitForFunction(()=>typeof window.fxFrame==='function');
+     const tr=lang==='tr',both=tr?'FX animasyonlu çiz':'animate FX';
+     await check(both);const key=await page.evaluate(()=>window.fxLayerKey());
+     await check(both);assert.equal(await page.evaluate(()=>window.fxLayerKey()),key);
+     await check(tr?'FX kanallarını animasyonlu olarak çiz':'draw FX with animation');
+     if(tr){
+       await check('FX’i animasyonlu çizer misin?');
+       await check('Animasyonlu FX çiz');
+       await check('FX tekrar animasyonlu çiz');
+     }
+     await check(tr?'FX ana kanalı animasyonlu göster':'animate the main FX channel',['main']);
+     await check(tr?'FX ara kanalı animasyonla çiz':'show local FX channel with animation',['sub']);
+     const before=await page.evaluate(()=>window.fxLayerKey());
+     for(const text of (tr?['FX animasyonlu çizme','“FX animasyonlu çiz”','FX animasyonlu çiz?','FX animasyonlu çiz ve emir aç',
+       'FX animasyonlu çiz ve ICT ekle','FX ANİMASYONLU ÇİZ VE ICT EKLE','FX animasyonlu çiz ne demek?','FX animasyonlu sil']:
+       ['do not animate FX','"animate FX"','animate FX?','draw FX with animation and buy','animate FX and remove ICT'])){
+       await send(text);
+       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+       assert.equal(await page.evaluate(()=>window.fxLayerKey()),before,text);
+       assert.equal(await page.evaluate(()=>window.fxFrames.length),0,text);
+       assert.equal(await page.locator('#proof').textContent(),'',text);
+     }
+     await page.emulateMedia({reducedMotion:'reduce'});
+     await check(both,['main','sub'],true);
+     await page.evaluate(()=>window.fxCase('gap'));
+     await send(both);
+     await page.waitForFunction(()=>!window.fxFrame().fx&&!window.fxLayerKey());
+     assert.equal(await page.locator('#proof').textContent(),'');
+     assert.match(await page.locator('#reply').textContent(),/13/);
+     await page.emulateMedia({reducedMotion:'no-preference'});
+   }
+   assert.deepEqual(errors,[]);await page.close();
+ }
+ console.log('TR/EN explicit FX motion, replay, scope, reduced motion, rejection and gaps passed at 320/390/1440.');
  console.log('Quoted and questioned direct ICT commands stay read-only; polite requests still draw.');
  console.log('Quoted and questioned additive ICT commands preserve FX and manual drawing pixels.');
  console.log('Natural FX candle shortfall questions use only the current verified chart, without drawing.');

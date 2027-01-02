@@ -104,7 +104,7 @@ import {isAdamHelp,adamHelpLines} from './adam-help.js?v=100051';
 import {guardedAdamIntent} from './adam-intent-guard.js?v=99663';
 import {adamChartStudy,adamTermExplanations,pickAdamStudyMark,readAdamReadOnlyStudy} from './adam-chart-action.js?v=99814';
 import {isAdamSpiderDraw} from './adam-spider-command.js?v=99631';
-import {isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=100072';
+import {adamChatPhrase,isAdamQuotedMessage,isAdamEditQuestion} from './adam-chat-phrases.js?v=100072';
 import {mountChartReadingDock} from './chart-reading-dock.js?v=100080';
 import {adamPlotScope,adamProjectedRoles,adamPlotVerdict} from './adam-plot-contract.js?v=99545';
 import {readAdamTradeStyle,readAdamStyleInterval,isAdamStyleDraw} from './adam-trade-style.js?v=99546';
@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100096";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100097";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -9339,6 +9339,29 @@ function directAdamDraw(raw,known){
   const layer=readAdamLayerCommand(base+' aç');
   return layer?.enabled&&layer.id!=='levels'?layer:null;
 }
+// Motion is a modifier of a positive FX draw, never an instruction to
+// enable animation globally. Keep the normal channel selection and proof.
+function readAdamFxMotion(raw){
+  if(typeof raw!=='string'||raw.length>120||/[\r\n]/.test(raw)||!/fx/i.test(raw))return null;
+  const line=raw.trim();
+  if(!/^[\p{L}\p{M} ’'\t]+[.!?]?$/u.test(line))return null;
+  const text=line.toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'')
+    .replace(/[.!?]$/,'').trim().replace(/\s+/g,' ').replace(/^(?:(?:adam|lutfen|bana|please) )+/,'');
+  if(!/\bfx\b/.test(text)||line.endsWith('?')&&!text.endsWith('misin'))return null;
+  const english=/^animate (?:the )?(?:(main|local) )?fx(?: channels?)?$/.exec(
+    text.replace(/^(?:draw|show|plot) (.+) with animation$/,'animate $1'));
+  let command;
+  if(english){
+    command=english[1]?'draw '+english[1]+' fx channel':'draw fx';
+  }else{
+    const subject=text.replace(/\bfx['’]y?i\b/,'fx').replace(/^animasyonlu (fx .+)$/,'$1');
+    if(/['’]/.test(subject)||!/(?:^| )(?:ciz|goster|ekle|cizsene|gostersene|(?:cizer|gosterir|cizebilir|gosterebilir|ekler) ?misin)$/.test(subject))return null;
+    command=subject.replace(/ (?:(?:tekrar|yeniden) )?(?:animasyonlu(?: olarak)?|animasyonla)(?= (?:tekrar |yeniden |grafikte |grafige )?(?:ciz|goster|ekle))/,'');
+    if(command===subject&&!text.startsWith('animasyonlu fx '))return null;
+  }
+  const canonical=adamChatPhrase(command);
+  return /^(?:draw fx|FX (?:(?:ana|ara) kanal )?çiz)$/.test(canonical)?readAdamWatchLevelIntent(canonical):null;
+}
 function runAdamDirectDraw(layer,original){
   const id=layer.id,control=activeAdamLayerControl(id);
   const name=id==='reaction'?phrase('Grey reaction areas','Gri dönüş alanları'):phrase(...layerNames[id]);
@@ -13480,6 +13503,14 @@ byId('question-form').addEventListener('submit', (event) => {
   }
   if(chartReadingDock?.isOpen()&&isAdamFxCandleReadiness(rawMessage)){
     replyAdam(adamFxDrawingBlock(adamFxSample(),'readiness'));return;
+  }
+  const fxMotion=chartReadingDock?.isOpen()?readAdamFxMotion(rawMessage):null;
+  if(fxMotion){runAdamSlopedDrawing(fxMotion,rawMessage);return;}
+  // Don't let a partial match (e.g. “FX animasyonlu çiz ve ICT ekle”)
+  // fall through to the more permissive structure or removal handlers.
+  if(chartReadingDock?.isOpen()&&/\bfx\b/i.test(rawMessage)&&/\b(?:animasyonlu|animasyonla|animate|animation)\b/.test(normalizeAdam(rawMessage))){
+    replyAdam(phrase('Send “Animate FX” on its own to draw the channels. Nothing changed.',
+      'Kanalları çizmek için “FX animasyonlu çiz” komutunu tek başına gönder. Grafiği değiştirmedim.'));return;
   }
   // Route exact FX questions before general chart questions such as
   // “kırılım var mı?”. Plan requests keep their own review flow.
