@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100085";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100086";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -932,12 +932,13 @@ function createCloseClock(host,latest,now=Date.now){
   }
   return layout=>{
     if(!layout||layout.width<56||![layout.y,layout.bottom,layout.width,layout.x].every(Number.isFinite))return hide();
-    const {x,y,bottom,width,color,label,marker}=layout;
-    // The live tag and the crosshair tag are both 18px tall. Prefer the
-    // usual side, then try the other side without restarting the clock.
+    const {x,y,bottom,width,color,label,marker,levelLabels=[]}=layout;
+    // Reserve the same 16px slot as each painted level, in addition to
+    // the 18px crosshair tag. Moving the badge must not restart the clock.
     const below=Math.ceil(y+9),above=Math.floor(y-25);
     const fits=top=>top>=13&&top+15<=bottom&&
-      (marker==null||marker+9<top||marker-9>top+15);
+      (marker==null||marker+9<top||marker-9>top+15)&&
+      levelLabels.every(level=>level.y+8<top||level.y-8>top+15);
     const top=(y+25<=bottom?[below,above]:[above,below]).find(fits);
     if(top===undefined||x<0)return hide();
     if(!badge){
@@ -7493,7 +7494,7 @@ function draw() {
       context.fillText(priceText(linePrice), right + 6, lastY + 4);
       if(openBar&&!paired&&!feedWarning&&String(byId('lens')?.value)===String(loadedInterval)){
         clockLayout={at:openBar[0],minutes:Number(loadedInterval),owner:liveScopeKey(),
-          x:right+2,y:lastY,bottom,width:width-right-3,color:candleColor,
+          x:right+2,y:lastY,bottom,width:width-right-3,color:candleColor,levelLabels,
           label:phrase('Time until candle close','Mum kapanışına kalan süre')};
       }
       context.restore();

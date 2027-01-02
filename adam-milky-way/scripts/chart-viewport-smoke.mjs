@@ -106,9 +106,10 @@ const server=createServer(async(req,res)=>{
    document.body.append(host);
    let minutes=5,reads=0;
    const show=createCloseClock(host,()=>{reads++;return {at,owner,minutes};},()=>at*1000+1000);
-   function move(lastY,dy){
+   function move(lastY,dy,levels=[]){
      const cursor={y:lastY+dy};
-     let clockLayout={at,owner,minutes,x:host.clientWidth-61,width:60,y:lastY,bottom,color:'#077a69',label:'Time left'};
+     let clockLayout={at,owner,minutes,x:host.clientWidth-61,width:60,y:lastY,bottom,color:'#077a69',label:'Time left',
+       levelLabels:levels.map(y=>({y}))};
      ${excerpt('      const marker=distinctTagY(cursor.y,',"        context.fillStyle='#334863';")}
      }
      show(clockLayout);
@@ -116,7 +117,8 @@ const server=createServer(async(req,res)=>{
      if(!badge||badge.hidden)return 'hidden';
      const top=badge.offsetTop,end=top+badge.offsetHeight;
      if(top<13||end>bottom||badge.offsetLeft+badge.offsetWidth>host.clientWidth||
-        top<lastY+9&&end>lastY-9||marker!==null&&top<=marker+9&&end>=marker-9)
+        top<lastY+9&&end>lastY-9||marker!==null&&top<=marker+9&&end>=marker-9||
+        levels.some(y=>top<=y+8&&end>=y-8))
        throw Error('Clock overlaps a price label or crosses an edge');
      if(badge.textContent!==(minutes===5?'04:59':'03:59:59'))throw Error('Stale clock');
      return top<lastY?'above':'below';
@@ -127,7 +129,15 @@ const server=createServer(async(req,res)=>{
        for(const dy of [-19,0,5,19,28,45])positions.push(move(y,dy));
      const readCount=reads;
      const edges=[move(23,45),move(23,5),move(260,-45),move(260,-5),move(140,5),move(140,-5)];
-     return {positions,readCount,edges};
+     const levels=[];
+     for(minutes of [5,240]){
+       const before=reads;
+       levels.push(move(140,45,[157]),move(140,45,[123]),move(140,45,[157]));
+       if(reads!==before+1)throw Error('Moving to avoid a level restarted the clock');
+       levels.push(move(140,45,[123,157]),move(140,-19,[157]),move(140,19,[123]),
+         move(23,45,[40]),move(260,-45,[243]),move(140,45,[]));
+     }
+     return {positions,readCount,edges,levels};
    }finally{show(null);host.remove();}
  };
  window.greyWindow=({width,chartOffset,mirror=false,sweep=false,size=30,hidden=false,center=110})=>{
@@ -267,7 +277,8 @@ try{
    assert.deepEqual(clock.positions,Array(6).fill(['below','below','above','above','above','below']).flat());
    assert.equal(clock.readCount,2,'One initial read per interval, not one per pointer move');
    assert.deepEqual(clock.edges,['below','hidden','above','hidden','above','below']);
-   console.log(size+'px: 36 clock moves and six edge/collision checks passed.');
+   assert.deepEqual(clock.levels,Array(2).fill(['above','below','above','hidden','hidden','hidden','hidden','hidden','below']).flat());
+   console.log(size+'px: 36 clock moves, six edge and 18 level/cursor checks passed.');
   }
   assert.equal(await page.title(),'BTC/USD 105 · ADAM — Milky Way');
   assert.equal(await page.evaluate(()=>window.tabFixture({warning:true})),'BTC/USD · ADAM — Milky Way');

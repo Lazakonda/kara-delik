@@ -1,4 +1,4 @@
-import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100085';
+import { prepareTerminalBoot, terminalLanguage, warmChartImports } from './release.js?v=100086';
 
 const form = document.getElementById('access-form');
 const passwordInput = document.getElementById('access-password');

@@ -10,7 +10,7 @@ function exact(start,end){
 }
 const prefBridge=app.slice(app.indexOf('const appearancePrefs='),app.indexOf('applyAppearanceClasses();')+'applyAppearanceClasses();'.length);
 const logic=exact('function readChartAppearance(){','workbench=mountWorkbench({');
-const grid=exact('    if(chartAppearance.verticalGrid)for','    if (band.length) {').replace('currentSymbol()[0]',"'BTC/USD'");
+const grid=exact('    if(chartAppearance.verticalGrid)for','    if (showSpiderRange) {').replace('currentSymbol()[0]',"'BTC/USD'");
 const latest=exact('    const last = visibleBars.at(-1);\n    const linePrice=', '    let displayedCandle=last,displayedIndex=');
 const html=`<!doctype html><html lang=tr class="mission-shell mw-focus"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <link rel=stylesheet href=/src/observatory.css><link rel=stylesheet href=/src/mission-shell.css>
@@ -36,15 +36,15 @@ const lens=document.createElement('input');lens.type='hidden';lens.id='lens';len
 const paired=false,feedWarning=false,openBar=bars.at(-1),liveScopeKey=()=>'BTC|Kraken|5';
 ${exact('function createCloseClock(', 'const closeClock=createCloseClock(')}
 const closeClock=createCloseClock(byId('stage'),()=>({at:openBar[0],minutes:5,owner:liveScopeKey()}),()=>openBar[0]*1000+1000);
-let chartType='candles',view='bars',manualPriceRange={min:90,max:132},workbench,record={};
+let chartType='candles',view='bars',manualPriceRange={min:90,max:132},workbench,record={},band=[];
 ${prefBridge}
 ${logic}
 function draw(){
- const canvas=byId('chart'),width=canvas.width,height=canvas.height,right=370,bottom=300;
+ const canvas=byId('chart'),width=canvas.width,height=canvas.height,right=width-70,bottom=height-50;
  const context=canvas.getContext('2d'),position=i=>20+i*290,priceY=v=>245-(v-100)*5,visibleBars=bars;
  const visibleTimeTicks=[0,1],scale={min:100,max:140},tickCount=4,scaledSpan=40,axisFont=chartAppearance.axisLabelSize+'px ui-monospace, monospace',tick=null;
  const priceTickStep=(span,count)=>span/count;
- const band=[],priceStep=priceTickStep(scale.max-scale.min,tickCount),axisPrice=priceText;
+ const priceStep=priceTickStep(scale.max-scale.min,tickCount),axisPrice=priceText;
  context.clearRect(0,0,width,height);
  const old=context.fillText,labels=[];
  context.fillText=(text,...rest)=>{labels.push(String(text));old.call(context,text,...rest)};
@@ -54,8 +54,23 @@ function draw(){
  closeClock(clockLayout);
  context.fillText=old;
  const pix=(x,y)=>[...context.getImageData(x,y,1,1).data];
- record={labels,vertical:pix(20,125),horizontal:pix(100,245),lastLine:pix(19,140),lastLabel:pix(405,148),range:manualPriceRange,chartType};
+ record={labels,levelLabels,vertical:pix(20,125),horizontal:pix(100,245),lastLine:pix(19,140),lastLabel:pix(right+35,148),range:manualPriceRange,chartType};
 }
+window.levelProbe=()=>{
+ // Match the chart's CSS coordinates to the badge, including on narrow screens.
+ chart.width=chart.clientWidth;chart.height=chart.clientHeight;
+ return [[117.6],[124.4],[117.6,124.4],[]].map(levels=>{
+  band=levels;draw();
+  if(levels.some(v=>!record.labels.includes(String(v))))throw Error('Level label was not drawn');
+  const badge=byId('stage').querySelector('.candle-close-clock');
+  if(badge.hidden)return 'hidden';
+  const canvas=chart.getBoundingClientRect(),rect=badge.getBoundingClientRect();
+  if(rect.left<canvas.left||rect.right>canvas.right||badge.textContent!=='04:59')throw Error('Invalid clock');
+  const top=rect.top-canvas.top,end=rect.bottom-canvas.top;
+  if(record.levelLabels.some(({y})=>top<=y+8&&end>=y-8))throw Error('Clock covers a level');
+  return top<140?'above':'below';
+ });
+};
 mountChartPresentations(byId('chart-types'),type=>{chartType=type;draw()});
 workbench=mountWorkbench({chart:chartPanel,drawer:byId('chart-drawer'),reader:byId('reader'),phrase,openDrawer(){},closeDrawer(){},
  contextualTools:true,chartSettings:()=>mountChartAppearancePanel(document,{phrase,read:readChartAppearance,change:changeChartAppearance}),
@@ -135,6 +150,9 @@ try{
    assert(await size.evaluate(el=>el===document.activeElement));
    assert.equal(await size.inputValue(),'12');
    console.log(width+'px '+locale+': first grid tap after axis edits and keyboard focus passed.');
+   await page.keyboard.press('Escape');
+   await page.locator('[data-preference=axisLabelSize]').waitFor({state:'hidden'});
+   assert.deepEqual(await page.evaluate(()=>window.levelProbe()),['above','below','hidden','below']);
   }
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>window.fixture);
