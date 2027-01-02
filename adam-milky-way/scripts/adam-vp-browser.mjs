@@ -142,7 +142,9 @@ try{
     assert.deepEqual(await read(),previous,'status must not edit the profile, repaint, or change scope');
     assert.equal(calls,before,'status is local only');
   };
-  const statusForms=['VP açık mı?', 'VP neden yok?', 'VP niye çizilmedi?', 'Hacim profili neden görünmüyor?',
+  const resolutionQuestions=['VP hangi veriden hesaplandı?','VP kaç dakikalık?','VP çözünürlüğü ne?',
+    'VP resolution?','What resolution is VP using?'];
+  const statusForms=[...resolutionQuestions,'VP açık mı?', 'VP neden yok?', 'VP niye çizilmedi?', 'Hacim profili neden görünmüyor?',
     'Is VP on?', 'Why is volume profile missing?'];
   for(const q of statusForms)await status(q,/VP kapalı/);
   await page.evaluate(()=>window.setVpEnglish(true));
@@ -155,9 +157,11 @@ try{
   for(const q of statusForms)await status(q,/VP görünür.*16 kapanmış mum/);
   await page.evaluate(()=>window.setVpEnglish(true));
   await status('Is VP visible?',/VP is visible.*16 closed candles/);
+  for(const q of resolutionQuestions)await status(q,/80 × 1 min .*component candles.*approximate.*VWAP/s);
   await page.evaluate(()=>window.setVpEnglish(false));
   await page.evaluate(()=>window.zoom(13));
   assert.deepEqual(await page.evaluate(()=>window.vpReading()),{kind:'ready',res:1,count:65});
+  for(const q of resolutionQuestions)await status(q,/65 × 1 dk .*alt mumlar.*yaklaşık.*VWAP/s);
   await page.evaluate(()=>window.zoom(10));
   assert.equal(await page.evaluate(()=>window.hasVp()),false);
   for(const q of statusForms)await status(q,/10 kapanmış mum.*12 gerekiyor/);
@@ -169,6 +173,7 @@ try{
   assert.equal(calls,1);
   await page.evaluate(()=>window.bumpVolumeEpoch());
   assert.equal(await page.evaluate(()=>window.vpReading().res),undefined);
+  for(const q of resolutionQuestions)await status(q,/16 × 5 dk .*grafik mumları.*yaklaşık.*VWAP/s);
   mode='bad';
   await ask('VP çiz',/Grafik mumlarından yaklaşık/,true);
   await page.evaluate(()=>window.resetVp());
@@ -330,6 +335,7 @@ try{
     await page.evaluate(m=>window.feedExtra(m),minutes);
     await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
     assert.match(await page.locator('#answer').textContent(),/Grafik mumlarından yaklaşık/);
+    await status('VP kaç dakikalık?',new RegExp('16 × '+minutes+' dk .*grafik mumları'));
     await ask('VP gizle',/kaldırdım/i,false);
   }
   for(const [minutes,base,len] of [['120',1,32],['480',4,32],['720',4,48]]){
@@ -337,6 +343,7 @@ try{
     await ask('VP çiz',/Hacim Profili çizildi · 16 kapanmış mum.*POC.*VAH.*VAL/s,true);
     assert.match(await page.locator('#answer').textContent(),new RegExp(len+' doğrulanmış '+base+' saatlik alt mum'));
     await status('VP açık mı?',/VP görünür/);
+    await status('VP hangi veriden hesaplandı?',new RegExp(len+' × '+(base*60)+' dk .*alt mumlar'));
     await page.evaluate(m=>window.feedDerived(m,'missing',true),minutes);
     await status('VP niye çizilmedi?',/doğrulanmış hacim veya VWAP yok/);
     await ask('VP çiz',/doğrulanmış hacim veya VWAP yok/,false);

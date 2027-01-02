@@ -13,7 +13,10 @@ const code=src.slice(a,b);
 const bars=parseMarketCandles({error:[],result:{XXBTZUSD:Array.from({length:17},(_,i)=>
   [300*(i+1),'100','102','99','101','100','3',2])}},'5',true,5100).series;
 assert.equal(bars.length,16);
-const phrases=['VP neden yok?', 'VP açık mı?', 'VP niye çizilmedi?', 'Hacim profili neden görünmüyor?',
+const resolutionQuestions=['VP hangi veriden hesaplandı?', 'VP kaç dakikalık?', 'VP çözünürlüğü ne?',
+ 'VP resolution?', 'What resolution is VP using?', 'Hacim profili hangi mumlardan hesaplanıyor?',
+ 'VP hangi zaman dilimini kullanıyor?', 'What data does the volume profile use?', 'Volume profile resolution'];
+const phrases=[...resolutionQuestions,'VP neden yok?', 'VP açık mı?', 'VP niye çizilmedi?', 'Hacim profili neden görünmüyor?',
   'Bu grafikte VP aktif mi?', 'Hacim profilini neden göremiyorum?', 'VP’yi niye çizmedin?', 'VP kapalı mı?',
   'ADAM, VP nerede?', 'Neden VP yok?', 'Is VP on?', 'Why is volume profile missing?',
   'Where is the volume profile?', 'Why isn’t VP showing?', 'Is the volume profile visible?', 'VP status'];
@@ -39,7 +42,9 @@ for(const tr of [true,false]){
  for(const q of ['“VP neden yok?”','VP çiz?','VP açık mı göster','VP açık mı? ve sil',
    'VP açık mı?\nFX çiz','VP durumu ve al','BTC VP neden yok?', 'Why is VP missing? Sell',
    'VP gösterme', 'VP açma', 'VP gizle?', 'Grafiği sil ve VP açık mı?', 'VP görünmüyor, çiz',
-   'VP neden kapalıysa aç','Is VP on? Hide it.','VP / neden yok?'])assert.equal(parse(q),null,q);
+   'VP neden kapalıysa aç','Is VP on? Hide it.','VP / neden yok?', 'VP kaç dakikalık? Sil', 'VP çözünürlüğünü değiştir',
+   '“VP resolution?”', 'BTC VP kaç dakikalık?', 'VP hangi veriden hesaplandı?\nFX çiz',
+   'VP hesaplama', 'What resolution is VP using? Hide it', 'VP resolution 30m'])assert.equal(parse(q),null,q);
  for(const q of ['Draw VP','show VP','Please draw the VP'])assert.equal(parse(q),'show');
  for(const q of ['Hide VP','remove the VP'])assert.equal(parse(q),'hide');
  for(const q of ['“Draw VP”','Draw VP?','Hide VP?','Draw VP and sell','do not show VP','Draw BTC VP'])assert.equal(parse(q),null);
@@ -61,10 +66,17 @@ for(const tr of [true,false]){
  const record=Object.freeze({data:bars,epoch:7,first:0,last:16,profile:Object.freeze(profile),minute:Object.freeze({epoch:-1})});
  store.set(key,record);ctx.volumeProfilePainted=key;
  for(const q of phrases)await ask(on,q);
- tab='two';await ask(off);tab='one';
+ for(const q of resolutionQuestions)await ask(tr?/16 × 5 dk .*grafik mumları.*yaklaşık/s:/16 × 5 min .*chart candles.*approximate/s,q);
+ const withSamples=(resolution,sampleCount)=>store.set(key,Object.freeze({...record,
+   profile:Object.freeze({...profile,resolution,sampleCount})}));
+ for(const [res,n] of [[1,79],[0,80],[5,16],[1,NaN],[3,80],[1,undefined],[undefined,80]]){
+   withSamples(res,n);await ask(unverified,resolutionQuestions[0]);
+ }
+ store.set(key,record);
+ tab='two';await ask(off,resolutionQuestions[0]);tab='one';
  ctx.chartFrame.scaleScope='two';await ask(unverified);ctx.chartFrame.scaleScope='one';
  ctx.volumeProfilePainted=null;await ask(unverified);ctx.volumeProfilePainted=key;
- ctx.volumeDataEpoch++;await ask(unverified);ctx.volumeDataEpoch--;
+ ctx.volumeDataEpoch++;await ask(unverified);await ask(unverified,resolutionQuestions[1]);ctx.volumeDataEpoch--;
  ctx.bars=bars.slice();await ask(unverified);ctx.bars=bars;
  ctx.chartOffset=1;await ask(unverified);ctx.chartOffset=0;
  ctx.chartWindow=()=>10;await ask(/10.*12/);ctx.chartWindow=()=>16;

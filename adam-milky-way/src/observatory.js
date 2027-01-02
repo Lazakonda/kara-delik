@@ -176,7 +176,7 @@ import { collectBackupArchives, makeWorkspaceBackup, parseWorkspaceBackup, maxWo
 import { imageIdentityEvidence, imageIdentityScope, readImageIdentity } from './image-identity.js?v=99148';
 import { mountResearchCases } from './research-cases.js?v=99207';
 import { minimumStabilityCases, periodStability, practiceChecks, practiceStart } from './research-practice.js?v=99172';
-import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100076";
+import { finishTerminalBoot, releaseLabel, terminalLanguage } from "./release.js?v=100077";
 import { formatWorkshopEvidence, historicalComparisonBasis } from './workshop-evidence.js?v=72';
 import { createBiquoteScanStatus, loadBiquoteMarketStatus, visibleBiquoteMarketStatus } from './biquote-market-status.js?v=99896';
 import { describeMarketReadiness } from './market-readiness.js?v=99338';
@@ -2905,6 +2905,9 @@ function readAdamChartVolumeProfile(value){
   // normalization. In particular "VP çiz?" is still not a drawing request.
   const question=local.replace(/^ +| +$/g,'').replace(/^adam *, */,'').replace(/ +/g,' ')
     .replace(/^(?:(?:adam|peki|please) )+/,'').replace(/[?.]$/,'');
+  if(/^(?:(?:bu )?grafikte )?(?:vp|hacim profili|volume profile) (?:kac dakikalik|cozunurlugu (?:ne|nedir)|hangi (?:veriden|verilerden|mumlardan) hesaplan(?:di|iyor)|hangi zaman dilimini kullaniyor)$/.test(question)||
+     /^(?:(?:vp|volume profile) resolution|what resolution is (?:the )?(?:vp|volume profile) using|what data does (?:the )?(?:vp|volume profile) use)$/.test(question))
+    return 'status';
   if(/^(?:(?:bu )?grafikte )?(?:vp|hacim profili|volume profile) (?:acik mi|kapali mi|aktif mi|gorunuyor mu|var mi|nerede|durumu(?: ne)?|(?:neden |niye )?(?:yok|cizilmedi|cizilmiyor|gozukmuyor|gorunmuyor|kayboldu))$/.test(question)||
      /^(?:neden|niye) (?:vp|hacim profili|volume profile) (?:yok|cizilmedi|gorunmuyor|gozukmuyor)$/.test(question)||
      /^(?:vp['’]?yi|hacim profilini) (?:neden|niye) (?:cizmedin|goremiyorum)$/.test(question)||
@@ -3042,9 +3045,26 @@ async function runAdamVolumeProfile(command){
       return;
     }
     if(!matchesVolumeProfilePaint(key,record,profile))return reportUnverifiedVolumeProfile();
+    // Inspection rechecks the chart rows, but only the matching paint receipt
+    // knows whether we actually used a finer set of VWAP buckets.
+    const painted=record.profile,minutes=Number(loadedInterval);
+    const base=chartPeriodBaseMinutes(loadedInterval);
+    const finer=painted.resolution!==undefined;
+    const step=finer?painted.resolution:minutes;
+    const samples=finer?painted.sampleCount:painted.count;
+    const expectedStep=base??(minutes===5&&finer?1:minutes);
+    if(!Number.isSafeInteger(minutes)||minutes<=0||step!==expectedStep||
+       (finer?step>=minutes:painted.sampleCount!==undefined)||
+       !Number.isSafeInteger(samples)||samples<=0||samples>720||
+       samples*step!==painted.count*minutes)
+      return reportUnverifiedVolumeProfile();
+    const unit=phrase(' min',' dk');
+    const kind=finer?phrase('component candles','alt mumlar'):phrase('chart candles','grafik mumları');
     replyAdam(phrase('VP is visible · ','VP görünür · ')+currentSymbol()[0]+' · Kraken · '+
-      profile.count+phrase(' closed candles. This is an approximate volume profile.',
-        ' kapanmış mum. Hacim profili yaklaşık hesaplanır.'));
+      painted.count+phrase(' closed candles',' kapanmış mum')+' ('+minutes+unit+')\n'+
+      phrase('Based on: ','Hesap: ')+samples+' × '+step+unit+' ('+kind+'). '+
+      phrase('This approximate profile uses candle VWAPs, not individual trades.',
+        'Bu yaklaşık profil, tek tek işlemlere değil mumların VWAP değerlerine dayanır.'));
     return;
   }
   if(!chartReadingDock.showChart({protectDraft:true})||key!==volumeProfileKey()){
